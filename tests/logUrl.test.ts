@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logUrl, normalizeLogPath, DEFAULT_LOG_PATH } from '../extensions/fadelink-verify/src/logurl';
+import { logUrl, normalizeLogPath, DEFAULT_LOG_PATH } from '@fadelink/core/waict/wellknown';
 
 describe('logUrl — origin-relative, same-origin-only transparency-log path', () => {
   const O = 'https://files.example.com';

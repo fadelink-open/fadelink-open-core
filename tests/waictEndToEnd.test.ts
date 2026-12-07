@@ -1,0 +1,174 @@
+/**
+ * The whole chain, end to end, with no product and no framework: build a manifest
+ * for a sample site, mint a log key, log the release, cosign it as an independent
+ * witness, serve it over a throwaway HTTP server, and verify it from outside with
+ * `verify-release` — exactly what a browser would check.
+ *
+ * It proves REFUSAL as well as success: a tampered file, the wrong log key, a
+ * missing witness, an unlogged manifest and a revoked release must each make
+ * verification FAIL. A happy path alone proves nothing about security.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import {
+  DEFAULT_LOG_PATH, MANIFEST_PREFIX, waictHeaderValue, manifestUrlId,
+  hashB64u, utf8ToBytes, parseLeaf, leafHashOf, inclusionProof, toBase64,
+} from '@fadelink/core/waict';
+
+const SCRIPTS = join(__dirname, '..', 'scripts');
+const SITE_ORIGIN = 'https://demo.example';
+const LOG_PATH = DEFAULT_LOG_PATH;
+
+let work: string;
+let server: Server;
+let port: number;
+let logVkey: string;
+let witnessVkey: string;
+// Per-test server tweaks (reset after each case):
+let fileOverrides: Record<string, Buffer> = {};
+let manifestOverride: string | null = null;
+
+const ROOT = join(__dirname, '..'); // run from here so `node --import tsx` resolves tsx; all file args are absolute
+function run(script: string, args: string[]) {
+  return spawnSync('node', ['--import', 'tsx', join(SCRIPTS, script), ...args], { cwd: ROOT, encoding: 'utf8' });
+}
+/** The verifier key a `new-key` run prints (its last non-empty line). */
+function vkeyOf(stdout: string): string {
+  const lines = stdout.trim().split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines[lines.length - 1]!;
+}
+
+beforeAll(async () => {
+  work = mkdtempSync(join(tmpdir(), 'waict-e2e-'));
+  const site = join(work, 'site');
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, 'index.html'),
+    '<!doctype html><html><head><style>body{color:#111}</style></head>' +
+    '<body><h1>hi</h1><script>console.log("inline ok")</script><script src="/app.js"></script></body></html>');
+  writeFileSync(join(site, 'app.js'), 'export const x = 1;\n');
+  writeFileSync(join(site, 'style.css'), 'h1{font:16px sans-serif}\n');
+
+  // A real commit, so the signed leaf names a real commit (the builder refuses to invent one).
+  const git = (...a: string[]) => spawnSync('git', ['-C', site, ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  git('config', 'user.email', 'e2e@example.test');
+  git('config', 'user.name', 'e2e');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'sample site');
+
+  const build = join(work, 'build');
+  const b = run('waict-manifest.ts', ['--dir', site, '--out', build]);
+  expect(b.status, b.stderr).toBe(0);
+
+  const logKey = join(work, 'log-key');
+  const nk = run('waict-log.ts', ['new-key', '--name', 'log.demo.example/releases', '--out', logKey, '--alg', 'hybrid']);
+  expect(nk.status, nk.stderr).toBe(0);
+  logVkey = vkeyOf(nk.stdout);
+
+  const witnessKey = join(work, 'witness-key');
+  const wnk = run('waict-witness.ts', ['new-key', '--name', 'witness.example', '--out', witnessKey]);
+  expect(wnk.status, wnk.stderr).toBe(0);
+  witnessVkey = vkeyOf(wnk.stdout);
+
+  const logDir = join(work, 'logdir');
+  const ap = run('waict-log.ts', ['append', '--key', logKey, '--origin', SITE_ORIGIN, '--dist', build, '--log', logDir, '--allow-unreproducible']);
+  expect(ap.status, ap.stderr).toBe(0);
+  const co = run('waict-witness.ts', ['cosign', '--key', witnessKey, '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', logDir]);
+  expect(co.status, co.stderr).toBe(0);
+
+  const siteDir = site, buildDir = build, ld = logDir;
+  server = createServer((req, res) => {
+    const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+    const entries = JSON.parse(readFileSync(join(ld, 'entries.json'), 'utf8')) as string[];
+    const checkpoint = readFileSync(join(ld, 'checkpoint'), 'utf8');
+    const manifestText = manifestOverride ?? readFileSync(join(buildDir, 'waict', 'manifest.json'), 'utf8').trim();
+    // Manifest response = manifest JSON (line 0) + inclusion-proof bundle.
+    const want = hashB64u(utf8ToBytes(manifestText));
+    const idx = entries.findIndex((e) => { try { const l = parseLeaf(e); return l.kind === 'release' && l.manifest === want && (l.origin === SITE_ORIGIN || l.origin === 'generic'); } catch { return false; } });
+    const hashes = entries.map(leafHashOf);
+    const bundle = { v: 1, leafIndex: idx, leaf: entries[idx], inclusion: idx >= 0 ? inclusionProof(idx, hashes).map(toBase64) : [], checkpoint };
+    const body = `${manifestText}\n${Buffer.from(JSON.stringify(bundle)).toString('base64url')}\n`;
+    const id = manifestUrlId(body);
+    const send = (status: number, buf: string | Buffer, headers: Record<string, string> = {}) => { res.writeHead(status, headers); res.end(buf); };
+
+    if (url === '/') return send(200, readFileSync(join(siteDir, 'index.html')), { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': waictHeaderValue(id) });
+    if (url === `${MANIFEST_PREFIX}${id}`) return send(200, body, { 'content-type': 'text/plain' });
+    if (url === `${LOG_PATH}/checkpoint`) return send(200, checkpoint);
+    if (url === `${LOG_PATH}/entries`) return send(200, readFileSync(join(ld, 'entries.json')));
+    if (url in fileOverrides) return send(200, fileOverrides[url]!);
+    const local = join(siteDir, url.replace(/^\//, ''));
+    try { return send(200, readFileSync(local)); } catch { return send(404, 'not found'); }
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  port = (server.address() as AddressInfo).port;
+});
+
+afterAll(() => { server?.close(); if (work) rmSync(work, { recursive: true, force: true }); });
+
+// verify-release fetches the in-process HTTP server, so it MUST run async: a
+// spawnSync would block this process's event loop and the server could never
+// answer (deadlock). spawn + await keeps the loop free to serve.
+function verifyRun(keyArgs: string[]): Promise<{ status: number; output: string }> {
+  return new Promise((resolve) => {
+    const c = spawn('node', ['--import', 'tsx', join(SCRIPTS, 'verify-release.ts'), `http://localhost:${port}`, '--as', SITE_ORIGIN, '--log-path', LOG_PATH, ...keyArgs], { cwd: ROOT });
+    let output = '';
+    c.stdout.on('data', (d) => (output += d));
+    c.stderr.on('data', (d) => (output += d));
+    c.on('close', (code) => resolve({ status: code ?? -1, output }));
+  });
+}
+const bothKeys = () => ['--log-key', logVkey, '--witness-key', witnessVkey];
+
+describe('verifiable-delivery chain, end to end (open core, no product)', () => {
+  it('ACCEPTS a correctly built, logged, cosigned, honestly served release', async () => {
+    const r = await verifyRun(bothKeys());
+    expect(r.output).toMatch(/all \d+ served files are the release/);
+    expect(r.status).toBe(0);
+  });
+
+  it('the builder extracted the inline script + style into the manifest', () => {
+    const m = JSON.parse(readFileSync(join(work, 'build', 'waict', 'manifest.json'), 'utf8'));
+    expect(m.inline_js_hashes?.length ?? 0).toBeGreaterThan(0);
+    expect(m.inline_css_hashes?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  it('REFUSES a tampered served file', async () => {
+    fileOverrides = { '/app.js': Buffer.from('export const x = 2; // swapped\n') };
+    const r = await verifyRun(bothKeys());
+    fileOverrides = {};
+    expect(r.status).not.toBe(0);
+  });
+
+  it('REFUSES the wrong log key', async () => {
+    const other = run('waict-log.ts', ['new-key', '--name', 'evil.example/log', '--out', join(work, 'evil-key'), '--alg', 'hybrid']);
+    const r = await verifyRun(['--log-key', vkeyOf(other.stdout), '--witness-key', witnessVkey]);
+    expect(r.status).not.toBe(0);
+  });
+
+  it('REFUSES with no trusted witness (minWitnesses not met)', async () => {
+    const r = await verifyRun(['--log-key', logVkey]);
+    expect(r.status).not.toBe(0);
+  });
+
+  it('REFUSES an unlogged (tampered) manifest', async () => {
+    const m = JSON.parse(readFileSync(join(work, 'build', 'waict', 'manifest.json'), 'utf8'));
+    m.url_hashes['/sneaky.js'] = hashB64u(utf8ToBytes('malware'));
+    manifestOverride = JSON.stringify(m);
+    const r = await verifyRun(bothKeys());
+    manifestOverride = null;
+    expect(r.status).not.toBe(0);
+  });
+
+  it('REFUSES a revoked release', async () => {
+    const rev = run('waict-log.ts', ['revoke', '--key', join(work, 'log-key'), '--origin', SITE_ORIGIN, '--manifest', join(work, 'build', 'waict', 'manifest.json'), '--stamp', join(work, 'build', 'build-public-env.json'), '--log', join(work, 'logdir')]);
+    expect(rev.status, rev.stderr).toBe(0);
+    run('waict-witness.ts', ['cosign', '--key', join(work, 'witness-key'), '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', join(work, 'logdir')]);
+    const r = await verifyRun(bothKeys());
+    expect(r.status).not.toBe(0);
+  });
+});

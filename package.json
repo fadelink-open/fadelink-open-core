@@ -1,9 +1,9 @@
 {
   "name": "fadelink-transparency-core",
-  "version": "0.1.0-draft",
+  "version": "0.2.0-draft",
   "private": true,
   "license": "MPL-2.0",
-  "description": "FadeLink Open Core: a verifiable, post-quantum transparency-log core (WAICT) and a generic Integrity-Policy-WAICT-v1 browser verifier. Reproducible release -> publicly logged -> hybrid PQ-signed -> crypto-inventoried -> browser-verifiable. A byte-identical reference snapshot; see MANIFEST.json.",
+  "description": "FadeLink Open Core: a complete, runnable reference implementation of verifiable, post-quantum web delivery. Build a manifest for any site, log it, cosign it as an independent witness, and verify it (hybrid Ed25519 + ML-DSA-65, Integrity-Policy-WAICT-v1). See PROTOCOL.md.",
   "type": "module",
   "scripts": {
     "test": "vitest run",

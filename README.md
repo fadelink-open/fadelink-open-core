@@ -38,7 +38,8 @@ default; an operator enrols the log and witness keys they choose.
 | `packages/core/src/crypto/inventory.ts` | The **Cryptographic Bill of Materials** (CBOM): the four primitives this core uses (Ed25519, ML-DSA-65, HKDF, SHA-256) and their FIPS standing — scoped to the open core and machine-checked by `tests/cryptoInventory.test.ts`. |
 | `packages/core/src/workspace/canonical.ts` | Canonical JSON used when hashing a note body. |
 | `extensions/fadelink-verify/` | The `Integrity-Policy-WAICT-v1` verifier (Firefox extension). **Origin- and path-generic:** it watches all sites, a release build bakes in **no** trusted sites, and each enrolled site brings its own log keys and (optionally) its own `logPath` — the default is the neutral `/.well-known/transparency/v1`; nothing vendor-specific is hard-coded. Maintained by FadeLink (hence the name), but **not** FadeLink-locked. `PROTOCOL.md` lists the remaining conformance gap (aligning the composite-signature id with the IETF LAMPS draft). |
-| `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM and log-path suites (60 tests), plus the known-good composite checkpoint fixture. |
+| `scripts/` | The **whole chain, as CLIs**: `waict-manifest.ts` (build a manifest + build stamp from *any* directory of static files — framework-agnostic), `waict-log.ts` (mint a log key, append a release, revoke one), `waict-witness.ts` (independent witness cosignatures), `verify-release.ts` (check a live site from outside, the way the browser extension does), and `check-sync.mjs` (integrity). |
+| `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM and log-path suites **and a full end-to-end test** (`waictEndToEnd.test.ts`: build → mint → log → cosign → serve → verify, plus five refusal cases) — 74 tests — with the known-good composite checkpoint fixture. |
 
 **Deliberately not here:** the FadeLink chat/file-transfer/calling product, the
 relay server, the business/workspace edition, monetisation, and anything that is
@@ -52,11 +53,29 @@ to be public — and it is what lets the claim be independently checked.
 ```bash
 npm ci                 # reproducible install from the pinned lockfile
 
-npm test               # 1. transparency + hybrid-PQ-signature suites — 53/53
+npm test               # 1. all suites, incl. the end-to-end chain — 74/74
 npm run typecheck      # 2. the core type-checks on its own
 npm run build:verify   # 3. build the verifier extension (load via about:debugging)
 npm run check-sync     # 4. release-file integrity: files match MANIFEST.json
 ```
+
+**Or run the whole chain by hand, for any directory of static files:**
+
+```bash
+node --import tsx scripts/waict-manifest.ts --dir ./my-site --out build        # build a manifest (+ stamp) for any site
+node --import tsx scripts/waict-log.ts     new-key --name log.example/releases --out log-key
+node --import tsx scripts/waict-witness.ts new-key --name witness.example       --out witness-key
+node --import tsx scripts/waict-log.ts     append --key log-key --origin https://my-site.example --dist build --log logdir --allow-unreproducible
+node --import tsx scripts/waict-witness.ts cosign --key witness-key --log-key <log vkey> --state wstate --log logdir
+# serve ./my-site + the manifest + logdir per PROTOCOL.md, then:
+node --import tsx scripts/verify-release.ts https://my-site.example --log-key <log vkey> --witness-key <witness vkey>
+```
+
+That is the point: mint a key, build a manifest for *any* site, log it, have an
+independent witness cosign it, and let anyone verify it — no FadeLink product
+required. The end-to-end test runs exactly this chain and proves it also *refuses*
+a tampered file, the wrong key, a missing witness, an unlogged manifest and a
+revoked release.
 
 Dependencies are pinned to exact versions, because ML-DSA-65 key derivation is
 version-sensitive: a floating `@noble/post-quantum` range derives a *different*

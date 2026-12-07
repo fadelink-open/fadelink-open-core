@@ -10,10 +10,35 @@ post-quantum extension:
 | Transparency log | RFC 6962 Merkle tree + C2SP signed notes / checkpoints / witness cosignatures | implemented in `waict/` |
 | Signature on long-lived checkpoints | **hybrid Ed25519 + ML-DSA-65 composite** (this project's extension) | implemented; see below |
 | Crypto inventory | CycloneDX-style CBOM | `crypto/inventory.ts` |
+| Build + log + verify tooling | generic manifest builder, log, witness, verify CLIs | `scripts/*` |
 
-The honest claim is therefore: *a reference implementation of WAICT + C2SP + RFC
-6962, plus a candidate post-quantum extension.* It is **not yet conformant to a
-single neutral standard end to end**, and the gaps below say exactly where.
+The honest claim is therefore: *a complete, runnable reference implementation of
+WAICT + C2SP + RFC 6962 — build a manifest for any site, log it, cosign it, verify
+it — plus a candidate post-quantum extension.* The whole chain runs end to end in
+`tests/waictEndToEnd.test.ts`, including five refusal cases. It is **not yet
+conformant to a single neutral standard end to end**, and the gaps below say where.
+
+## Serving contract — what a site must publish
+
+Any server, on any framework, becomes verifiable by publishing three things; a
+browser (or `verify-release`) then checks them. This is the most protocol-like
+piece, and it is defined in `packages/core/src/waict/wellknown.ts`:
+
+1. **A header on every page:** `Integrity-Policy-WAICT-v1: max-age=300,
+   mode-script=report, mode-worker=report, mode-wasm=report, manifest="<url>"`,
+   where `<url>` is `/.well-known/waict/m/<id>` and `<id>` is the first 22 base64url
+   chars of SHA-256 of the manifest response body (`manifestUrlId`).
+2. **The manifest response**, served at that URL: line 0 is the manifest JSON
+   (`url_hashes` of every served file, plus `inline_js_hashes`/`inline_css_hashes`);
+   the remaining lines are the RFC 6962 inclusion proof of the release's leaf.
+3. **The transparency log**, at `<origin><logPath>/checkpoint` and
+   `<origin><logPath>/entries`, where `logPath` defaults to the neutral
+   `/.well-known/transparency/v1` and must be origin-relative (the verifier refuses
+   a `logPath` that would point at another origin).
+
+`waict-manifest.ts` produces (1); `waict-log.ts`/`waict-witness.ts` produce (3);
+`verify-release.ts` and the Verify extension consume all three. The reference
+server in the end-to-end test is ~40 lines — any stack can serve the same.
 
 ## The hybrid signed note (algorithm id `0xc0`)
 
@@ -80,7 +105,7 @@ standardisation effort (e.g. a fellowship) would carry out in the open.
    no longer hard-codes a vendor path: the location is per-site configurable
    (`SiteProfile.logPath`), origin-relative, and cross-origin-guarded so it can
    never point the verifier at a *different* origin than the one it vouches for
-   (`logurl.ts`, `tests/logUrl.test.ts`). No origin or key is built in; the default
+   (`waict/wellknown.ts`, `tests/logUrl.test.ts`). No origin or key is built in; the default
    trust list is empty. The default `/.well-known/transparency/v1` is a **neutral
    placeholder** — it is *not* a registered (RFC 8615) or WAICT/C2SP-specified
    location; adopting a standard/registered well-known path is itself roadmap.

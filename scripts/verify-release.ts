@@ -1,0 +1,97 @@
+#!/usr/bin/env -S node --import tsx
+/**
+ * Check, from outside, that a site serves a release its transparency log vouches
+ * for — what the Verify extension does in the browser, for one moment, from a
+ * terminal. See PROTOCOL.md.
+ *
+ *   node --import tsx scripts/verify-release.ts https://site.example
+ *   node --import tsx scripts/verify-release.ts http://localhost:3000 \
+ *        --log-key <vkey> --witness-key <vkey> [--log-path /.well-known/transparency/v1]
+ *
+ * 1. reads the site's Integrity-Policy-WAICT-v1 header and fetches its manifest;
+ * 2. fetches the log's checkpoint and entries, and decides with the same code as
+ *    the extension (packages/core/src/waict/policy.ts): signed, witnessed,
+ *    consistent, logged for this site, not revoked, current;
+ * 3. fetches EVERY file the manifest lists and checks its SHA-256.
+ * Exit 0 only when all three hold. The built-in trust list is empty — pass
+ * --log-key and --witness-key.
+ */
+import { createHash } from 'node:crypto';
+import {
+  evaluate,
+  MAX_COSIGNATURE_AGE_SECONDS,
+  MIN_WITNESSES,
+  normalizeLogPath,
+  parseVerifierKey,
+  TRUSTED_LOG_KEYS,
+  TRUSTED_WITNESS_KEYS,
+} from '../packages/core/src/waict/index';
+
+const args = process.argv.slice(2);
+const origin = (args[0] ?? '').replace(/\/+$/, '');
+if (!/^https?:\/\/[^/]+$/.test(origin)) {
+  console.error('usage: verify-release.ts <origin> [--log-key <vkey>]… [--witness-key <vkey>]…');
+  process.exit(2);
+}
+const many = (name: string) => args.flatMap((a, i) => (a === `--${name}` && args[i + 1] ? [args[i + 1]!] : []));
+const logs = (many('log-key').length ? many('log-key') : [...TRUSTED_LOG_KEYS]).map(parseVerifierKey);
+const witnesses = (many('witness-key').length ? many('witness-key') : [...TRUSTED_WITNESS_KEYS]).map(parseVerifierKey);
+const site = args.includes('--as') ? args[args.indexOf('--as') + 1]! : origin;
+const logPath = normalizeLogPath(args.includes('--log-path') ? args[args.indexOf('--log-path') + 1] : undefined);
+
+async function get(path: string): Promise<{ status: number; headers: Headers; body: Buffer }> {
+  const r = await fetch(origin + path, { cache: 'no-store', redirect: 'manual' });
+  return { status: r.status, headers: r.headers, body: Buffer.from(await r.arrayBuffer()) };
+}
+
+async function main(): Promise<void> {
+  const page = await get('/');
+  const header = page.headers.get('integrity-policy-waict-v1');
+  const m = header && /manifest="([^"]+)"/.exec(header);
+  if (!m) {
+    console.log(`✗ ${origin} sends no Integrity-Policy-WAICT-v1 header with a manifest`);
+    process.exit(1);
+  }
+  const res = await get(m[1]!);
+  const lines = res.body.toString('utf8').split('\n');
+  if (res.status !== 200 || lines.length < 3) {
+    console.log(`✗ the manifest at ${m[1]} did not load (${res.status})`);
+    process.exit(1);
+  }
+  const manifestText = lines[0]!;
+  const checkpoint = (await get(`${logPath}/checkpoint`)).body.toString('utf8');
+  const entries = JSON.parse((await get(`${logPath}/entries`)).body.toString('utf8')) as string[];
+  const d = evaluate(
+    { origin: site, logs, witnesses, minWitnesses: MIN_WITNESSES, maxCosignatureAgeSeconds: MAX_COSIGNATURE_AGE_SECONDS },
+    { manifest: manifestText, checkpoint, entries },
+    null,
+    Math.floor(Date.now() / 1000),
+  );
+  if (!d.ok) {
+    console.log(`✗ the log does not vouch for what ${origin} serves: ${d.reason} — ${d.detail}`);
+    process.exit(1);
+  }
+  console.log(`✓ release ${d.leaf.release} (${d.leaf.commit.slice(0, 12)}), leaf ${d.leafIndex} of ${d.state.size}, witnessed by ${d.witnesses.join(', ')}`);
+
+  const paths = Object.entries(d.manifest.url_hashes);
+  let bad = 0;
+  for (let i = 0; i < paths.length; i += 8) {
+    await Promise.all(
+      paths.slice(i, i + 8).map(async ([path, want]) => {
+        const r = await get(encodeURI(path));
+        const got = createHash('sha256').update(r.body).digest('base64url');
+        if (r.status !== 200 || got !== want) {
+          bad++;
+          console.log(`✗ ${path}: ${r.status !== 200 ? `status ${r.status}` : 'not the bytes the manifest lists'}`);
+        }
+      }),
+    );
+  }
+  console.log(bad ? `✗ ${bad} of ${paths.length} served files differ from the release` : `✓ all ${paths.length} served files are the release's bytes`);
+  process.exit(bad ? 1 : 0);
+}
+
+main().catch((err: Error) => {
+  console.log(`✗ could not check ${origin}: ${err.message}`);
+  process.exit(1);
+});

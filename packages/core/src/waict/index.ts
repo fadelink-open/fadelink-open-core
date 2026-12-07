@@ -6,6 +6,8 @@ export * from './checkpoint';
 export * from './cosignature';
 export * from './manifest';
 export * from './inline';
+export * from './html';
+export * from './wellknown';
 export * from './leaf';
 export * from './policy';
 export * from './trusted';

@@ -1,14 +1,15 @@
 /**
- * The inline scripts and styles in an HTML document, and where its doctype ends
- * (v5.28) — for FadeLink Verify, which runs with no DOM in its background page.
+ * The inline scripts and styles in an HTML document, and where its doctype ends.
+ * Shared by the Verify extension (which reads a served page) and the manifest
+ * builder (which lists a release's inline scripts). No DOM, no dependencies.
  *
  * Deliberately small. It need not agree with the browser's parser in every
  * corner, because it does not decide what runs: it proposes the hashes of the
- * scripts it found and approved, and the browser enforces a CSP that allows only
- * those. A script this misses is blocked by the browser; a "script" this finds
- * that the browser does not run costs nothing. The only way to be wrong in the
- * dangerous direction would be to approve a script the browser then runs with
- * different text — and a CSP hash is over the exact text, so it cannot.
+ * scripts it found, and the browser enforces a CSP that allows only those. A
+ * script this misses is blocked by the browser; a "script" this finds that the
+ * browser does not run costs nothing. The only dangerous direction — approving a
+ * script the browser then runs with different text — cannot happen, because a CSP
+ * hash is over the exact text.
  */
 export interface InlineElement {
   kind: 'script' | 'style';

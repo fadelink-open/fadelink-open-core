@@ -1,6 +1,6 @@
 {
   "schema": "fadelink-open-core-manifest/v1",
-  "note": "Release-file inventory + SHA-256 for this independent reference project; check-sync.mjs re-verifies them so a published copy can be checked for tampering. The transparency core, crypto helpers, CBOM and tests were extracted from the FadeLink product; the Verify extension has since diverged (neutral configurable log path) and the CBOM is scoped to the open core. See PROTOCOL.md.",
+  "note": "Release-file inventory + SHA-256 for this independent reference project; check-sync.mjs re-verifies them. Includes the complete chain: generic manifest builder, log/witness/verify-release CLIs, the transparency core, the Verify extension, and the end-to-end test. See PROTOCOL.md.",
   "primitivesUsed": [
     "ed25519 (FIPS 186-5)",
     "ml_dsa65 (FIPS 204, external interface)",
@@ -30,15 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "c48be18b521c3c036b398a900894a3856184e116bd8df18c14437e021bca4eb3"
-    },
-    {
-      "path": "extensions/fadelink-verify/src/html.ts",
-      "sha256": "6d1f8e636e19fde65ce92d0bd737e794fb5ec865475b0faae4aadb47c3d9eb09"
-    },
-    {
-      "path": "extensions/fadelink-verify/src/logurl.ts",
-      "sha256": "6d1817fb8d39467e90c2f8bcf5494f6210ef7f6495ed279e29279d8a99c3651b"
+      "sha256": "5d2ddd9a1e7e0b27b2fba3a5762d049346b07690865bf175ec0faae9667af25e"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -77,8 +69,12 @@
       "sha256": "a7d1775da971fc20b26f95277bcbeb1aaac07e2446432e19ee46832eea840f64"
     },
     {
+      "path": "packages/core/src/waict/html.ts",
+      "sha256": "5057105a271ac6cda07343aebd72e233c2a55cfe33ec6cc318f55ea527a45c37"
+    },
+    {
       "path": "packages/core/src/waict/index.ts",
-      "sha256": "5ac433c5e730eeeb7d31f0048722d068c2a7faa09cfb6342d1f61ccaeb511b84"
+      "sha256": "2dff1b92d11bd69e71c5f985949e0b86849c5deb539e10416615faf8223456ee"
     },
     {
       "path": "packages/core/src/waict/inline.ts",
@@ -109,12 +105,32 @@
       "sha256": "1e44987079f978de738eb7efff7396d6312931e2058ad8e89a29015e9424d809"
     },
     {
+      "path": "packages/core/src/waict/wellknown.ts",
+      "sha256": "f3b3ffe77323c840d27704242cc06dfcf061bfafa094f954a2b0d2d928e42a38"
+    },
+    {
       "path": "packages/core/src/workspace/canonical.ts",
       "sha256": "a332e730112ca50b277c8241717d03ad3748888e1434efe7ca802402df706249"
     },
     {
       "path": "scripts/check-sync.mjs",
       "sha256": "fb63b9a5f74b36f724b439d692bb30dec781aef4d966dd2d513e104de92a6d7e"
+    },
+    {
+      "path": "scripts/verify-release.ts",
+      "sha256": "576d4227d78b6721b1132f523115553bf4cb35017f9f6f8b6cbbac1ad03fef84"
+    },
+    {
+      "path": "scripts/waict-log.ts",
+      "sha256": "c3101b90942703cc3ba16dfbe4d95b7dac2ccdab533e2034259533a1bcd0f1c7"
+    },
+    {
+      "path": "scripts/waict-manifest.ts",
+      "sha256": "6fb77b932e46057298333c237b01f9b603942ad7a9f203d6c782d4616591dd90"
+    },
+    {
+      "path": "scripts/waict-witness.ts",
+      "sha256": "054613bfc70ac3a6e847e08a6216cedecfdb1385c5f15ad6fb2241b203bf266a"
     },
     {
       "path": "tests/cryptoInventory.test.ts",
@@ -126,11 +142,15 @@
     },
     {
       "path": "tests/logUrl.test.ts",
-      "sha256": "46b53b7c3056fde4704da7536f964dc4f3b637a3a5f519250c496fd978d8881d"
+      "sha256": "c151f0747054acebfca0aea97b8444ccd0ac47accc282ee3d485ac9b2cd29806"
     },
     {
       "path": "tests/waictCore.test.ts",
       "sha256": "c5e92147a1dc952f068a9ed28d86d91aed943d84453708616bdd4611206fb352"
+    },
+    {
+      "path": "tests/waictEndToEnd.test.ts",
+      "sha256": "fb3562d2f2a1f526a777f1c8232691b768edfc96dd71dafbc37465dc43815f23"
     },
     {
       "path": "tests/waictHybrid.test.ts",

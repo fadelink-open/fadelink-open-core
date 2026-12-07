@@ -37,9 +37,9 @@ import {
   type Trust,
   type WaictManifest,
 } from '../../../packages/core/src/waict/index';
-import { afterDoctype, inlineElements } from './html';
+import { afterDoctype, inlineElements } from '../../../packages/core/src/waict/html';
 import { DEFAULT_SITES } from './sites';
-import { logUrl } from './logurl';
+import { logUrl } from '../../../packages/core/src/waict/wellknown';
 
 // Firefox's WebExtension API, untyped here to keep the extension free of
 // dependencies; every use below is checked by the end-to-end suite.

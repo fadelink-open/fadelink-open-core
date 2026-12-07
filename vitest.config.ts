@@ -1,12 +1,11 @@
 import { defineConfig } from 'vitest/config';
 import { resolve } from 'node:path';
 
-// Standalone test config for the open-core snapshot. The @fadelink/core alias
-// points at this folder's mirrored copy (not the proprietary monorepo), so the
-// byte-identical test files resolve against the open code and prove the core
-// stands on its own. @noble/* resolves via normal node resolution, which walks
-// up to the monorepo's node_modules when this folder lives inside it, or to this
-// folder's own node_modules after a standalone `npm install`.
+// Standalone test config. The @fadelink/core alias points at this project's own
+// source, so the suites run against the open code. @noble/* and the test runner
+// resolve from this project's node_modules after `npm ci`. The end-to-end suite
+// spawns the CLIs (each a fresh tsx process doing ML-DSA work), so the timeouts
+// are generous ceilings, not waits.
 export default defineConfig({
   esbuild: { tsconfigRaw: '{}', jsx: 'automatic' },
   resolve: {
@@ -19,7 +18,7 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     globals: true,
-    testTimeout: 15_000,
-    hookTimeout: 15_000,
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });
