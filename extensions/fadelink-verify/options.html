@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FadeLink Verify — sites</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<h1>Sites FadeLink Verify checks</h1>
+<ul id="sites"></ul>
+<h2>Add a site</h2>
+<p>Its address, and the keys of the log that vouches for its releases and of the witnesses who cosign it. Leave the keys empty to use the ones built in.</p>
+<form id="add">
+  <label for="origin">Site address</label><input id="origin" type="url" placeholder="https://files.example.com" required>
+  <label for="logKeys">Log keys (one per line)</label><textarea id="logKeys" rows="2"></textarea>
+  <label for="witnessKeys">Witness keys (one per line)</label><textarea id="witnessKeys" rows="3"></textarea>
+  <label for="logPath">Log path (optional)</label><input id="logPath" type="text" placeholder="/.well-known/transparency/v1">
+  <button type="submit">Add</button> <span id="msg" role="status"></span>
+</form>
+<h2>Evidence</h2>
+<p>What this browser checked and blocked, to give to whoever asks.</p>
+<button id="export" type="button">Show</button><pre id="evidence"></pre>
+<script src="options.js"></script>
+</body></html>

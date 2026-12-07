@@ -1,0 +1,12 @@
+:root { color-scheme: light dark; font: 14px/1.45 system-ui, sans-serif; }
+body { margin: 16px; max-width: 42rem; }
+body.popup { width: 22rem; margin: 12px; }
+h1 { font-size: 1.15rem; margin: 0 0 .5rem; }
+.ok { color: #15803d; font-weight: 600; }
+.bad { color: #b91c1c; font-weight: 600; }
+.none { color: #6b7280; }
+label { display: block; margin-top: .6rem; font-weight: 600; }
+input, textarea { width: 100%; box-sizing: border-box; font: inherit; }
+button { margin-top: .6rem; font: inherit; }
+pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+dt { font-weight: 600; }

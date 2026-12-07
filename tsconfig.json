@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "ES2022"],
+    "strict": true,
+    "noEmit": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true,
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "@fadelink/core": ["./packages/core/src/index.ts"],
+      "@fadelink/core/*": ["./packages/core/src/*"]
+    }
+  },
+  "include": ["packages/**/*.ts", "extensions/**/*.ts"],
+  "exclude": ["node_modules", "dist", "tests"]
+}

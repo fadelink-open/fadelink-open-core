@@ -1,0 +1,17 @@
+FadeLink Open Core
+Copyright (c) 2026 the FadeLink author.
+
+This product includes software developed as the open-sourceable core of
+FadeLink. It is licensed under the Mozilla Public License, v. 2.0 (see LICENSE).
+
+The larger FadeLink product (application, relay server, and business edition)
+is separate proprietary software and is NOT covered by this licence.
+
+Third-party dependencies (not included here; resolved at install time):
+  - @noble/curves       (MIT)  — Ed25519
+  - @noble/hashes       (MIT)  — SHA-256, HKDF
+  - @noble/post-quantum (MIT)  — ML-DSA-65 (FIPS 204)
+
+The transparency-log note format follows the C2SP signed-note conventions.
+Algorithm id 0xc0 (hybrid Ed25519 + ML-DSA-65 composite) is a private-use
+extension documented in PROTOCOL.md.

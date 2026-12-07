@@ -1,0 +1,97 @@
+/**
+ * The integrity manifest (v5.28): every file a server may send a browser, by
+ * path, with the SHA-256 of its bytes — the format of the WAICT integrity draft
+ * (github.com/waict-wg/waict-integrity-spec, 2026-09-29): `url_hashes`,
+ * `inline_js_hashes`, `emergency_opt_out`, hashes base64url without padding.
+ *
+ * One field is FadeLink's own, `fadelink_inline_js_templates`: React's streaming
+ * runtime emits `$RC("B:0","S:0")` calls whose two arguments are element ids
+ * that differ per page (inline.ts). Those scripts are hashed with the ids
+ * replaced, and listed here. A browser that implements the draft ignores the
+ * field; FadeLink Verify reads it.
+ */
+import { sha256 } from '@noble/hashes/sha256';
+import { canonicalJson } from '../workspace/canonical';
+import { toBase64Url, utf8ToBytes } from './encoding';
+
+export interface WaictManifest {
+  url_hashes: Record<string, string>;
+  inline_js_hashes?: string[];
+  fadelink_inline_js_templates?: string[];
+  inline_css_hashes?: string[];
+  emergency_opt_out?: boolean;
+}
+
+/** SHA-256, base64url without padding (43 characters). */
+export function hashB64u(bytes: Uint8Array): string {
+  return toBase64Url(sha256(bytes));
+}
+
+const HASH = /^[A-Za-z0-9_-]{43}$/;
+/**
+ * A served path, as the file is named on disk: absolute, no traversal, no query
+ * or fragment, no percent sign (a key is the DECODED path — `/app/w/[slug]/page.js`
+ * — and a browser may send it as `%5Bslug%5D` or with the brackets as they are,
+ * so whoever compares decodes first; a literal "%" would make that ambiguous).
+ * Next.js names chunks after dynamic routes (`[id]`, `[...slug]`) and route
+ * groups (`(group)`), hence brackets and parentheses.
+ */
+export function validServedPath(p: string): boolean {
+  return /^\/[A-Za-z0-9._~\-\/@+\[\]()!,]*$/.test(p) && !p.split('/').some((seg) => seg === '..' || seg === '.') && !p.includes('//');
+}
+
+/** The manifest key a request path names: percent-decoded, or null if it cannot be. */
+export function servedPathOf(pathname: string): string | null {
+  try {
+    const p = decodeURIComponent(pathname);
+    return validServedPath(p) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildManifest(input: { files: Iterable<[string, Uint8Array]>; inlineScripts?: string[]; inlineTemplates?: string[]; inlineStyles?: string[] }): WaictManifest {
+  const url_hashes: Record<string, string> = {};
+  for (const [path, bytes] of input.files) {
+    if (!validServedPath(path)) throw new Error(`manifest: not a servable path: ${path}`);
+    url_hashes[path] = hashB64u(bytes);
+  }
+  const sortedUnique = (xs: string[] = []) => [...new Set(xs)].sort();
+  return {
+    url_hashes,
+    inline_js_hashes: sortedUnique(input.inlineScripts?.map((s) => hashB64u(utf8ToBytes(s)))),
+    fadelink_inline_js_templates: sortedUnique(input.inlineTemplates?.map((s) => hashB64u(utf8ToBytes(s)))),
+    inline_css_hashes: sortedUnique(input.inlineStyles?.map((s) => hashB64u(utf8ToBytes(s)))),
+    emergency_opt_out: false,
+  };
+}
+
+/** Canonical JSON: sorted keys, no whitespace — the bytes the log commits to. */
+export function serializeManifest(m: WaictManifest): string {
+  return canonicalJson(m);
+}
+
+/** Parse and check a manifest. Throws if anything is the wrong shape. */
+export function parseManifest(text: string): WaictManifest {
+  const m = JSON.parse(text) as Record<string, unknown>;
+  if (!m || typeof m !== 'object' || Array.isArray(m)) throw new Error('manifest: not an object');
+  const known = new Set(['url_hashes', 'inline_js_hashes', 'fadelink_inline_js_templates', 'inline_css_hashes', 'emergency_opt_out', 'wasm_hashes', 'fallback_hashes']);
+  for (const k of Object.keys(m)) if (!known.has(k)) throw new Error(`manifest: unknown field ${k}`);
+  const urls = m.url_hashes as Record<string, unknown>;
+  if (!urls || typeof urls !== 'object' || Array.isArray(urls)) throw new Error('manifest: url_hashes');
+  for (const [p, h] of Object.entries(urls)) if (!validServedPath(p) || typeof h !== 'string' || !HASH.test(h)) throw new Error(`manifest: bad entry ${p}`);
+  for (const k of ['inline_js_hashes', 'fadelink_inline_js_templates', 'inline_css_hashes', 'wasm_hashes']) {
+    const v = m[k];
+    if (v !== undefined && (!Array.isArray(v) || v.some((h) => typeof h !== 'string' || !HASH.test(h)))) throw new Error(`manifest: ${k}`);
+  }
+  if (m.emergency_opt_out !== undefined && typeof m.emergency_opt_out !== 'boolean') throw new Error('manifest: emergency_opt_out');
+  return m as unknown as WaictManifest;
+}
+
+/**
+ * The manifest URL's id (WAICT draft): SHA-256 of the whole response body,
+ * base64url, the first 22 characters. The body at that URL never changes.
+ */
+export function manifestUrlId(body: string): string {
+  return hashB64u(utf8ToBytes(body)).slice(0, 22);
+}

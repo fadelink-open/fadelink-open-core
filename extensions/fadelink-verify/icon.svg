@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="FadeLink">
+  <!--
+    The app icon IS the brand mark: three interlocking links fading out, a chain
+    that disappears. This used to be an unrelated letter "F", so the installed
+    icon, the marketing mark and the running app were three different brands.
+  -->
+  <rect width="1024" height="1024" rx="224" fill="#0a0a0b"/>
+  <g fill="none" stroke="#34d399" stroke-width="46" stroke-linecap="round">
+    <rect x="222" y="328" width="248" height="368" rx="124" opacity="1"/>
+    <rect x="396" y="328" width="248" height="368" rx="124" opacity="0.52"/>
+    <rect x="570" y="328" width="248" height="368" rx="124" opacity="0.22"/>
+  </g>
+</svg>

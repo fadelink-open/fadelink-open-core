@@ -1,0 +1,144 @@
+{
+  "schema": "fadelink-open-core-manifest/v1",
+  "note": "Release-file inventory + SHA-256 for this independent reference project; check-sync.mjs re-verifies them so a published copy can be checked for tampering. The transparency core, crypto helpers, CBOM and tests were extracted from the FadeLink product; the Verify extension has since diverged (neutral configurable log path) and the CBOM is scoped to the open core. See PROTOCOL.md.",
+  "primitivesUsed": [
+    "ed25519 (FIPS 186-5)",
+    "ml_dsa65 (FIPS 204, external interface)",
+    "hkdf (SP 800-56C)",
+    "sha256 (FIPS 180-4)"
+  ],
+  "files": [
+    {
+      "path": "extensions/fadelink-verify/build.mjs",
+      "sha256": "c262d4fd6f551f765422783dd63b754e4010249dce3807c22682be0b995bd952"
+    },
+    {
+      "path": "extensions/fadelink-verify/icon.svg",
+      "sha256": "a42f5ffedc5df2e9b9f145490dba8d19b56634e49bb0dc1213c1a9247de75bf1"
+    },
+    {
+      "path": "extensions/fadelink-verify/manifest.json",
+      "sha256": "9d98debf44a40efb44ec90555264697d2bc196d415b4f22fd3842d76cc567846"
+    },
+    {
+      "path": "extensions/fadelink-verify/options.html",
+      "sha256": "b6f46b0764c1974ee04e61d45e66b51a99ebe7da1a01848a312944d4eddb5b6e"
+    },
+    {
+      "path": "extensions/fadelink-verify/popup.html",
+      "sha256": "cee267a1dda121442b8fced23dad62a40f67fb3310aae16b66c129ec795c71cc"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/background.ts",
+      "sha256": "c48be18b521c3c036b398a900894a3856184e116bd8df18c14437e021bca4eb3"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/html.ts",
+      "sha256": "6d1f8e636e19fde65ce92d0bd737e794fb5ec865475b0faae4aadb47c3d9eb09"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/logurl.ts",
+      "sha256": "6d1817fb8d39467e90c2f8bcf5494f6210ef7f6495ed279e29279d8a99c3651b"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/options.ts",
+      "sha256": "9b8fcacbc7e45fc763429c9cfa12b05e2cfabaf325f3d85438c123da3eda1698"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/popup.ts",
+      "sha256": "57a8ca335115ca94bbd1db616741ce63d92008414adadb6b936eaeadd9cd30d1"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/sites.ts",
+      "sha256": "aca4e00c2e7f6afe09cf28c4629c7045e92be22b7618287d93d648f0697bbbd5"
+    },
+    {
+      "path": "extensions/fadelink-verify/style.css",
+      "sha256": "591d103a5a783af6387195675d6d892271361f989b43fdbf4efa98aea72baa6b"
+    },
+    {
+      "path": "packages/core/src/crypto/encoding.ts",
+      "sha256": "e5cbb4be3723c759efeef5e55e3d7c0b73b4349a9287bfd8c881d560114f1e24"
+    },
+    {
+      "path": "packages/core/src/crypto/inventory.ts",
+      "sha256": "c8d4622bf505da2a0fdb2c947b90a85089cb000eb48a7df5a5134112d31e4970"
+    },
+    {
+      "path": "packages/core/src/waict/checkpoint.ts",
+      "sha256": "1e6b1b3dfed1984a20977bba9cfd15a0010876340763e1da15a32db4eac89e01"
+    },
+    {
+      "path": "packages/core/src/waict/cosignature.ts",
+      "sha256": "bff2b131383fa7cedd9ffaf7b0da7cb3486c8b42757d1e8bfecd4e773960c40e"
+    },
+    {
+      "path": "packages/core/src/waict/encoding.ts",
+      "sha256": "a7d1775da971fc20b26f95277bcbeb1aaac07e2446432e19ee46832eea840f64"
+    },
+    {
+      "path": "packages/core/src/waict/index.ts",
+      "sha256": "5ac433c5e730eeeb7d31f0048722d068c2a7faa09cfb6342d1f61ccaeb511b84"
+    },
+    {
+      "path": "packages/core/src/waict/inline.ts",
+      "sha256": "c07f18d0c1db7bfa5afc44471c2e84d9fd1d95e4fad6c81b25bdf90edd284a50"
+    },
+    {
+      "path": "packages/core/src/waict/leaf.ts",
+      "sha256": "aa39c818ddf55ded953ff375924df005baa4104769d9dd77d070bfd61dd47571"
+    },
+    {
+      "path": "packages/core/src/waict/manifest.ts",
+      "sha256": "70f88804debf14d76c97f89024f40f5b405e591f1ab8448139eb61a0d7a53890"
+    },
+    {
+      "path": "packages/core/src/waict/merkle.ts",
+      "sha256": "9271fe2672b83376fc763554d693767fd8a83b9595a7bd40e0b05eb29d1d94cb"
+    },
+    {
+      "path": "packages/core/src/waict/note.ts",
+      "sha256": "d69ead79c9eccf10d1f438fd3cfff1ae555f89fae31f49fd7015df3b8fad6987"
+    },
+    {
+      "path": "packages/core/src/waict/policy.ts",
+      "sha256": "4eaae1b08b95657583e488d017c65ac248257bef4c2f6d3d1d0440d2955f9b2a"
+    },
+    {
+      "path": "packages/core/src/waict/trusted.ts",
+      "sha256": "1e44987079f978de738eb7efff7396d6312931e2058ad8e89a29015e9424d809"
+    },
+    {
+      "path": "packages/core/src/workspace/canonical.ts",
+      "sha256": "a332e730112ca50b277c8241717d03ad3748888e1434efe7ca802402df706249"
+    },
+    {
+      "path": "scripts/check-sync.mjs",
+      "sha256": "fb63b9a5f74b36f724b439d692bb30dec781aef4d966dd2d513e104de92a6d7e"
+    },
+    {
+      "path": "tests/cryptoInventory.test.ts",
+      "sha256": "085f31128c0f18be22e70f5574700531453fc2ada2a505a0106f4b7ca59507f6"
+    },
+    {
+      "path": "tests/fixtures/hybrid-checkpoint.json",
+      "sha256": "65ee82dcd4c8819596e8ab03d5c67c57026d4cb346acb477f72c17c37cf79e0b"
+    },
+    {
+      "path": "tests/logUrl.test.ts",
+      "sha256": "46b53b7c3056fde4704da7536f964dc4f3b637a3a5f519250c496fd978d8881d"
+    },
+    {
+      "path": "tests/waictCore.test.ts",
+      "sha256": "c5e92147a1dc952f068a9ed28d86d91aed943d84453708616bdd4611206fb352"
+    },
+    {
+      "path": "tests/waictHybrid.test.ts",
+      "sha256": "7a97178b02efc7f970403cb2ee3046c26f38b7039c48300330ebaff1255dd7d3"
+    },
+    {
+      "path": "tests/waictPolicy.test.ts",
+      "sha256": "e1744d11fc5a7ad226d16f55168853df8a0581645495c04da3f240776fe15378"
+    }
+  ]
+}

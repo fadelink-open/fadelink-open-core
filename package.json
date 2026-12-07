@@ -1,0 +1,25 @@
+{
+  "name": "fadelink-transparency-core",
+  "version": "0.1.0-draft",
+  "private": true,
+  "license": "MPL-2.0",
+  "description": "FadeLink Open Core: a verifiable, post-quantum transparency-log core (WAICT) and a generic Integrity-Policy-WAICT-v1 browser verifier. Reproducible release -> publicly logged -> hybrid PQ-signed -> crypto-inventoried -> browser-verifiable. A byte-identical reference snapshot; see MANIFEST.json.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check-sync": "node scripts/check-sync.mjs",
+    "build:verify": "node extensions/fadelink-verify/build.mjs --out dist/verify"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
+    "@noble/post-quantum": "0.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.3",
+    "vitest": "^4.1.12"
+  }
+}

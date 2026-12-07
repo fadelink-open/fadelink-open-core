@@ -1,0 +1,78 @@
+/**
+ * The inline scripts and styles in an HTML document, and where its doctype ends
+ * (v5.28) — for FadeLink Verify, which runs with no DOM in its background page.
+ *
+ * Deliberately small. It need not agree with the browser's parser in every
+ * corner, because it does not decide what runs: it proposes the hashes of the
+ * scripts it found and approved, and the browser enforces a CSP that allows only
+ * those. A script this misses is blocked by the browser; a "script" this finds
+ * that the browser does not run costs nothing. The only way to be wrong in the
+ * dangerous direction would be to approve a script the browser then runs with
+ * different text — and a CSP hash is over the exact text, so it cannot.
+ */
+export interface InlineElement {
+  kind: 'script' | 'style';
+  body: string;
+  /** For a script: it has a src attribute (external — checked by hash when it loads). */
+  external: boolean;
+  /** For a script: a type the browser does not run as script (e.g. application/ld+json). */
+  inert: boolean;
+}
+
+const RUNNABLE_TYPES = new Set(['', 'text/javascript', 'application/javascript', 'module', 'text/ecmascript', 'application/ecmascript']);
+
+/** Attributes of a start tag, lower-cased names; values unquoted. */
+function attributes(tag: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const re = /([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+  for (const m of tag.matchAll(re)) out.set(m[1]!.toLowerCase(), m[2] ?? m[3] ?? m[4] ?? '');
+  return out;
+}
+
+export function inlineElements(html: string): InlineElement[] {
+  const out: InlineElement[] = [];
+  const lower = html.toLowerCase();
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) break;
+    if (lower.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4);
+      i = end < 0 ? html.length : end + 3;
+      continue;
+    }
+    const kind = lower.startsWith('<script', lt) && /[\s>\/]/.test(lower[lt + 7] ?? '') ? 'script' : lower.startsWith('<style', lt) && /[\s>\/]/.test(lower[lt + 6] ?? '') ? 'style' : null;
+    if (!kind) {
+      i = lt + 1;
+      continue;
+    }
+    // The start tag ends at the first ">" outside a quoted attribute value.
+    let j = lt + 1;
+    let quote = '';
+    for (; j < html.length; j++) {
+      const c = html[j]!;
+      if (quote) {
+        if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === '>') break;
+    }
+    const tag = html.slice(lt + 1 + kind.length, j);
+    const attrs = attributes(tag);
+    // Raw text until the matching end tag: "</script" then whitespace, "/" or ">".
+    const closeRe = new RegExp(`</${kind}[\\s/>]`, 'g');
+    closeRe.lastIndex = j + 1;
+    const close = closeRe.exec(lower);
+    const end = close ? close.index : html.length;
+    const body = html.slice(j + 1, end);
+    const type = (attrs.get('type') ?? '').trim().toLowerCase();
+    out.push({ kind, body, external: kind === 'script' && attrs.has('src'), inert: kind === 'script' && !RUNNABLE_TYPES.has(type) });
+    i = close ? close.index + kind.length + 2 : html.length;
+  }
+  return out;
+}
+
+/** Where to put a <meta> so it precedes every script: right after the doctype. -1 if there is none. */
+export function afterDoctype(html: string): number {
+  const m = /^\s*<!doctype html\s*>/i.exec(html);
+  return m ? m[0].length : -1;
+}

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 2,
+  "name": "FadeLink Verify",
+  "version": "0.1.0",
+  "description": "Checks that the code a FadeLink site sends is a release its public log vouches for, and blocks anything else.",
+  "browser_specific_settings": { "gecko": { "id": "verify@fadelink.app", "strict_min_version": "128.0" } },
+  "permissions": ["webRequest", "webRequestBlocking", "storage", "browsingData", "tabs", "http://*/*", "https://*/*"],
+  "background": { "scripts": ["background.js"], "persistent": true },
+  "browser_action": { "default_title": "FadeLink Verify", "default_popup": "popup.html", "default_icon": "icon.svg" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "icons": { "48": "icon.svg", "96": "icon.svg" }
+}

@@ -1,0 +1,397 @@
+/**
+ * FadeLink Verify — the background page. See PROTOCOL.md.
+ *
+ * A web app's server sends the code that holds the keys, so a server that is
+ * compromised, seized or compelled could send a different client to one person
+ * and nobody would know. For each FadeLink site this browser is enrolled in, this
+ * page makes sure the code that arrives is a release the site's public log
+ * vouches for, and blocks anything else:
+ *
+ *   - the page's Integrity-Policy-WAICT-v1 header names the release's manifest;
+ *     the manifest, the log's checkpoint (signed, cosigned by witnesses) and its
+ *     entries are fetched and judged by the shared policy evaluator
+ *     (waict/policy.ts), against what this browser saw before;
+ *   - every script, worker and stylesheet from the site is read as it arrives
+ *     (webRequest.filterResponseData — Firefox only) and passed on only if its
+ *     SHA-256 is the manifest's; anything else is withheld;
+ *   - the page's inline scripts and styles must be ones the manifest allows, and
+ *     a Content-Security-Policy allowing exactly those is written into the page
+ *     straight after its doctype — so whatever the server's own header says, no
+ *     other inline code, eval or other origin's script can run;
+ *   - the site's service worker is unregistered and its script refused: what a
+ *     worker serves never passes through this filter (measured in Firefox 157).
+ *
+ * Once a site is enrolled there is no downgrade: a page without the header, a
+ * log that went backwards or forked, a manifest nobody logged — each is blocked.
+ */
+import {
+  classifyInline,
+  classifyStyle,
+  evaluate,
+  MAX_COSIGNATURE_AGE_SECONDS,
+  MIN_WITNESSES,
+  parseVerifierKey,
+  servedPathOf,
+  verifyPolicy,
+  type LogState,
+  type Trust,
+  type WaictManifest,
+} from '../../../packages/core/src/waict/index';
+import { afterDoctype, inlineElements } from './html';
+import { DEFAULT_SITES } from './sites';
+import { logUrl } from './logurl';
+
+// Firefox's WebExtension API, untyped here to keep the extension free of
+// dependencies; every use below is checked by the end-to-end suite.
+declare const browser: any;
+
+export interface SiteProfile {
+  origin: string;
+  logKeys: string[];
+  witnessKeys: string[];
+  minWitnesses?: number;
+  maxCosignatureAgeSeconds?: number;
+  /**
+   * Where this site serves its transparency log, relative to its origin.
+   * Optional; defaults to DEFAULT_LOG_PATH. The verifier is origin- AND
+   * path-generic: no site and no path is built in.
+   */
+  logPath?: string;
+}
+interface SiteRecord extends SiteProfile {
+  state: LogState | null;
+}
+
+type Status = 'checking' | 'verified' | 'tampered';
+interface TabStatus {
+  origin: string;
+  status: Status;
+  release?: string;
+  commit?: string;
+  logSize?: number;
+  witnesses?: string[];
+  reason?: string;
+  detail?: string;
+  blocked: string[];
+  manifest?: WaictManifest;
+  checkedAt: number;
+}
+
+const sites = new Map<string, SiteRecord>();
+const tabs = new Map<number, TabStatus>();
+const pendingHeader = new Map<string, string | null>();
+const accepted = new Map<string, WaictManifest[]>(); // origin → manifests accepted lately (a rolling deploy serves two)
+const evidenceLog: Record<string, unknown>[] = [];
+const CODE_TYPES = new Set(['script', 'stylesheet', 'object', 'sub_frame', 'xslt', 'other']);
+
+const now = () => Math.floor(Date.now() / 1000);
+const originOf = (url: string): string | null => {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+};
+const fromExtension = (d: { originUrl?: string; documentUrl?: string }) =>
+  (d.originUrl ?? '').startsWith('moz-extension:') || (d.documentUrl ?? '').startsWith('moz-extension:');
+
+function record(entry: Record<string, unknown>): void {
+  evidenceLog.push({ at: new Date().toISOString(), ...entry });
+  if (evidenceLog.length > 200) evidenceLog.shift();
+}
+
+function trustFor(site: SiteRecord): Trust {
+  return {
+    origin: site.origin,
+    logs: site.logKeys.map(parseVerifierKey),
+    witnesses: site.witnessKeys.map(parseVerifierKey),
+    minWitnesses: site.minWitnesses ?? MIN_WITNESSES,
+    maxCosignatureAgeSeconds: site.maxCosignatureAgeSeconds ?? MAX_COSIGNATURE_AGE_SECONDS,
+  };
+}
+
+async function saveSites(): Promise<void> {
+  await browser.storage.local.set({ sites: [...sites.values()] });
+}
+
+async function loadSites(): Promise<void> {
+  const stored = ((await browser.storage.local.get('sites')).sites ?? []) as SiteRecord[];
+  for (const p of [...DEFAULT_SITES, ...stored]) {
+    const prev = sites.get(p.origin);
+    sites.set(p.origin, { ...p, state: (p as SiteRecord).state ?? prev?.state ?? null });
+  }
+}
+
+/** A worker's responses never pass this filter: unregister the site's, and empty its caches. */
+async function purgeWorkers(origin: string): Promise<void> {
+  try {
+    await browser.browsingData.remove({ hostnames: [new URL(origin).hostname] }, { serviceWorkers: true, cache: true });
+  } catch (err) {
+    record({ origin, event: 'purge_failed', err: String(err) });
+  }
+}
+
+function setBadge(tabId: number, status: Status): void {
+  const [text, color] = status === 'verified' ? ['✓', '#15803d'] : status === 'tampered' ? ['!', '#b91c1c'] : ['…', '#6b7280'];
+  browser.browserAction.setBadgeText({ tabId, text }).catch(() => {});
+  browser.browserAction.setBadgeBackgroundColor({ tabId, color }).catch(() => {});
+}
+
+/** A tab whose page loaded but sent a file that was withheld: its next load shows why. */
+const showOnReload = new Map<number, { reason: string; detail: string }>();
+
+/**
+ * Record a block. A page refused as a whole is replaced, there and then, by the
+ * notice (onDocument returns it). A file withheld from a page that already loaded
+ * leaves that page broken, so the tab is reloaded and the reload shows the notice
+ * — the tab stays at the site's address, which is where the person looks.
+ */
+function block(tabId: number, origin: string, reason: string, detail: string, url?: string): void {
+  const t = tabs.get(tabId) ?? { origin, status: 'tampered' as Status, blocked: [], checkedAt: Date.now() };
+  t.status = 'tampered';
+  t.reason ??= reason;
+  t.detail ??= detail;
+  if (url) t.blocked.push(url);
+  tabs.set(tabId, t);
+  setBadge(tabId, 'tampered');
+  record({ origin, event: 'blocked', reason, detail, url });
+  if (url && tabId >= 0 && !showOnReload.has(tabId)) {
+    showOnReload.set(tabId, { reason, detail });
+    browser.tabs.reload(tabId).catch(() => {});
+  }
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** What a blocked tab shows instead of the site: our own page, which runs nothing. */
+function notice(origin: string, reason: string, detail: string): Uint8Array {
+  return encoder.encode(
+    `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
+      `<title>Blocked by FadeLink Verify</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#b91c1c}</style>` +
+      `<main data-fadelink-verify-blocked="${escapeHtml(reason)}"><h1>FadeLink Verify blocked this page</h1>` +
+      `<p>${escapeHtml(origin)} sent code that is not a release its public log vouches for. Nothing it sent was run.</p>` +
+      `<p><strong>${escapeHtml(reason)}</strong>: ${escapeHtml(detail)}</p>` +
+      `<p>Do not enter anything into this site until it is explained. Its operator, or anyone you trust, can verify what it serves against its public transparency log.</p></main>`,
+  );
+}
+
+async function fetchText(url: string): Promise<string> {
+  const r = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
+  if (!r.ok) throw new Error(`${new URL(url).pathname}: ${r.status}`);
+  return r.text();
+}
+
+/** Judge a release: the manifest the page names, against the log. */
+async function judge(site: SiteRecord, manifestPath: string) {
+  const [body, checkpoint, entriesText] = await Promise.all([
+    fetchText(new URL(manifestPath, site.origin).href),
+    fetchText(logUrl(site.origin, site.logPath, 'checkpoint')),
+    fetchText(logUrl(site.origin, site.logPath, 'entries')),
+  ]);
+  const manifest = body.split('\n')[0] ?? '';
+  return evaluate(trustFor(site), { manifest, checkpoint, entries: JSON.parse(entriesText) as string[] }, site.state, now());
+}
+
+const decoder = new TextDecoder('utf-8', { fatal: true });
+const encoder = new TextEncoder();
+const join = (chunks: Uint8Array[]) => {
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of chunks) {
+    out.set(c, o);
+    o += c.length;
+  }
+  return out;
+};
+
+async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
+  const origin = originOf(d.url)!;
+  const site = sites.get(origin)!;
+  const tabId: number = d.tabId;
+  const header = pendingHeader.get(d.requestId) ?? null;
+  pendingHeader.delete(d.requestId);
+  const shown = showOnReload.get(tabId);
+  if (shown) {
+    showOnReload.delete(tabId);
+    return notice(origin, shown.reason, shown.detail);
+  }
+  tabs.set(tabId, { origin, status: 'checking', blocked: [], checkedAt: Date.now() });
+  setBadge(tabId, 'checking');
+  const refuse = (reason: string, detail: string) => {
+    block(tabId, origin, reason, detail);
+    return notice(origin, reason, detail);
+  };
+  const manifestPath = header ? /manifest="([^"]+)"/.exec(header)?.[1] : undefined;
+  if (!manifestPath) {
+    return refuse('no_policy', 'the page came without an integrity policy (Integrity-Policy-WAICT-v1)');
+  }
+  let decision;
+  try {
+    decision = await judge(site, manifestPath);
+  } catch (err) {
+    return refuse('unreachable', `the release's manifest or log could not be read: ${(err as Error).message}`);
+  }
+  if (!decision.ok) {
+    return refuse(decision.reason, decision.detail);
+  }
+  let html: string;
+  try {
+    html = decoder.decode(bytes);
+  } catch {
+    return refuse('bad_document', 'the page is not valid UTF-8');
+  }
+  const at = afterDoctype(html);
+  if (at < 0) {
+    return refuse('bad_document', 'the page does not start with <!DOCTYPE html>');
+  }
+  const scripts: string[] = [];
+  const styles: string[] = [];
+  for (const el of inlineElements(html)) {
+    if (el.kind === 'script' && (el.external || el.inert)) continue;
+    const v = el.kind === 'script' ? classifyInline(el.body, decision.manifest) : classifyStyle(el.body, decision.manifest);
+    if (!v.ok) {
+      return refuse(el.kind === 'script' ? 'inline_script' : 'inline_style', `an inline ${el.kind} the release does not contain: ${el.body.slice(0, 80)}`);
+    }
+    (el.kind === 'script' ? scripts : styles).push(v.cspHash);
+  }
+  site.state = decision.state;
+  void saveSites();
+  const list = [decision.manifest, ...(accepted.get(origin) ?? []).filter((m) => m !== decision.manifest)].slice(0, 2);
+  accepted.set(origin, list);
+  tabs.set(tabId, {
+    origin,
+    status: 'verified',
+    release: decision.leaf.release,
+    commit: decision.leaf.commit,
+    logSize: decision.state.size,
+    witnesses: decision.witnesses,
+    blocked: [],
+    manifest: decision.manifest,
+    checkedAt: Date.now(),
+  });
+  setBadge(tabId, 'verified');
+  record({ origin, event: 'verified', release: decision.leaf.release, leaf: decision.leafIndex, size: decision.state.size });
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${verifyPolicy(scripts, styles)}">`;
+  return encoder.encode(html.slice(0, at) + meta + html.slice(at));
+}
+
+/** Is this response one the release lists, byte for byte? null = not judged (not code, not listed). */
+function judgeResource(d: any, bytes: Uint8Array, hash: string): 'ok' | 'mismatch' | 'unlisted' | null {
+  const origin = originOf(d.url)!;
+  const path = servedPathOf(new URL(d.url).pathname);
+  if (path === null) return CODE_TYPES.has(d.type) ? 'unlisted' : null;
+  const tab = tabs.get(d.tabId);
+  const manifests = tab?.manifest ? [tab.manifest] : accepted.get(origin) ?? [];
+  const listed = manifests.map((m) => m.url_hashes[path]).filter((h): h is string => typeof h === 'string');
+  if (listed.length) return listed.includes(hash) ? 'ok' : 'mismatch';
+  return CODE_TYPES.has(d.type) ? 'unlisted' : null;
+}
+
+async function sha256b64u(bytes: Uint8Array): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+  let s = '';
+  for (const b of h) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function onBeforeRequest(d: any): object {
+  if (fromExtension(d)) return {};
+  const origin = originOf(d.url);
+  if (!origin || !sites.has(origin)) return {};
+  const path = new URL(d.url).pathname;
+  if (path === '/sw.js') {
+    record({ origin, event: 'worker_refused', url: d.url });
+    return { cancel: true };
+  }
+  // Passive content not in the manifest (images, fonts, API calls, media) is not code.
+  if (d.type !== 'main_frame' && !CODE_TYPES.has(d.type) && !path.startsWith('/_next/static/')) return {};
+  let filter: any;
+  try {
+    filter = browser.webRequest.filterResponseData(d.requestId);
+  } catch (err) {
+    // A response this cannot read must not reach the page unread.
+    record({ origin, event: 'unfilterable', type: d.type, url: d.url, err: String(err) });
+    return d.type === 'main_frame' || CODE_TYPES.has(d.type) ? { cancel: true } : {};
+  }
+  const chunks: Uint8Array[] = [];
+  filter.ondata = (e: { data: ArrayBuffer }) => chunks.push(new Uint8Array(e.data));
+  filter.onerror = () => record({ origin, event: 'filter_error', type: d.type, url: d.url, err: filter.error });
+  filter.onstop = async () => {
+    const bytes = join(chunks);
+    try {
+      if (d.type === 'main_frame') {
+        filter.write(await onDocument(d, bytes));
+      } else {
+        const verdict = judgeResource(d, bytes, await sha256b64u(bytes));
+        if (verdict === 'mismatch' || verdict === 'unlisted') {
+          block(d.tabId, origin, verdict === 'mismatch' ? 'modified_file' : 'unlisted_file', `${path} is ${verdict === 'mismatch' ? 'not the bytes the release lists' : 'not part of the release'}`, d.url);
+        } else {
+          filter.write(bytes);
+        }
+      }
+    } catch (err) {
+      record({ origin, event: 'error', url: d.url, err: String(err) });
+    } finally {
+      filter.close();
+    }
+  };
+  return {};
+}
+
+function onHeadersReceived(d: any): object {
+  if (d.type !== 'main_frame' || fromExtension(d)) return {};
+  const origin = originOf(d.url);
+  if (!origin || !sites.has(origin)) return {};
+  const h = (d.responseHeaders as { name: string; value?: string }[]).find((x) => x.name.toLowerCase() === 'integrity-policy-waict-v1');
+  pendingHeader.set(d.requestId, h?.value ?? null);
+  return {};
+}
+
+async function enrol(p: SiteProfile): Promise<void> {
+  for (const k of [...p.logKeys, ...p.witnessKeys]) parseVerifierKey(k);
+  const origin = originOf(p.origin);
+  if (!origin) throw new Error('not an http(s) origin');
+  if (p.logPath !== undefined) logUrl(origin, p.logPath, 'checkpoint'); // reject cross-origin / malformed log paths at enrolment
+  sites.set(origin, { ...p, origin, state: sites.get(origin)?.state ?? null });
+  await saveSites();
+  await purgeWorkers(origin);
+  record({ origin, event: 'enrolled' });
+}
+
+browser.runtime.onMessage.addListener(async (msg: any) => {
+  switch (msg?.type) {
+    case 'status': {
+      const t = tabs.get(msg.tabId);
+      return { tab: t ? { ...t, manifest: undefined } : null, enrolled: t ? sites.has(t.origin) : false };
+    }
+    case 'sites':
+      return [...sites.values()].map(({ state, ...p }) => ({ ...p, logSize: state?.size ?? null }));
+    case 'enrol':
+      await enrol(msg.profile as SiteProfile);
+      return { ok: true };
+    case 'forget':
+      sites.delete(msg.origin);
+      await saveSites();
+      return { ok: true };
+    case 'evidence':
+      return evidenceLog;
+    default:
+      return null;
+  }
+});
+
+browser.tabs.onRemoved.addListener((tabId: number) => tabs.delete(tabId));
+browser.webRequest.onBeforeRequest.addListener(onBeforeRequest, { urls: ['http://*/*', 'https://*/*'] }, ['blocking']);
+browser.webRequest.onHeadersReceived.addListener(onHeadersReceived, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] }, [
+  'blocking',
+  'responseHeaders',
+]);
+
+// Start: load the enrolled sites, unregister their workers, and reload their open
+// tabs — a page opened before this started was not checked.
+void loadSites().then(async () => {
+  for (const origin of sites.keys()) await purgeWorkers(origin);
+  const open = (await browser.tabs.query({})) as { id: number; url?: string }[];
+  for (const t of open) if (t.url && sites.has(originOf(t.url) ?? '')) browser.tabs.reload(t.id).catch(() => {});
+  record({ event: 'started', sites: [...sites.keys()] });
+});
