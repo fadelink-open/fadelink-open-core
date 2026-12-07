@@ -28,9 +28,13 @@ piece, and it is defined in `packages/core/src/waict/wellknown.ts`:
    mode-script=report, mode-worker=report, mode-wasm=report, manifest="<url>"`,
    where `<url>` is `/.well-known/waict/m/<id>` and `<id>` is the first 22 base64url
    chars of SHA-256 of the manifest response body (`manifestUrlId`).
-2. **The manifest response**, served at that URL: line 0 is the manifest JSON
-   (`url_hashes` of every served file, plus `inline_js_hashes`/`inline_css_hashes`);
-   the remaining lines are the RFC 6962 inclusion proof of the release's leaf.
+2. **The manifest response**, served at that URL and produced by the core's
+   `manifestResponse()`: **line 0** is the manifest JSON (`url_hashes` of every
+   served file, plus `inline_js_hashes`/`inline_css_hashes`); **line 1** is a
+   base64url JSON bundle `{v, leafIndex, leaf, inclusion, checkpoint}` carrying the
+   leaf's RFC 6962 inclusion proof; a **trailing newline is required** (verifiers
+   split on `\n` and expect ≥3 lines). Verifiers read line 0 and recompute
+   inclusion from the log's entries, so the bundle is advisory.
 3. **The transparency log**, at `<origin><logPath>/checkpoint` and
    `<origin><logPath>/entries`, where `logPath` defaults to the neutral
    `/.well-known/transparency/v1` and must be origin-relative (the verifier refuses

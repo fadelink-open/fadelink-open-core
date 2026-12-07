@@ -13,6 +13,11 @@
  *     where `logPath` defaults to DEFAULT_LOG_PATH and is origin-relative.
  */
 
+import { hashB64u, manifestUrlId } from './manifest';
+import { utf8ToBytes, toBase64, toBase64Url } from './encoding';
+import { parseLeaf, leafHashOf } from './leaf';
+import { inclusionProof } from './merkle';
+
 /** Manifest well-known prefix (WAICT draft): the manifest lives at `<prefix><id>`. */
 export const MANIFEST_PREFIX = '/.well-known/waict/m/';
 
@@ -45,4 +50,23 @@ export function logUrl(origin: string, logPath: string | undefined, leaf: 'check
  * pointing at the manifest URL (report mode, no report-to). `id` is manifestUrlId. */
 export function waictHeaderValue(manifestId: string): string {
   return `max-age=300, mode-script=report, mode-worker=report, mode-wasm=report, manifest="${MANIFEST_PREFIX}${manifestId}"`;
+}
+
+/**
+ * Assemble the manifest response body a server serves at `<MANIFEST_PREFIX><id>`,
+ * and that id. Line 0 is the manifest JSON; line 1 is a base64url JSON bundle
+ * `{ v, leafIndex, leaf, inclusion, checkpoint }` carrying the RFC 6962 inclusion
+ * proof of the release's leaf; a trailing newline follows. Verifiers read line 0
+ * and recompute inclusion from the log's entries, so the bundle is advisory — but
+ * serving it is part of the contract and keeps the format in one place.
+ */
+export function manifestResponse(manifestText: string, entries: string[], checkpoint: string | null, origin: string): { body: string; id: string } {
+  const want = hashB64u(utf8ToBytes(manifestText));
+  const idx = entries.findIndex((e) => {
+    try { const l = parseLeaf(e); return l.kind === 'release' && l.manifest === want && (l.origin === origin || l.origin === 'generic'); } catch { return false; }
+  });
+  const hashes = entries.map(leafHashOf);
+  const bundle = { v: 1, leafIndex: idx, leaf: idx >= 0 ? entries[idx] : null, inclusion: idx >= 0 ? inclusionProof(idx, hashes).map(toBase64) : [], checkpoint };
+  const body = `${manifestText}\n${toBase64Url(utf8ToBytes(JSON.stringify(bundle)))}\n`;
+  return { body, id: manifestUrlId(body) };
 }

@@ -15,8 +15,9 @@ be open.
 
 ## The one idea
 
-Everyone will soon *claim* post-quantum encryption. The thing almost no one ships
-is a way to **check the claim**. FadeLink Open Core is that chain:
+Everyone will soon *claim* post-quantum encryption. The hard part is giving a user
+a way to **check the claim** — and to keep that check valid against a future
+quantum computer. FadeLink Open Core is that chain:
 
 ```
 reproducible release  ->  publicly logged  ->  hybrid PQ-signed  ->  crypto-inventoried  ->  browser-verifiable

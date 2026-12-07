@@ -2,7 +2,7 @@
  * The whole chain, end to end, with no product and no framework: build a manifest
  * for a sample site, mint a log key, log the release, cosign it as an independent
  * witness, serve it over a throwaway HTTP server, and verify it from outside with
- * `verify-release` — exactly what a browser would check.
+ * `verify-release`, which runs the same trust-policy code the browser extension uses.
  *
  * It proves REFUSAL as well as success: a tampered file, the wrong log key, a
  * missing witness, an unlogged manifest and a revoked release must each make
@@ -16,8 +16,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
-  DEFAULT_LOG_PATH, MANIFEST_PREFIX, waictHeaderValue, manifestUrlId,
-  hashB64u, utf8ToBytes, parseLeaf, leafHashOf, inclusionProof, toBase64,
+  DEFAULT_LOG_PATH, MANIFEST_PREFIX, waictHeaderValue, manifestResponse,
+  hashB64u, utf8ToBytes,
 } from '@fadelink/core/waict';
 
 const SCRIPTS = join(__dirname, '..', 'scripts');
@@ -87,13 +87,7 @@ beforeAll(async () => {
     const entries = JSON.parse(readFileSync(join(ld, 'entries.json'), 'utf8')) as string[];
     const checkpoint = readFileSync(join(ld, 'checkpoint'), 'utf8');
     const manifestText = manifestOverride ?? readFileSync(join(buildDir, 'waict', 'manifest.json'), 'utf8').trim();
-    // Manifest response = manifest JSON (line 0) + inclusion-proof bundle.
-    const want = hashB64u(utf8ToBytes(manifestText));
-    const idx = entries.findIndex((e) => { try { const l = parseLeaf(e); return l.kind === 'release' && l.manifest === want && (l.origin === SITE_ORIGIN || l.origin === 'generic'); } catch { return false; } });
-    const hashes = entries.map(leafHashOf);
-    const bundle = { v: 1, leafIndex: idx, leaf: entries[idx], inclusion: idx >= 0 ? inclusionProof(idx, hashes).map(toBase64) : [], checkpoint };
-    const body = `${manifestText}\n${Buffer.from(JSON.stringify(bundle)).toString('base64url')}\n`;
-    const id = manifestUrlId(body);
+    const { body, id } = manifestResponse(manifestText, entries, checkpoint, SITE_ORIGIN); // core assembles the response + id
     const send = (status: number, buf: string | Buffer, headers: Record<string, string> = {}) => { res.writeHead(status, headers); res.end(buf); };
 
     if (url === '/') return send(200, readFileSync(join(siteDir, 'index.html')), { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': waictHeaderValue(id) });
@@ -142,33 +136,40 @@ describe('verifiable-delivery chain, end to end (open core, no product)', () => 
     const r = await verifyRun(bothKeys());
     fileOverrides = {};
     expect(r.status).not.toBe(0);
+    expect(r.output).toMatch(/not the bytes the manifest lists|served files differ/);
   });
 
-  it('REFUSES the wrong log key', async () => {
+  it('REFUSES the wrong log key (log_signature)', async () => {
     const other = run('waict-log.ts', ['new-key', '--name', 'evil.example/log', '--out', join(work, 'evil-key'), '--alg', 'hybrid']);
+    expect(other.status, other.stderr).toBe(0);
     const r = await verifyRun(['--log-key', vkeyOf(other.stdout), '--witness-key', witnessVkey]);
     expect(r.status).not.toBe(0);
+    expect(r.output).toMatch(/log_signature/);
   });
 
   it('REFUSES with no trusted witness (minWitnesses not met)', async () => {
     const r = await verifyRun(['--log-key', logVkey]);
     expect(r.status).not.toBe(0);
+    expect(r.output).toMatch(/witness|cosignature/);
   });
 
-  it('REFUSES an unlogged (tampered) manifest', async () => {
+  it('REFUSES an unlogged (tampered) manifest (not_logged)', async () => {
     const m = JSON.parse(readFileSync(join(work, 'build', 'waict', 'manifest.json'), 'utf8'));
     m.url_hashes['/sneaky.js'] = hashB64u(utf8ToBytes('malware'));
     manifestOverride = JSON.stringify(m);
     const r = await verifyRun(bothKeys());
     manifestOverride = null;
     expect(r.status).not.toBe(0);
+    expect(r.output).toMatch(/not_logged/);
   });
 
-  it('REFUSES a revoked release', async () => {
+  it('REFUSES a revoked release (revoked)', async () => {
     const rev = run('waict-log.ts', ['revoke', '--key', join(work, 'log-key'), '--origin', SITE_ORIGIN, '--manifest', join(work, 'build', 'waict', 'manifest.json'), '--stamp', join(work, 'build', 'build-public-env.json'), '--log', join(work, 'logdir')]);
     expect(rev.status, rev.stderr).toBe(0);
-    run('waict-witness.ts', ['cosign', '--key', join(work, 'witness-key'), '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', join(work, 'logdir')]);
+    const co2 = run('waict-witness.ts', ['cosign', '--key', join(work, 'witness-key'), '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', join(work, 'logdir')]);
+    expect(co2.status, co2.stderr).toBe(0); // must re-cosign, else it fails on "witness" not "revoked"
     const r = await verifyRun(bothKeys());
     expect(r.status).not.toBe(0);
+    expect(r.output).toMatch(/revoked/);
   });
 });

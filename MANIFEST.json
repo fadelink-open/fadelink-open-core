@@ -1,6 +1,6 @@
 {
   "schema": "fadelink-open-core-manifest/v1",
-  "note": "Release-file inventory + SHA-256 for this independent reference project; check-sync.mjs re-verifies them. Includes the complete chain: generic manifest builder, log/witness/verify-release CLIs, the transparency core, the Verify extension, and the end-to-end test. See PROTOCOL.md.",
+  "note": "Release-file inventory + SHA-256; check-sync.mjs re-verifies them. The complete chain: generic manifest builder, log/witness/verify-release CLIs, the transparency core (incl. the serving contract in wellknown.ts), the Verify extension, and the end-to-end test. See PROTOCOL.md.",
   "primitivesUsed": [
     "ed25519 (FIPS 186-5)",
     "ml_dsa65 (FIPS 204, external interface)",
@@ -106,7 +106,7 @@
     },
     {
       "path": "packages/core/src/waict/wellknown.ts",
-      "sha256": "f3b3ffe77323c840d27704242cc06dfcf061bfafa094f954a2b0d2d928e42a38"
+      "sha256": "e8cc3f5c0547946a16981e487c76ee26ca4d5bcabed29fb8ff70053c7e0367c1"
     },
     {
       "path": "packages/core/src/workspace/canonical.ts",
@@ -150,7 +150,7 @@
     },
     {
       "path": "tests/waictEndToEnd.test.ts",
-      "sha256": "fb3562d2f2a1f526a777f1c8232691b768edfc96dd71dafbc37465dc43815f23"
+      "sha256": "218942d799aab3dfa3ce7ec0dc6c972e27918ca52773276fb736908862458edc"
     },
     {
       "path": "tests/waictHybrid.test.ts",
