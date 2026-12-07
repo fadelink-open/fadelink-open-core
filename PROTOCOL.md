@@ -1,5 +1,10 @@
 # The verifiable-delivery mechanism — what it is, and the road to a standard
 
+> **The normative wire format is [SPEC.md](./SPEC.md)** (keys, signed notes, the
+> `0xc0` hybrid signature, checkpoints, cosignatures, the Merkle tree, the manifest,
+> the serving contract, and the verify algorithm), with conformance vectors in
+> `vectors/vectors.json`. This document is positioning, rationale and roadmap.
+
 This project is a **reference implementation**, not a new protocol invented here.
 It implements three things that already exist in draft and combines them with one
 post-quantum extension:
@@ -18,31 +23,17 @@ it — plus a candidate post-quantum extension.* The whole chain runs end to end
 `tests/waictEndToEnd.test.ts`, including five refusal cases. It is **not yet
 conformant to a single neutral standard end to end**, and the gaps below say where.
 
-## Serving contract — what a site must publish
+## Serving contract
 
-Any server, on any framework, becomes verifiable by publishing three things; a
-browser (or `verify-release`) then checks them. This is the most protocol-like
-piece, and it is defined in `packages/core/src/waict/wellknown.ts`:
-
-1. **A header on every page:** `Integrity-Policy-WAICT-v1: max-age=300,
-   mode-script=report, mode-worker=report, mode-wasm=report, manifest="<url>"`,
-   where `<url>` is `/.well-known/waict/m/<id>` and `<id>` is the first 22 base64url
-   chars of SHA-256 of the manifest response body (`manifestUrlId`).
-2. **The manifest response**, served at that URL and produced by the core's
-   `manifestResponse()`: **line 0** is the manifest JSON (`url_hashes` of every
-   served file, plus `inline_js_hashes`/`inline_css_hashes`); **line 1** is a
-   base64url JSON bundle `{v, leafIndex, leaf, inclusion, checkpoint}` carrying the
-   leaf's RFC 6962 inclusion proof; a **trailing newline is required** (verifiers
-   split on `\n` and expect ≥3 lines). Verifiers read line 0 and recompute
-   inclusion from the log's entries, so the bundle is advisory.
-3. **The transparency log**, at `<origin><logPath>/checkpoint` and
-   `<origin><logPath>/entries`, where `logPath` defaults to the neutral
-   `/.well-known/transparency/v1` and must be origin-relative (the verifier refuses
-   a `logPath` that would point at another origin).
-
-`waict-manifest.ts` produces (1); `waict-log.ts`/`waict-witness.ts` produce (3);
-`verify-release.ts` and the Verify extension consume all three. The reference
-server in the end-to-end test is ~40 lines — any stack can serve the same.
+**Normative definition: [SPEC.md](./SPEC.md) §9.** In short, any server, on any
+framework, becomes verifiable by publishing three things: a per-page
+`Integrity-Policy-WAICT-v1` header naming the manifest URL; the manifest response
+(line 0 = manifest JSON, line 1 = the inclusion-proof bundle — assembled by the
+core's `manifestResponse()`); and the transparency log at
+`<origin><logPath>/checkpoint|entries` (origin-relative, neutral default).
+`waict-manifest.ts` produces the manifest, `waict-log.ts`/`waict-witness.ts` the
+log, and `verify-release.ts` + the Verify extension consume all three. The
+reference server in the end-to-end test is ~40 lines.
 
 ## The hybrid signed note (algorithm id `0xc0`)
 

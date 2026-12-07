@@ -1,6 +1,6 @@
 {
   "schema": "fadelink-open-core-manifest/v1",
-  "note": "Release-file inventory + SHA-256; check-sync.mjs re-verifies them. The complete chain: generic manifest builder, log/witness/verify-release CLIs, the transparency core (incl. the serving contract in wellknown.ts), the Verify extension, and the end-to-end test. See PROTOCOL.md.",
+  "note": "Release-file inventory + SHA-256; check-sync.mjs re-verifies them. Complete chain + the normative conformance vectors (vectors/vectors.json) + the from-scratch independent verifier. See SPEC.md / PROTOCOL.md.",
   "primitivesUsed": [
     "ed25519 (FIPS 186-5)",
     "ml_dsa65 (FIPS 204, external interface)",
@@ -117,6 +117,14 @@
       "sha256": "fb63b9a5f74b36f724b439d692bb30dec781aef4d966dd2d513e104de92a6d7e"
     },
     {
+      "path": "scripts/gen-vectors.ts",
+      "sha256": "6e21a317927c0250a1e5eb398e450c43344020a71f9353580127f4d0b7f7b34d"
+    },
+    {
+      "path": "scripts/independent-verifier.mjs",
+      "sha256": "bbc0a6bd64730445d8097a91754ca51cdc9eb8bf69c17b1deb0e97dd08eacc95"
+    },
+    {
       "path": "scripts/verify-release.ts",
       "sha256": "576d4227d78b6721b1132f523115553bf4cb35017f9f6f8b6cbbac1ad03fef84"
     },
@@ -141,8 +149,16 @@
       "sha256": "65ee82dcd4c8819596e8ab03d5c67c57026d4cb346acb477f72c17c37cf79e0b"
     },
     {
+      "path": "tests/independentConsumer.test.ts",
+      "sha256": "f83a6866e6e61ce144e2d1a81493cd2d1ab4bdc9d7bae36565531350bd4991a9"
+    },
+    {
       "path": "tests/logUrl.test.ts",
       "sha256": "c151f0747054acebfca0aea97b8444ccd0ac47accc282ee3d485ac9b2cd29806"
+    },
+    {
+      "path": "tests/vectors.test.ts",
+      "sha256": "45f38eabb84f96d65a54d0706e941eaa6fea0c6974ebd9a87d0dbc3f7d0b8db8"
     },
     {
       "path": "tests/waictCore.test.ts",
@@ -159,6 +175,10 @@
     {
       "path": "tests/waictPolicy.test.ts",
       "sha256": "e1744d11fc5a7ad226d16f55168853df8a0581645495c04da3f240776fe15378"
+    },
+    {
+      "path": "vectors/vectors.json",
+      "sha256": "76dae48d3fd875d087abd3fc17bd6cafc87dbab76f484d561a83be5bb79a74d8"
     }
   ]
 }

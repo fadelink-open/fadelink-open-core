@@ -1,0 +1,142 @@
+# Verifiable-delivery format — specification (v0.3-draft)
+
+This is the normative wire-format specification for the mechanism this project
+implements: a browser (or an auditor) checks that the code a site serves is a
+release its public transparency log vouches for, with a signature that stays valid
+against a quantum computer. It is written to be implementable **from this document
+and a crypto library alone** — the `scripts/independent-verifier.mjs` in this repo
+is exactly that, and it is checked against the committed conformance vectors
+(`vectors/vectors.json`, see §11).
+
+**Status.** A *candidate* specification of this reference. It composes three
+existing drafts — C2SP signed notes / tlog-checkpoint / tlog-cosignature, and the
+RFC 6962 / RFC 9162 Merkle tree, and the WAICT integrity-manifest draft — with one
+**private-use** post-quantum extension (algorithm `0xc0`, §5). `0xc0` claims **no**
+IETF-LAMPS-composite compatibility; aligning or registering it is roadmap.
+
+Notation: `‖` is concatenation; `H` is SHA-256; byte values are hex. "base64" is
+standard base64 (with `+/` and `=` padding); "base64url" is URL-safe, unpadded.
+
+## 1. Primitives
+- **H** = SHA-256 (FIPS 180-4).
+- **Ed25519** (FIPS 186-5), verified **strictly** (`zip215 = false`): the lenient
+  rule accepts small-order keys under which any message can be forged.
+- **ML-DSA-65** (FIPS 204).
+- **HKDF**-SHA256 (SP 800-56C).
+
+## 2. Canonical JSON
+A value is serialized with object keys sorted at every depth, `undefined` members
+omitted, and non-finite numbers refused. Scalars use the platform's JSON string/
+number encoding. **This is not RFC 8785/JCS**; an implementation must reproduce the
+exact escaping and number forms in the §11 `canonical_json` vectors (which include
+non-ASCII, escapes and nesting). Canonical JSON is used only for leaf bytes (§7) and
+the manifest (§8).
+
+## 3. Verifier keys and private keys
+- `keyHash(name, alg, pub) = H(utf8(name) ‖ 0x0A ‖ alg ‖ pub)[:4]`.
+- **Verifier key** string: `"<name>+<keyHash as 8 hex>+<base64(alg ‖ pub)>"`.
+  A name is non-empty, ≤256 bytes, with no `+`, whitespace or control characters.
+  Base64 may contain `+`, so only the first two `+` separate fields.
+- **Private key** string (Go-note compatible):
+  `"PRIVATE+KEY+<name>+<keyHash as 8 hex>+<base64(alg ‖ seed)>"`, `seed` = 32 bytes.
+- Algorithm bytes: `0x01` Ed25519, `0x04` cosignature/v1 (§6), `0xc0` hybrid (§5).
+  For `0x01`/`0x04`, `alg ‖ pub` is 33 bytes; for `0xc0`, `1 + 1984` bytes.
+
+## 4. Signed notes (C2SP signed-note)
+```
+<text — every line ends in "\n", non-empty, no blank line, no control char but "\n">
+"\n"
+("— " <name> " " <base64(keyHash(4) ‖ body)> "\n")+        ; 1..100 lines
+```
+`"— "` is U+2014 U+0020. A verifier recomputes `H(text)` and, for each signature
+line whose name and 4-byte keyHash match a trusted key, checks `body` per the key's
+algorithm. `0x01`: `body` is a 64-byte Ed25519 signature over `utf8(text)`.
+
+## 5. Hybrid signature `0xc0` (Ed25519 + ML-DSA-65) — the post-quantum extension
+From a 32-byte master `seed`:
+```
+edSeed    = HKDF-SHA256(ikm=seed, salt="fadelink/hybrid-note/v1", info="ed25519",   L=32)
+mldsaSeed = HKDF-SHA256(ikm=seed, salt="fadelink/hybrid-note/v1", info="ml-dsa-65", L=32)
+pub = Ed25519.pub(edSeed)[32] ‖ ML-DSA-65.keygen(mldsaSeed).pub[1952]     ; 1984 bytes
+```
+The signature `body` over message `M = utf8(text)` is:
+```
+Ed25519.sign(M, edSeed)[64] ‖ ML-DSA-65.sign(mldsaSK, M')[3309]          ; 3373 bytes
+M' = 0x00 ‖ len(ctx) ‖ ctx ‖ M ,  ctx = "fadelink/hybrid-note/v1"  (≤255 bytes)
+```
+`M'` is the FIPS 204 **external** message; signing/verifying `M'` through ML-DSA's
+internal interface is identical to the external `ML-DSA.{Sign,Verify}(…, ctx)` (NIST
+ACVP external/pure vectors confirm this). A `0xc0` signature is **valid iff BOTH**
+halves verify (Ed25519 strict). **No-downgrade rule (normative):** a verifier that
+trusts a `0xc0` key for a name MUST require a valid `0xc0` line and MUST NOT accept a
+`0x01` line in its place — otherwise a future classical forger forges the `0x01`
+line, strips the composite, and the post-quantum half buys nothing.
+
+## 6. Cosignatures (C2SP tlog-cosignature/v1, algorithm `0x04`)
+```
+signed message = utf8("cosignature/v1\ntime " <unix seconds> "\n" <checkpoint text>)
+line body      = keyHash(4) ‖ timestamp(8, big-endian) ‖ Ed25519.sign(signed message)(64)
+```
+`body` after the keyHash is exactly 72 bytes. A witness promises it cosigns a
+checkpoint only if its tree extends every tree the witness cosigned before.
+
+## 7. Merkle tree (RFC 6962 / RFC 9162)
+```
+leafHash(leaf) = H(0x00 ‖ leaf)          node(l,r) = H(0x01 ‖ l ‖ r)
+root([])       = H("")                    MTH splits at the largest 2^k < n
+```
+Leaves here are `leafHash(utf8(canonicalJson(leaf)))`. Inclusion (RFC 9162 §2.1.3)
+and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
+
+## 8. Release leaves, checkpoints, manifests
+- **Leaf** (canonical JSON): `{v:1, kind:"release"|"revoke", origin, release, buildId,
+  commit (40 hex), manifest (base64url H of the manifest JSON), time (unix)}`.
+- **Checkpoint text** (C2SP tlog-checkpoint): `"<origin>\n<size>\n<base64(root)>\n"`
+  then zero or more non-empty extension lines; `root` is 32 bytes.
+- **Manifest** (WAICT draft, canonical JSON): `{url_hashes:{<served path>:<base64url
+  H of bytes>}, inline_js_hashes?, fadelink_inline_js_templates?, inline_css_hashes?,
+  emergency_opt_out?}`. A served path matches
+  `^/[A-Za-z0-9._~\-/@+\[\]()!,]*$`, no `.`/`..` segment, no `//`.
+- `manifestUrlId(body) = base64url(H(body))[:22]`.
+
+## 9. Serving contract (normative)
+A conforming site publishes:
+1. **On every page**, the header
+   `Integrity-Policy-WAICT-v1: max-age=300, mode-script=report, mode-worker=report, mode-wasm=report, manifest="<url>"`
+   where `<url>` is `/.well-known/waict/m/<id>` and `<id> = manifestUrlId(responseBody)`.
+2. **The manifest response** at that URL: **line 0** is the manifest JSON; **line 1**
+   is `base64url(utf8(JSON({v, leafIndex, leaf, inclusion, checkpoint})))` carrying
+   the leaf's inclusion proof; a **trailing newline is required** (consumers split on
+   `\n` and require ≥3 lines). Consumers read line 0 and recompute inclusion from the
+   log entries, so the bundle is advisory.
+3. **The transparency log** at `<origin><logPath>/checkpoint` and `.../entries`
+   (a JSON array of leaf strings). `logPath` defaults to the neutral
+   `/.well-known/transparency/v1` and MUST be origin-relative: a value beginning
+   `//`, containing `\`, a tab/newline, or an absolute URL is rejected (it must not
+   point the verifier at another origin).
+
+## 10. Verify algorithm (trust policy)
+Given trusted log keys, trusted witness keys, `minWitnesses`, `maxCosignatureAgeSeconds`,
+the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last accepted
+`{size, root}` (or none), and `now`, **accept iff all hold** (else the named refusal):
+1. the checkpoint is a valid note signed by a trusted log key for its origin, honouring §5's no-downgrade rule — else `log_signature` (or `bad_checkpoint`);
+2. ≥ `minWitnesses` trusted witnesses cosigned it with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`;
+3. `entries` are that tree (same size and root) — else `log_mismatch`;
+4. the tree extends the last accepted one (never smaller `rolled_back`, never a different prefix `forked`);
+5. the manifest parses and a `release` leaf for this origin (or `generic`) commits to `base64url(H(manifest))` — else `bad_manifest` / `not_logged`;
+6. no later `revoke` leaf for it — else `revoked`;
+7. it is within the newest `KEEP_RELEASES = 2` releases for the origin — else `outdated`.
+Constants: `MIN_WITNESSES = 1`, `MAX_COSIGNATURE_AGE_SECONDS = 604800` (7 days),
+future slack `= 600`, `KEEP_RELEASES = 2`.
+
+**The document-path gotcha.** A page served at `/` is listed in `url_hashes` under
+its file path (e.g. `/index.html`); a verifier maps the served path to the manifest
+key. Independent implementers hit this first.
+
+## 11. Conformance vectors
+`vectors/vectors.json` (TEST-ONLY keys; `@noble/post-quantum` 0.2.0) holds byte-exact
+deterministic outputs, frozen (verify-only) signatures with negatives, and pure
+policy decisions. `tests/vectors.test.ts` checks the reference against them;
+`tests/independentConsumer.test.ts` checks `scripts/independent-verifier.mjs` — which
+imports no code from this project — against the note, checkpoint and Merkle vectors.
+Regenerate with `scripts/gen-vectors.ts`.
