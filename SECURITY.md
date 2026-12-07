@@ -1,0 +1,30 @@
+# Security policy
+
+**Scope.** This policy covers **FadeLink Open Core** (this repository): the
+verifiable-delivery / post-quantum transparency core, the `Integrity-Policy-WAICT-v1`
+Verify extension, the CLIs, and the conformance vectors. It does **not** cover the
+separate, proprietary FadeLink product.
+
+## Reporting a vulnerability
+Report privately to 〔maintainer: set a real, monitored security contact — an email
+or a form — before publishing〕. Please do not open a public issue for a suspected
+vulnerability. Include steps to reproduce and, where possible, a failing conformance
+vector (`vectors/vectors.json`).
+
+A **specification or implementation disagreement is in scope**: if
+`scripts/independent-verifier.mjs` (or your own independent implementation built from
+`SPEC.md`) disagrees with the reference on a vector — or if a signature that should be
+rejected verifies, or one that should verify is rejected — that is worth reporting,
+with the vector.
+
+## What a report should prove
+The security claim is: *a browser runs only code the public log vouches for, with a
+signature durable against a quantum computer.* The highest-value reports break that:
+- a forged, stripped or truncated signature that verifies (SPEC §4–5);
+- a **downgrade** past the no-fallback rule — a `0x01` line accepted where a `0xc0`
+  key is trusted (SPEC §5);
+- a log fork or rollback the trust policy accepts (SPEC §10);
+- a cross-origin `logPath` that slips the guard (SPEC §9).
+
+## Supported versions
+Pre-1.0 draft software: only the latest `v0.x-draft` tag is supported.

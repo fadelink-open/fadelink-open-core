@@ -1,0 +1,22 @@
+# CI for FadeLink Open Core — exactly the checks `clone-verify` runs locally.
+#
+# PRESENT, NOT YET RUN: this repository has no public remote, so this workflow has
+# never executed. Do not describe the project as "CI green" until it has.
+#
+# The action references below are version TAGS. Pin each to a commit SHA before
+# publishing (supply-chain hygiene): e.g. `actions/checkout@<40-hex>`.
+name: ci
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4 # pin to a SHA before publishing
+      - uses: actions/setup-node@v4 # pin to a SHA before publishing
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test # all suites, incl. the end-to-end chain and conformance vectors
+      - run: npm run typecheck
+      - run: npm run build:verify
+      - run: npm run check-sync

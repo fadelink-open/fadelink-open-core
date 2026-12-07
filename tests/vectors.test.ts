@@ -14,7 +14,7 @@ import {
   leafHash, rootHash, verifyInclusion, verifyConsistency,
   buildManifest, serializeManifest, manifestUrlId, hashB64u,
   normalizeLogPath, waictHeaderValue, MANIFEST_PREFIX,
-  evaluate, utf8ToBytes,
+  evaluate, utf8ToBytes, parseLeaf,
 } from '@fadelink/core/waict';
 import { canonicalJson } from '@fadelink/core/workspace/canonical';
 
@@ -94,5 +94,19 @@ describe('conformance vectors (read-only)', () => {
         expect((d as { reason: string }).reason, p.name).toBe(p.expect.reason);
       }
     }
+  });
+
+  it('every SPEC §10 refusal code has at least one policy vector', () => {
+    const REASONS = ['bad_checkpoint', 'log_signature', 'witness', 'log_mismatch', 'rolled_back', 'forked', 'bad_manifest', 'not_logged', 'revoked', 'outdated'];
+    const covered = new Set(V.policy.filter((p: { expect: { ok: boolean } }) => !p.expect.ok).map((p: { expect: { reason: string } }) => p.expect.reason));
+    for (const r of REASONS) expect(covered.has(r), `no vector covers refusal "${r}"`).toBe(true);
+  });
+
+  it('malformed leaves are rejected (parseLeaf)', () => {
+    for (const lr of V.leaf_reject) expect(() => parseLeaf(lr.leaf), lr.name).toThrow();
+  });
+
+  it('bad served paths are rejected (manifest build)', () => {
+    for (const path of V.manifest_path_reject) expect(() => buildManifest({ files: [[path, new Uint8Array([1])]] }), path).toThrow();
   });
 });

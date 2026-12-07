@@ -1,6 +1,6 @@
 {
   "name": "fadelink-transparency-core",
-  "version": "0.3.0-draft",
+  "version": "0.4.0-draft",
   "private": true,
   "license": "MPL-2.0",
   "description": "FadeLink Open Core: a complete, runnable reference implementation of verifiable, post-quantum web delivery. Build a manifest for any site, log it, cosign it as an independent witness, and verify it (hybrid Ed25519 + ML-DSA-65, Integrity-Policy-WAICT-v1). See PROTOCOL.md.",
@@ -17,6 +17,7 @@
     "@noble/post-quantum": "0.2.0"
   },
   "devDependencies": {
+    "@types/node": "22.10.2",
     "esbuild": "^0.28.2",
     "tsx": "^4.19.1",
     "typescript": "^5.6.3",

@@ -1,6 +1,6 @@
 {
   "schema": "fadelink-open-core-manifest/v1",
-  "note": "Release-file inventory + SHA-256; check-sync.mjs re-verifies them. Complete chain + the normative conformance vectors (vectors/vectors.json) + the from-scratch independent verifier. See SPEC.md / PROTOCOL.md.",
+  "note": "Release-file inventory + SHA-256; check-sync.mjs re-verifies them. Complete chain + normative conformance vectors + from-scratch independent verifier. See SPEC.md.",
   "primitivesUsed": [
     "ed25519 (FIPS 186-5)",
     "ml_dsa65 (FIPS 204, external interface)",
@@ -118,7 +118,7 @@
     },
     {
       "path": "scripts/gen-vectors.ts",
-      "sha256": "6e21a317927c0250a1e5eb398e450c43344020a71f9353580127f4d0b7f7b34d"
+      "sha256": "6a16f3bcff7475c17aa38ec169fd4e7bc2f5f9f4b8adb3b6e376bb642581dce4"
     },
     {
       "path": "scripts/independent-verifier.mjs",
@@ -158,7 +158,7 @@
     },
     {
       "path": "tests/vectors.test.ts",
-      "sha256": "45f38eabb84f96d65a54d0706e941eaa6fea0c6974ebd9a87d0dbc3f7d0b8db8"
+      "sha256": "7a00e046f6c03e3cac8ad7d753ca93a8321fbb88f6d661abe04704c433c5e42a"
     },
     {
       "path": "tests/waictCore.test.ts",
@@ -178,7 +178,7 @@
     },
     {
       "path": "vectors/vectors.json",
-      "sha256": "76dae48d3fd875d087abd3fc17bd6cafc87dbab76f484d561a83be5bb79a74d8"
+      "sha256": "6deb9bcfcfa764cf43c3aebff3a1efd8d75ef4c2854838bd719fc2699db4cf76"
     }
   ]
 }

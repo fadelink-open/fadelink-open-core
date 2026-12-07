@@ -1,0 +1,34 @@
+# Governance
+
+**Honest and small.** This project is early and has a **bus factor of 1** — a single
+maintainer. That is a real risk for anyone depending on it, stated plainly rather
+than dressed up.
+
+## Maintainer
+One maintainer (the FadeLink author) reviews and merges changes and cuts the
+`v0.x-draft` tags. Contributions are welcome under the DCO — see `CONTRIBUTING.md`.
+
+## How the code was built
+The code was written with heavy **AI-coding-assistant** help, under the maintainer's
+architecture, direction and review. The cryptographic design choices — the
+no-fallback composite signature, FIPS 204 conformance, the no-downgrade trust rule —
+are the maintainer's to defend. This is disclosed because anyone deciding whether to
+depend on the project deserves to know, and because an independent review has not yet
+happened (it is on the roadmap).
+
+## Relationship to the FadeLink product — the fork rule
+This open core was extracted from FadeLink's proprietary product and shares its
+transparency/crypto code. **The product is upstream** for that shared code: a change
+to `packages/core/src/waict/*` or the crypto helpers is made in one place and ported
+to the other **by hand, with a note** — nothing syncs them automatically.
+
+## Decisions that are not the maintainer's alone
+- The open licence is **proposed** as MPL-2.0; under a standards or funding body it is
+  settled with that body.
+- Algorithm id `0xc0` is **private-use**; registering or aligning it with
+  `draft-ietf-lamps-pq-composite-sigs` is a standards-venue decision (`SPEC.md` §5,
+  `PROTOCOL.md` roadmap).
+
+## Growing up
+This file changes by the same review as code. As the project gains more maintainers,
+a public issue tracker and independent review, this document should grow with it.

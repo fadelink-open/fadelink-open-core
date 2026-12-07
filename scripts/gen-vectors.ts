@@ -42,7 +42,6 @@ const NOW = 1_800_000_000; // fixed reference time for policy + cosignatures
 const logSigner = hybridSignerFromSeed('log.demo.example/releases', LOG_SEED);
 const edSigner = signerFromSeed('ed.demo.example', ED_SEED, ALG_ED25519);
 const witness = signerFromSeed('witness.example', WITNESS_SEED, ALG_COSIGNATURE_V1);
-const flip = (s: string, i: number) => { const u = Buffer.from(s, 'base64'); u[i]! ^= 0xff; return u.toString('base64'); };
 
 // --- a small log: one release leaf, checkpoint, cosignature ----------------
 const files: Array<[string, Uint8Array]> = [['/index.html', utf8ToBytes('<!doctype html><script>1</script>')], ['/app.js', utf8ToBytes('export const x=1;\n')]];
@@ -58,10 +57,19 @@ const logVkey = formatVerifierKey(logSigner);
 const witnessVkey = formatVerifierKey(witness);
 const otherVkey = formatVerifierKey(hybridSignerFromSeed('log.demo.example/releases', new Uint8Array(32).fill(0x99)));
 
-// a plain Ed25519 note under the SAME name as the composite log key (downgrade attempt)
-const edUnderLogName = hybridSignerFromSeed('log.demo.example/releases', LOG_SEED); // same name/pub via composite
-const plainEd = signerFromSeed('log.demo.example/releases', LOG_SEED, ALG_ED25519); // 0x01 line, same name
+// a plain Ed25519 key under the SAME name as the composite log key (downgrade attempt)
+const plainEd = signerFromSeed('log.demo.example/releases', LOG_SEED, ALG_ED25519);
+const plainEdVkey = formatVerifierKey(plainEd);
 const downgradeNote = signNote(checkpointText, [plainEd]);
+const downgradeCosigned = addCosignatures(downgradeNote, [cosignLine(witness, checkpointText, NOW - 50)]);
+const futureCosigned = addCosignatures(signedNote, [cosignLine(witness, checkpointText, NOW + 100000)]);
+
+// Craft note negatives by editing the 0xc0 signature line's body (keyHash(4) ‖ sig(3373)).
+const sLines = signedNote.split('\n');
+const sIdx = sLines.findIndex((l) => l.startsWith(`— ${logSigner.name} `));
+const sBody = Buffer.from(sLines[sIdx]!.slice(sLines[sIdx]!.lastIndexOf(' ') + 1), 'base64');
+const noteWithBody = (buf: Buffer) => { const nl = [...sLines]; nl[sIdx] = `— ${logSigner.name} ${buf.toString('base64')}`; return nl.join('\n'); };
+const flipAt = (i: number) => { const d = Buffer.from(sBody); d[i]! ^= 0xff; return d; };
 
 // --- extra logs for refusal policy vectors ---------------------------------
 const m2 = serializeManifest(buildManifest({ files: [['/index.html', utf8ToBytes('<!doctype html>v2')]] }));
@@ -111,16 +119,13 @@ const vectors = {
     valid: cosignedNote,
     // verify-only negatives: each MUST NOT verify against vkey (composite).
     negatives: [
-      { name: 'stripped ML-DSA half (ed25519 line only, under composite key name)', note: downgradeNote, reason: 'no 0xc0 line; a composite key must not be satisfied by a bare 0x01 line' },
-      { name: 'flipped byte in the signature', note: (() => { const line = signedNote.split('\n').find((l) => l.startsWith('— '))!; const sig = line.slice(line.lastIndexOf(' ') + 1); return signedNote.replace(sig, flip(sig, 70)); })(), reason: 'ML-DSA half corrupted' },
-      { name: 'flipped byte in the ed25519 half', note: (() => { const line = signedNote.split('\n').find((l) => l.startsWith('— '))!; const sig = line.slice(line.lastIndexOf(' ') + 1); return signedNote.replace(sig, flip(sig, 6)); })(), reason: 'Ed25519 half corrupted' },
+      { name: 'stripped ML-DSA half (0xc0 line, CORRECT keyHash, 64-byte Ed25519-only body)', note: noteWithBody(sBody.subarray(0, 4 + 64)), reason: 'body is not HYBRID_SIG_LEN (3373) — a composite key is not satisfied by the Ed25519 half alone' },
+      { name: 'wrong keyHash on the 0xc0 line', note: noteWithBody(flipAt(0)), reason: 'keyHash does not match the trusted key' },
+      { name: 'flipped byte in the Ed25519 half', note: noteWithBody(flipAt(4 + 6)), reason: 'Ed25519 half corrupted' },
+      { name: 'flipped byte in the ML-DSA half', note: noteWithBody(flipAt(4 + 64 + 100)), reason: 'ML-DSA half corrupted' },
     ],
   },
-  cosignature: {
-    checkpoint_text: checkpointText, witness_vkey: witnessVkey, timestamp: NOW - 50,
-    note: cosignedNote, verifies_at: NOW,
-    future_dated: { timestamp: NOW + 100000, note: addCosignatures(signedNote, [cosignLine(witness, checkpointText, NOW + 100000)]), verifies_at: NOW, expect_valid: false },
-  },
+  cosignature: { checkpoint_text: checkpointText, witness_vkey: witnessVkey, timestamp: NOW - 50, note: cosignedNote },
   wellknown: {
     manifest_prefix: MANIFEST_PREFIX,
     header_example: { id: 'abc123', value: waictHeaderValue('abc123') },
@@ -128,9 +133,18 @@ const vectors = {
     logpath_reject: ['https://evil.example/log', '//evil.example', '/\\evil', '/a\tb', 'nope'],
   },
   manifest: { files_b64: files.map(([p, b]) => [p, b64(b)]), inline_scripts: ['1'], manifest_json: manifest, hash: hashB64u(utf8ToBytes(manifest)), id: manifestUrlId(manifest) },
+  leaf_reject: [
+    { name: 'commit not 40-hex', leaf: canonicalJson({ v: 1, kind: 'release', origin: ORIGIN, release: 'v1', buildId: 'b', commit: 'nothex', manifest: hashB64u(utf8ToBytes(manifest)), time: NOW }) },
+    { name: 'non-canonical (keys unsorted)', leaf: JSON.stringify({ kind: 'release', v: 1, origin: ORIGIN, release: 'v1', buildId: 'b', commit: COMMIT, manifest: hashB64u(utf8ToBytes(manifest)), time: NOW }) },
+    { name: 'empty origin', leaf: canonicalJson({ v: 1, kind: 'release', origin: '', release: 'v1', buildId: 'b', commit: COMMIT, manifest: hashB64u(utf8ToBytes(manifest)), time: NOW }) },
+    { name: 'manifest hash wrong length', leaf: canonicalJson({ v: 1, kind: 'release', origin: ORIGIN, release: 'v1', buildId: 'b', commit: COMMIT, manifest: 'tooshort', time: NOW }) },
+  ],
+  manifest_path_reject: ['/a/../b', '//x/y', '/a//b', 'no-leading-slash', '/has%20percent'],
   policy: [
     { name: 'ACCEPT valid release', trust: trust(accept.logs, accept.witnesses), evidence: { manifest, checkpoint: cosignedNote, entries }, last: null, now: NOW, expect: { ok: true } },
     { name: 'log_signature: wrong log key', trust: trust([otherVkey], accept.witnesses), evidence: { manifest, checkpoint: cosignedNote, entries }, last: null, now: NOW, expect: { ok: false, reason: 'log_signature' } },
+    { name: 'log_signature: DOWNGRADE (0x01 line while a 0xc0 key is also trusted for the origin)', trust: trust([plainEdVkey, logVkey], accept.witnesses), evidence: { manifest, checkpoint: downgradeCosigned, entries }, last: null, now: NOW, expect: { ok: false, reason: 'log_signature' } },
+    { name: 'witness: cosignature too far in the future', trust: trust(accept.logs, accept.witnesses), evidence: { manifest, checkpoint: futureCosigned, entries }, last: null, now: NOW, expect: { ok: false, reason: 'witness' } },
     { name: 'witness: no cosignature', trust: trust(accept.logs, accept.witnesses), evidence: { manifest, checkpoint: signedNote, entries }, last: null, now: NOW, expect: { ok: false, reason: 'witness' } },
     { name: 'log_mismatch: entries not the tree', trust: trust(accept.logs, accept.witnesses), evidence: { manifest, checkpoint: cosignedNote, entries: [] }, last: null, now: NOW, expect: { ok: false, reason: 'log_mismatch' } },
     { name: 'not_logged: manifest not committed', trust: trust(accept.logs, accept.witnesses), evidence: { manifest: m2, checkpoint: cosignedNote, entries }, last: null, now: NOW, expect: { ok: false, reason: 'not_logged' } },
