@@ -174,13 +174,18 @@ export interface ChwpPolicy {
   maxCosignatureAgeSeconds: number;
   /** Clock-skew slack for future-dated cosignatures, in seconds (default 600). */
   futureSlackSeconds?: number;
-  /** Optional monotonicity anchor: reject a `treeSize` below this (rollback). */
-  lastAccepted?: { treeSize: number };
+  /**
+   * Optional monotonicity anchor. `treeSize` below this is a rollback (rejected).
+   * If `root` is also given, an EQUAL `treeSize` committing to a different root is
+   * equivocation — cryptographic proof the log signed two conflicting views.
+   */
+  lastAccepted?: { treeSize: number; root?: Uint8Array };
 }
 
 export type ChwpResult =
   | { status: 'ok'; tdomain: string; treeSize: number; witnessCount: number }
   | { status: 'tombstone'; tdomain: string }
+  | { status: 'equivocation'; tdomain: string; treeSize: number }
   | { status: 'rejected'; reason: string };
 
 function isAllZero(b: Uint8Array): boolean {
@@ -270,6 +275,19 @@ export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy):
     }
   }
   if (seenKeys.size < policy.minWitnesses) return { status: 'rejected', reason: 'insufficient_witnesses' };
+
+  // Equivocation — a fully-verified head at a tree size we have ALREADY accepted,
+  // but committing to a DIFFERENT root, is proof the log signed two conflicting views
+  // of history. Checked ONLY after inclusion + cosignatures verify: an equivocation
+  // alarm acted on before verification would itself be attacker-forgeable (the same
+  // ordering lesson as the tombstone). Same size + same root is a benign re-present.
+  if (
+    policy.lastAccepted?.root &&
+    treeSize === policy.lastAccepted.treeSize &&
+    !bytesEqual(root, policy.lastAccepted.root)
+  ) {
+    return { status: 'equivocation', tdomain, treeSize };
+  }
 
   // Tombstone — honoured ONLY after full verification + freshness ("a sufficiently
   // recent tombstone entry", waict-apis.md). Never a pre-crypto kill switch.

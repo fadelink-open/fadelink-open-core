@@ -146,13 +146,16 @@ WAICT's *own* transparency structures for interoperability; they are documented 
 `WAICT_ALIGNMENT.md`, not normatively here:
 - `packages/core/src/waict/mpt.ts` — WAICT's Merkle Patricia prefix tree **primitive**
   (root / prove / verify), verified against WAICT's own known-answer tests
-  (`vectors/waict-mpt/`, `tests/waictMpt.test.ts`). The `ChainNode` / key-derivation /
-  `ChainHeadWithProof` layer above it is not implemented.
+  (`vectors/waict-mpt/`, `tests/waictMpt.test.ts`).
 - `packages/core/src/waict/waictCosignature.ts` — WAICT's `0x06` `waict-cosignature/v1`
   and a private-use post-quantum `0xc6` hybrid profile of it (built from WAICT spec
   text; no upstream KATs exist for this format).
 - `packages/core/src/waict/chainProof.ts` — WAICT's `ChainNode` hashing/serialization
   and an end-to-end `ChainHeadWithProof` verifier (`waict-proofs.md`), under the
   self-consistent reading documented in `WAICT_ALIGNMENT.md`; open ambiguities are
-  filed in `proposals/waict-proofs-clarifications.md`.
+  filed in `proposals/waict-proofs-clarifications.md`. `verifyChainHeadWithProof`
+  returns `ok` / `tombstone` / `equivocation` / `rejected`: `equivocation` is the
+  WAICT-path analogue of §10's `forked` (a fully-verified head at an already-accepted
+  tree size but a different root) and, like `tombstone`, is only ever returned **after**
+  inclusion + cosignatures verify, so it cannot be forged by an attacker.
 Regenerate with `scripts/gen-vectors.ts`.

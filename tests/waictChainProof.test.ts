@@ -265,4 +265,24 @@ describe('WAICT ChainHeadWithProof — adversarial / security', () => {
       reason: 'rolled_back',
     });
   });
+
+  it('EQUIVOCATION: same tree size committing to a DIFFERENT root is flagged', () => {
+    const otherRoot = new Uint8Array(32).fill(0x55); // a root we "already accepted" at size N
+    const r = verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { treeSize: N, root: otherRoot } });
+    expect(r).toMatchObject({ status: 'equivocation', tdomain: TDOMAIN, treeSize: N });
+  });
+
+  it('EQUIVOCATION: same tree size + SAME root is a benign re-present (ok, not equivocation)', () => {
+    const liveRootBytes = mptRoot(leavesFor(heads));
+    const r = verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { treeSize: N, root: liveRootBytes } });
+    expect(r.status).toBe('ok');
+  });
+
+  it('EQUIVOCATION is post-verification: a forged head with a conflicting root but no valid crypto is REJECTED, not equivocation', () => {
+    const head = chainNodeTLS(heads['target.example']!);
+    const note = `${TDOMAIN}/prefix-tree\n${N}\n${toBase64(new Uint8Array(32).fill(0x55))}\n\n${junkSig}`;
+    const chwp = assemble(head, Uint8Array.of(0, 0, 0), note);
+    const r = verifyChainHeadWithProof(chwp, { ...basePolicy, lastAccepted: { treeSize: N, root: new Uint8Array(32).fill(0x77) } });
+    expect(r.status).toBe('rejected'); // NOT 'equivocation' — the conflicting root was never cosigned
+  });
 });

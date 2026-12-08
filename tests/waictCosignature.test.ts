@@ -13,6 +13,7 @@ import {
   verifyWaictCosignatureEd25519,
   verifyWaictCosignatureHybrid,
 } from '@fadelink/core/waict/waictCosignature';
+import { hybridSignerFromSeed, signNote } from '@fadelink/core/waict/note';
 import { ed25519 } from '@noble/curves/ed25519';
 
 const SEED = new Uint8Array(32).fill(7);
@@ -96,5 +97,32 @@ describe('WAICT cosignature 0xc6 (post-quantum hybrid)', () => {
     const line = waictCosignLineHybrid(NAME, SEED, TS, TDOMAIN, N, ROOT);
     const otherRoot = toBase64(new Uint8Array(32).fill(0xcd));
     expect(verifyWaictCosignatureHybrid(line, key, TDOMAIN, N, otherRoot)).toBeNull();
+  });
+
+  it('rejects a composite key that is not exactly 1984 bytes (short / long)', () => {
+    const line = waictCosignLineHybrid(NAME, SEED, TS, TDOMAIN, N, ROOT);
+    const short = { name: NAME, pub: pub.subarray(0, 1983) };
+    const long = { name: NAME, pub: new Uint8Array(1985) };
+    long.pub.set(pub);
+    expect(verifyWaictCosignatureHybrid(line, short, TDOMAIN, N, ROOT)).toBeNull();
+    expect(verifyWaictCosignatureHybrid(line, long, TDOMAIN, N, ROOT)).toBeNull();
+  });
+});
+
+describe('WAICT cosignature — cross-protocol domain separation', () => {
+  const pub = waictHybridWitnessPublicKey(SEED);
+  const key = { name: NAME, pub };
+
+  it('a 0xc0 hybrid NOTE signature cannot be replayed as a 0xc6 cosignature', () => {
+    // Build a REAL 0xc0 hybrid note (note.ts) over the identical prefix-tree text,
+    // then try to pass its signature line to the cosignature verifier. It must fail:
+    // the note body has no time field (length differs), its keyHash alg byte is 0xc0
+    // not 0xc6, its Ed25519 half signed the note message, and its ML-DSA half used the
+    // note context — four independent separations.
+    const signer = hybridSignerFromSeed(NAME, SEED);
+    const noteText = `${TDOMAIN}/prefix-tree\n${N}\n${ROOT}\n`;
+    const noteStr = signNote(noteText, [signer]);
+    const sigLine = noteStr.split('\n').find((l) => l.startsWith('— '))!;
+    expect(verifyWaictCosignatureHybrid(sigLine + '\n', key, TDOMAIN, N, ROOT)).toBeNull();
   });
 });

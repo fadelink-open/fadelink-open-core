@@ -174,6 +174,9 @@ export function verifyWaictCosignatureHybrid(
 ): number | null {
   const p = parseCosignLine(line);
   if (!p || p.name !== key.name || p.body.length !== HYBRID_BODY_LEN) return null;
+  // The trusted composite key must be EXACTLY ed25519(32) ‖ ml-dsa-65(1952) before we
+  // split it; a short key would otherwise yield truncated sub-slices.
+  if (key.pub.length !== 32 + MLDSA65_PUB_LEN) return null;
   if (!bytesEqual(p.body.subarray(0, 4), keyHash(key.name, ALG_WAICT_COSIGNATURE_HYBRID, key.pub))) return null;
   const timestamp = Number(new DataView(p.body.buffer, p.body.byteOffset + 4, 8).getBigUint64(0, false));
   if (!Number.isSafeInteger(timestamp)) return null;

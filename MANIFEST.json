@@ -58,7 +58,7 @@
     },
     {
       "path": "packages/core/src/waict/chainProof.ts",
-      "sha256": "7527ede867faec3495024f975d6b701760137ac2ba5fbbc75d91d7888b930898"
+      "sha256": "b35fa84a7bbffff060db3d9b4120ab9d91c8acec42e0a215fffb8911c22e6a36"
     },
     {
       "path": "packages/core/src/waict/checkpoint.ts",
@@ -114,7 +114,7 @@
     },
     {
       "path": "packages/core/src/waict/waictCosignature.ts",
-      "sha256": "14df3d0a046b192117b6aefdd10e00d45576d29781d35185bbe266dc8121137b"
+      "sha256": "4ba92542f67f97cae0e7a1654786f2de1ebbbab6bfce2ec07b7efb3e01f24577"
     },
     {
       "path": "packages/core/src/waict/wellknown.ts",
@@ -190,7 +190,7 @@
     },
     {
       "path": "tests/waictChainProof.test.ts",
-      "sha256": "d4703728fbed5f6e32f836e366900b894be4850bedeb4c10be2707d36e274434"
+      "sha256": "165487093e9874ace78350858ba362990a32588163215e280692d36702b5df1f"
     },
     {
       "path": "tests/waictChwpFixture.test.ts",
@@ -202,7 +202,7 @@
     },
     {
       "path": "tests/waictCosignature.test.ts",
-      "sha256": "94ab763035127f2149974227d6a8cf97a667a4419216f2fb4aeba35f710d105d"
+      "sha256": "29ac1c241ee3fd394aff8024ba5aad467e0d543e4a948b307bf1e28ef7808ae6"
     },
     {
       "path": "tests/waictCosignatureFixture.test.ts",

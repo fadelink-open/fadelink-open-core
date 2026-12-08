@@ -4,6 +4,29 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.8.0-draft
+- **Second red-team round — equivocation detection + hardening.** Advisor-guided, plus
+  an adversarial pass by a **local model** (Ollama `gemma3:4b`) run on the author's own
+  machine in place of a cloud subagent. The local-model pass produced leads but **zero
+  confirmed findings** (each reproduced-or-refuted by hand — several flagged correct
+  fail-closed rejections as "bugs", and one hallucinated line numbers). All code changes
+  below came from the hand/advisor review and live only in agent-owned files
+  (`chainProof.ts`, `waictCosignature.ts`); no main-upstream file was touched.
+  - **Equivocation now detected (gap from v0.7.0 closed).** `ChwpPolicy.lastAccepted`
+    optionally carries `root`; a **fully-verified** head at an already-accepted
+    `treeSize` committing to a **different** root returns `status: 'equivocation'`.
+    Checked only *after* inclusion + cosignatures, so the alarm is not attacker-forgeable
+    (regression test proves a forged conflicting root is `rejected`, not `equivocation`).
+  - **Exact composite-key length guard** in `verifyWaictCosignatureHybrid` (rejects any
+    key not exactly `32 + 1952 = 1984` bytes before slicing).
+  - **Cross-protocol replay test:** a real `0xc0` hybrid *note* signature is rejected by
+    the `0xc6` cosignature verifier (four independent separations confirmed end-to-end).
+- **Supply-chain sweep:** `npm audit --omit=dev` 0 vulnerabilities; `semgrep`
+  (`p/javascript` + `p/secrets`) 0 findings; commit authorship is the neutral
+  `dev@fadelink.local` (no personal email in tree or history).
+- **Tests 279 → 284.** See `SECURITY_REVIEW.md` for the full round, the local-model
+  triage table and the model digest.
+
 ## v0.7.0-draft
 - **Red-team hardening + a security review.** An advisor-guided self-review found and
   fixed real bugs in the v0.6.0 `chainProof.ts` verifier (an independent AI-reviewer
@@ -12,7 +35,9 @@ entries track the local tag trail.
   - **CRITICAL — tombstone kill switch:** `verifyChainHeadWithProof` returned
     `tombstone` *before* inclusion/cosignature checks, so a forged all-zero CHWP
     disabled WAICT for a target. Now honoured **only after** inclusion + cosignatures
-    + freshness. (Filed to the WG as Q0, a security consideration.)
+    + freshness. **Not** filed publicly: because Firefox Nightly ships a live WAICT
+    prototype, this is routed as a **private** responsible disclosure to Mozilla, not
+    added to the public clarifications file.
   - **Freshness + rollback:** `ChwpPolicy` now takes `now`, `maxCosignatureAgeSeconds`,
     a future-slack, and optional `lastAccepted.treeSize` (stale/rolled-back → rejected).
   - **Malleability:** strict note-text parse (no `"07"`/`"0x7"`/`""` tree sizes, exact

@@ -1,13 +1,18 @@
-# Security review — FadeLink Open Core (v0.7.0-draft)
+# Security review — FadeLink Open Core (v0.8.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
-backed by the test batteries below. An independent AI-reviewer pass was started in
-parallel but **did not complete** — it hit the account's 5-hour API rate limit and
-stopped mid-work; its two partial leads were checked by hand (see "Independent
-reviewer" below) and neither held. This is therefore **not** the independent
-third-party cryptographic audit the project still needs (that is the fellowship
-roadmap item in `PROTOCOL.md` / the LOI's Q4). Dated 2026-12-08, against the
-`waict-wg` drafts at upstream commit `174a2d5`.
+backed by the test batteries below, plus an adversarial pass by a **local model
+(Ollama `gemma3:4b`, digest `68ceab7e468a`)** run on the author's own machine. The
+local-model pass produced leads but **zero confirmed findings** (every lead was
+reproduced-or-refuted by hand; see "Local-model red-team pass"). An earlier
+independent *cloud* AI-reviewer pass was started but **did not complete** (it hit the
+account's 5-hour API limit); this round, per the owner's instruction, **no cloud
+subagent was launched** — the local model stood in for it. None of this is the
+independent third-party cryptographic audit the project still needs (that is the
+fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). A 3.9 B local model is a
+cheap extra sweep, **not** an audit, and "ran a local red-team" must never become
+"passed a red-team" in the README or LOI. Dated 2026-12-08, against the `waict-wg`
+drafts at upstream commit `174a2d5`.
 
 ## Threat model
 
@@ -21,19 +26,28 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **279 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **284 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
-  end-to-end `ChainHeadWithProof` battery with the full negative set; frozen
-  `0xc6` / CHWP fixtures; a seeded **randomized MPT property test**; and seeded
-  **mutation fuzzing** of the parsers and verifiers.
+  end-to-end `ChainHeadWithProof` battery with the full negative set (now including
+  **equivocation** and **cross-protocol replay**); frozen `0xc6` / CHWP fixtures; a
+  seeded **randomized MPT property test**; and seeded **mutation fuzzing** of the
+  parsers and verifiers.
 - **Cross-version ML-DSA check:** the `0xc6` hybrid's ML-DSA half, signed under the
   pinned `@noble` 0.2.0, verifies under 0.2.1's *native* `verify(pk, M, sig, ctx)` —
   independent evidence the hand-built message is **standard FIPS-204 external**.
+- **`npm audit --omit=dev`:** 0 vulnerabilities. **`semgrep`** (`p/javascript` +
+  `p/secrets`) over `packages/core/src/waict/`: 0 findings. **Secret/PII sweep:** the
+  tree and all commit author/committer fields are the neutral `dev@fadelink.local`
+  identity (the personal email appears nowhere); the only pre-publish item is the
+  `Claude-Session` trailer on 13 commits (see Documented gaps).
+- **Local-model red-team pass** (Ollama `gemma3:4b`): one focused bug-finding prompt
+  per attack class per security file, with `num_ctx` set so the whole file was in
+  context (verified via `prompt_eval_count`). See the triage below.
 - **Full clone-verify** from a clean clone (`npm ci`, typecheck, check-sync, tests,
   extension build).
 
-## Findings — fixed this round
+## Findings — fixed in v0.7.0
 
 | # | Severity | Finding | Fix |
 |---|---|---|---|
@@ -44,6 +58,17 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 | 5 | Low | **`chainHash` re-serialized the head; `u64→Number` lossy > 2^53.** Failed closed, but fragile. | The MPT leaf value is now hashed over the **received** 112 head bytes. |
 | 6 | Low | **`parseChainHeadWithProof` could throw a raw `TypeError`** from the strict UTF-8 decoder on junk input. | Wrapped as `ChwpMalformedError`; fuzzing confirms only domain errors escape. |
 | 7 | Gap→closed | **Strict Ed25519 was untested here** though `note.ts` relies on `zip215:false`. | Vendored a 77-vector Wycheproof subset (`vectors/wycheproof-ed25519-strict/`); 8/8 small-order forgeries rejected, every invalid rejected, valids accepted; plus a constructive non-canonical-`S` test. |
+
+## Hardening — v0.8.0 (this round)
+
+All three are in agent-owned files (`chainProof.ts`, `waictCosignature.ts`) and are
+backward-compatible; no main-upstream file was touched.
+
+| # | Kind | Change | Why |
+|---|---|---|---|
+| 8 | **Gap→closed** | **Equivocation detection.** `ChwpPolicy.lastAccepted` now optionally carries `root`; a **fully-verified** head at a `treeSize` already accepted but committing to a **different root** returns a distinct `status: 'equivocation'`. | Closes the v0.7.0 documented gap (split view at the *same* `N`). The check is placed **after** inclusion + cosignatures verify, so the alarm itself is not attacker-forgeable — the same ordering lesson as the tombstone fix. A regression test proves a forged conflicting root with no valid cosignature is `rejected`, not `equivocation`. |
+| 9 | Hardening | **Exact composite-key length guard.** `verifyWaictCosignatureHybrid` now rejects any witness key that is not exactly `32 + 1952 = 1984` bytes before slicing. | Defense-in-depth. Not attacker-reachable (the key is caller-supplied, and a wrong-length key already failed the keyHash binding), but it makes the sub-slicing provably safe. |
+| 10 | Confirmation | **Cross-protocol replay test.** A real `0xc0` hybrid **note** signature (built via `note.ts`) is rejected by the `0xc6` cosignature verifier. | Confirms the four independent separations (body length, keyHash alg byte, signed message, ML-DSA context) actually hold end-to-end, not just by inspection. |
 
 ## Documented gaps — NOT fixed here (by design)
 
@@ -58,11 +83,13 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   same seed with the same HKDF salt. Recommend a distinct seed (or salt) per role.
 - **CHWP layer above the primitive.** `ChainNode` key-derivation transport, and the
   `asset_hosts_hash` serialization widths, rest on assumptions (filed as clarifications).
-- **Equivocation at the same tree version.** `lastAccepted` checks only `treeSize`, so
-  a split view at the *same* `N` with a *different* root is caught only by the witness
-  quorum, not by the monotonicity anchor. Carrying `(N, root)` would tighten this.
+- **Domain normalization.** `domainKey` does not canonicalize case/IDNA — it keys on
+  the exact domain bytes, mirroring WAICT's own silence on normalization. A mismatch
+  fails closed (inclusion fails); it is not a bypass. Flagged inline and as a
+  clarification question, not a verifier bug.
 - **Supply chain.** CI action SHAs are unpinned, CI has never run (no remote), and
-  commit history carries a `Claude-Session` trailer — all to resolve before publishing.
+  commit history carries a `Claude-Session` trailer on **13 commits** — all to resolve
+  before publishing.
 - **Not covered.** No live WAICT transparency service was exercised; WAICT ships no
   upstream `ChainHeadWithProof` or cosignature test vectors, so those paths are
   spec-text-only.
@@ -80,10 +107,50 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   script cannot run. (Per-type coverage of WebAssembly and dynamically-imported modules
   was not exhaustively enumerated; noted as follow-up.)
 
-## Independent AI reviewer (did not complete)
+## Local-model red-team pass (Ollama `gemma3:4b`)
 
-A separate, read-only reviewer was started over the same files with this threat model.
-It **terminated early** on the account's 5-hour API limit before producing a report; its
-transcript is unreviewed and was **not** acted on. The two leads named in its final
-status line — lenient base64, and external-script enforcement — were each checked by
-hand above and did not hold. The pass can be resumed after the limit resets.
+Run on the author's own machine (`http://localhost:11434`), model digest
+`68ceab7e468a`, `temperature 0`, `seed 42`, `num_ctx 16384`, `stream:false`. One
+focused bug-finding prompt per attack class per file; `prompt_eval_count` confirmed the
+**whole file** was in context each time (no silent truncation). Raw transcripts are kept
+in the author's scratchpad.
+
+| File | Attack class | prompt_eval | Raw leads | Confirmed |
+|---|---|---|---|---|
+| `chainProof.ts` | parsing / malleability / trailing bytes | 4264 | 7 | **0** |
+| `chainProof.ts` | verify ordering / trust policy | 4532 | 5 | **0** |
+| `mpt.ts` | proof parsing / malleability | 2507 | 4 | **0** |
+| `waictCosignature.ts` | domain separation / length | 3178 | 4 | **0** |
+
+**Result: ~19 leads, 0 confirmed.** Each was reproduced-or-refuted by hand. The failure
+modes were characteristic of a 3.9 B model: most leads flagged a **correct fail-closed
+rejection** as a "bug" (e.g. "an out-of-range `inc_proof` length throws" — that is the
+intended refusal); several misread deterministic design (the total-order byte sort in
+`assetHostsHash`, the intentional segment reversal in `proveInclusion` that passes
+WAICT's 36 inclusion KATs); one **hallucinated line numbers** (333, 253–273) that do not
+exist in a 191-line file; and one claimed a bare `0x06` line "will return the timestamp"
+under a hybrid key, which the no-downgrade test directly disproves. Two leads usefully
+**corroborated** this round's work rather than finding anything new: the same-size/
+different-root equivocation scenario (now detected, finding #8) and the composite-key
+length guard (now added, finding #9 — the model itself labelled it "a defensive check,
+not a vulnerability"). The model's one legitimate observation — that `domainKey` does no
+case/IDNA normalization — is a **documented** fail-closed interop caveat, not a verifier
+bug. Net: the local pass raised confidence but found no defect; it is not a substitute
+for an independent human audit.
+
+> No **"GitHub / Cloudflare / cybersecurity red-team skills"** were downloaded or run.
+> For a client-side hash-and-signature verifier the genuine checks are the ones above —
+> the test batteries, `npm audit`, `semgrep`, the vendored Wycheproof vectors, and this
+> local-model pass. Cloning arbitrary third-party "red-team" repositories (mostly
+> LLM-jailbreak tooling, irrelevant here) and running their scripts would add supply-chain
+> risk without adding coverage, so it was deliberately not done.
+
+## Independent AI reviewer (not re-run this round)
+
+An earlier cloud reviewer was started over the same files but **terminated early** on the
+account's 5-hour API limit before producing a report; its transcript is unreviewed and was
+**not** acted on. The two leads named in its final status line — lenient base64, and
+external-script enforcement — were each checked by hand above and did not hold. **This
+round the owner instructed that no cloud subagent be launched**, so it was not resumed;
+the local `gemma3:4b` pass above stood in for it. A genuinely independent review remains
+available on demand via `/code-review ultra` from a session rooted in this repo.
