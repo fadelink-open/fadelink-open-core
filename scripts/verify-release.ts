@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto';
 import {
   documentVerdict,
   evaluate,
+  manifestUrl,
   MAX_COSIGNATURE_AGE_SECONDS,
   MIN_WITNESSES,
   normalizeLogPath,
@@ -55,6 +56,12 @@ async function main(): Promise<void> {
   const m = header && /manifest="([^"]+)"/.exec(header);
   if (!m) {
     console.log(`✗ ${origin} sends no Integrity-Policy-WAICT-v1 header with a manifest`);
+    process.exit(1);
+  }
+  try {
+    manifestUrl(origin, m[1]!); // the server's header must not point us at another origin
+  } catch (err) {
+    console.log(`✗ ${(err as Error).message}: ${m[1]}`);
     process.exit(1);
   }
   const res = await get(m[1]!);

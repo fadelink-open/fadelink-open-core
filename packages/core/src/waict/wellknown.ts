@@ -39,6 +39,25 @@ export function normalizeLogPath(logPath: string | undefined): string {
   return p.replace(/\/+$/, '');
 }
 
+/**
+ * Resolve the manifest URL named by a page's `Integrity-Policy-WAICT-v1` header,
+ * guaranteed same-origin — the same rule as the log path. The header value comes from
+ * the (untrusted) server, so it MUST be an origin-relative path beginning with a single
+ * "/" (SPEC §9): an absolute URL (even a same-origin one), protocol-relative "//host",
+ * a backslash, or a tab/CR/LF is refused, so the server cannot point the verifier at
+ * another host. `MANIFEST_PREFIX` is deliberately NOT required (WAICT's own examples use
+ * `/.well-known/waict/manifests/…`).
+ */
+export function manifestUrl(origin: string, manifestPath: string): string {
+  const p = manifestPath;
+  if (!p.startsWith('/') || p.startsWith('//') || p.includes('\\') || /[\t\n\r]/.test(p)) {
+    throw new Error('manifest URL must be an origin-relative path beginning with a single "/" (no "//", "\\", tab or newline)');
+  }
+  const url = new URL(p, origin);
+  if (url.origin !== new URL(origin).origin) throw new Error('manifest URL must not change the site origin');
+  return url.href;
+}
+
 /** Build a site's log URL for `checkpoint`/`entries`, guaranteed same-origin. */
 export function logUrl(origin: string, logPath: string | undefined, leaf: 'checkpoint' | 'entries'): string {
   const url = new URL(`${normalizeLogPath(logPath)}/${leaf}`, origin);

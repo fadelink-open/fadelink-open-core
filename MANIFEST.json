@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "9c47477af170acb6e78ae2d72583c3381b9f1f47fbf28b424037cee0e230e2a9"
+      "sha256": "00dd12d05be75b8291800aa667b1443454a06bc3bdc6367f8f9edfb628e7fa32"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -118,7 +118,7 @@
     },
     {
       "path": "packages/core/src/waict/wellknown.ts",
-      "sha256": "e8cc3f5c0547946a16981e487c76ee26ca4d5bcabed29fb8ff70053c7e0367c1"
+      "sha256": "8cda74c510637d2f8f44c55df6dfc3ad97d3c24cb6c66368399b49fb9b6e961b"
     },
     {
       "path": "packages/core/src/workspace/canonical.ts",
@@ -138,7 +138,7 @@
     },
     {
       "path": "scripts/verify-release.ts",
-      "sha256": "4de25f45e2f6d4393772ea63529a802b651d35b06f185ab48723ccb06fa26783"
+      "sha256": "737c53d8cf667509f02426a729cfe25f643e2b02a260e9eb33e8edfe630e1cdd"
     },
     {
       "path": "scripts/waict-log.ts",
@@ -210,7 +210,7 @@
     },
     {
       "path": "tests/waictEndToEnd.test.ts",
-      "sha256": "e9acc6fb5d26eb829ddc7b169efb0d61e8aff52d9f0c301dca066131f60d7fb4"
+      "sha256": "8f9787f0b4e3d40a73f14fdb01084b84e70edce023b86de8e8f2c1aa63f2be32"
     },
     {
       "path": "tests/waictFuzz.test.ts",
@@ -307,6 +307,10 @@
     {
       "path": "vectors/document/PROVENANCE.md",
       "sha256": "c19053b69c63281959116ee4d2e62fe90b428073bd5d8eb5b61b954a423ca63e"
+    },
+    {
+      "path": "tests/manifestUrl.test.ts",
+      "sha256": "94cb0d189bfeef167a0e8a9973a964a6ac495bed2dfb619742a256d983d3d472"
     }
   ]
 }

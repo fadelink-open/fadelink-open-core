@@ -40,7 +40,7 @@ import {
 } from '../../../packages/core/src/waict/index';
 import { afterDoctype, inlineElements } from '../../../packages/core/src/waict/html';
 import { DEFAULT_SITES } from './sites';
-import { logUrl } from '../../../packages/core/src/waict/wellknown';
+import { logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
 
 // Firefox's WebExtension API, untyped here to keep the extension free of
 // dependencies; every use below is checked by the end-to-end suite.
@@ -182,10 +182,10 @@ async function fetchText(url: string): Promise<string> {
   return r.text();
 }
 
-/** Judge a release: the manifest the page names, against the log. */
-async function judge(site: SiteRecord, manifestPath: string) {
+/** Judge a release: the manifest the page names (already origin-checked), against the log. */
+async function judge(site: SiteRecord, manifestHref: string) {
   const [body, checkpoint, entriesText] = await Promise.all([
-    fetchText(new URL(manifestPath, site.origin).href),
+    fetchText(manifestHref),
     fetchText(logUrl(site.origin, site.logPath, 'checkpoint')),
     fetchText(logUrl(site.origin, site.logPath, 'entries')),
   ]);
@@ -226,9 +226,17 @@ async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
   if (!manifestPath) {
     return refuse('no_policy', 'the page came without an integrity policy (Integrity-Policy-WAICT-v1)');
   }
+  // The header is the server's word: its manifest URL must stay on this origin
+  // (same rule as the log path) before anything is fetched.
+  let manifestHref: string;
+  try {
+    manifestHref = manifestUrl(origin, manifestPath);
+  } catch (err) {
+    return refuse('bad_manifest_url', (err as Error).message);
+  }
   let decision;
   try {
-    decision = await judge(site, manifestPath);
+    decision = await judge(site, manifestHref);
   } catch (err) {
     return refuse('unreachable', `the release's manifest or log could not be read: ${(err as Error).message}`);
   }
