@@ -13,6 +13,12 @@ be open.
 > the owner's decision. The licence below covers this project only; the wider
 > FadeLink product stays proprietary.
 
+> **Relationship to WAICT.** This implements the **WAICT** integrity draft's header
+> and manifest closely (the `waict-wg` drafts, targeting W3C WebAppSec), and adds a
+> **post-quantum** signature the WAICT drafts do not have anywhere. For a term-by-term map (same / differs / extends)
+> against the real `waict-wg` specs — and the ready-to-file PQ profile proposal —
+> see [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
+
 ## The one idea
 
 Everyone will soon *claim* post-quantum encryption. The hard part is giving a user

@@ -11,17 +11,22 @@ post-quantum extension:
 
 | Layer | Basis | Status here |
 |---|---|---|
-| Browser enforcement | `Integrity-Policy-WAICT-v1` response header (WAICT draft) | implemented in the Verify extension |
-| Transparency log | RFC 6962 Merkle tree + C2SP signed notes / checkpoints / witness cosignatures | implemented in `waict/` |
+| Browser enforcement | `Integrity-Policy-WAICT-v1` response header (WAICT **integrity** draft, v2 2026-04-15) | implemented in the Verify extension |
+| Transparency log | RFC 6962 Merkle tree + C2SP signed notes / checkpoints / witness cosignatures | implemented in `waict/` — **differs** from WAICT's prefix-tree transparency draft; see `WAICT_ALIGNMENT.md` |
 | Signature on long-lived checkpoints | **hybrid Ed25519 + ML-DSA-65 composite** (this project's extension) | implemented; see below |
 | Crypto inventory | CycloneDX-style CBOM | `crypto/inventory.ts` |
 | Build + log + verify tooling | generic manifest builder, log, witness, verify CLIs | `scripts/*` |
 
-The honest claim is therefore: *a complete, runnable reference implementation of
-WAICT + C2SP + RFC 6962 — build a manifest for any site, log it, cosign it, verify
-it — plus a candidate post-quantum extension.* The whole chain runs end to end in
-`tests/waictEndToEnd.test.ts`, including five refusal cases. It is **not yet
-conformant to a single neutral standard end to end**, and the gaps below say where.
+The honest claim is therefore: *a complete, runnable implementation of the WAICT
+**integrity** draft's header and manifest, on an RFC-6962 + C2SP transparency log,
+plus a post-quantum signature the WAICT drafts do not have anywhere.* The whole
+chain runs end to end in `tests/waictEndToEnd.test.ts`, including five refusal
+cases. It is **not** byte-conformant to WAICT end to end: it tracks the integrity
+draft closely, but uses an RFC-6962 log where WAICT's *transparency* draft uses a
+domain-keyed Merkle Patricia prefix tree, and a `0x04`/`0xc0` checkpoint where WAICT
+uses a `0x06` `waict-cosignature` over a prefix-tree root. A term-by-term map —
+same / differs / extends, against the real `waict-wg` drafts — is in
+[`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
 
 ## Serving contract
 
@@ -104,14 +109,26 @@ standardisation effort (e.g. a fellowship) would carry out in the open.
    trust list is empty. The default `/.well-known/transparency/v1` is a **neutral
    placeholder** — it is *not* a registered (RFC 8615) or WAICT/C2SP-specified
    location; adopting a standard/registered well-known path is itself roadmap.
+   (WAICT's integrity draft serves the manifest at `/.well-known/waict/manifests/<id>`
+   and folds enforcement — `preload`, `report-to`, and the `Sec-CH-WAICT` client hint —
+   into `Integrity-Policy-WAICT-v1`; an older `Sec-WAICT-v1-Enforce` signalling header
+   appears superseded. Reconciling the manifest path is mapped in `WAICT_ALIGNMENT.md`.)
 2. **Align the composite signature with `draft-ietf-lamps-pq-composite-sigs`
    — ROADMAP.** The IETF LAMPS working group is standardising composite
    (classical + PQ) signatures. Moving `0xc0`'s encoding to that structure, or
    registering an id, is the step that makes the signature interoperable beyond
    this project rather than private-use.
-3. **Submit the note-format + CBOM binding to a standards venue — ROADMAP.**
-   C2SP for the note extension; the WAICT WG (W3C) for the header/verifier
-   behaviour.
+3. **Submit the post-quantum profile to the WAICT WG — ROADMAP.** The `waict-wg`
+   drafts name **no** post-quantum algorithm anywhere (`ML-DSA`/`Dilithium`/
+   `post-quantum` = 0 occurrences in the spec text on `main`, and no PQ issue or PR
+   in either repo, as of 2026-12-08); every signature is Ed25519.
+   The concrete contribution is a hybrid-signature *profile* for WAICT's
+   `signed_prefix_root` and `waict-cosignature`. A ready-to-file draft is in
+   [`proposals/waict-pq-signature-profile.md`](./proposals/waict-pq-signature-profile.md)
+   (filing is the owner's call). Request a C2SP codepoint for the composite; take
+   the header/verifier behaviour to the WAICT WG (W3C); and reconcile the
+   transparency substrate (this project's RFC-6962 log vs WAICT's Merkle Patricia
+   prefix tree) — all mapped in [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
 4. **Independent review / formal model — ROADMAP.** The crypto core and the
    verifier's trust-policy evaluator want attack and review by people other than
    the author before the "checkable" claim is earned, not just self-asserted.

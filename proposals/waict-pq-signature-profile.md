@@ -1,0 +1,87 @@
+# Proposal: a post-quantum signature profile for WAICT transparency
+
+**Status:** draft for discussion — *not yet filed*. Intended as an issue/PR against
+`waict-wg/waict-transparency-spec`. Filing is the maintainer's decision.
+**Author context:** written from an independent reference implementation of the
+WAICT integrity draft that adds a hybrid post-quantum signature; see
+`WAICT_ALIGNMENT.md` in this repository.
+
+## Summary
+
+The WAICT transparency draft signs its tree head (`signed_prefix_root`) and its
+witness cosignatures (`waict-cosignature/v1`, type `0x06`) with **Ed25519 only**.
+A transparency log is a *long-lived* record — its whole purpose is to remain
+checkable years after a release — so its signatures are precisely the ones a future
+cryptographically-relevant quantum computer threatens, and precisely what migration
+mandates such as US OMB M-26-15 (June 2026) target. This proposes an **optional,
+backward-compatible post-quantum signature profile** for both signature sites.
+
+## Non-goals
+
+- No change to the Merkle Patricia prefix-tree structure, the APIs, or the manifest.
+- No mandate. Ed25519 stays valid; the profile is opt-in per log/witness.
+- Not a new signature scheme — it reuses NIST FIPS 204 (ML-DSA) in a standard
+  composite with Ed25519.
+
+## Proposal
+
+Define a **hybrid composite** signature usable wherever WAICT uses a C2SP signed
+note (the `signed_prefix_root` and `waict-cosignature`):
+
+- **Public key:** `ed25519_pub(32) ‖ mldsa65_pub(1952)` = 1984 bytes.
+- **Signature:** `ed25519_sig(64) ‖ mldsa65_sig(3309)` = 3373 bytes.
+- **Validity rule:** the signature verifies **iff both halves verify** against the
+  same signed-note body. There is no fallback, so an adversary who breaks one
+  primitive cannot strip the other down to the weaker one (a "no-downgrade" rule a
+  trusted hybrid key MUST enforce: it must not accept a bare Ed25519 line).
+- **ML-DSA message:** the ML-DSA-65 half signs the **FIPS 204 external** message
+  `M' = 0x00 ‖ len(ctx) ‖ ctx ‖ M` with a context string, so any conforming
+  independent ML-DSA verifier accepts it (verified upstream, in the product repo,
+  against NIST ACVP sigVer vectors).
+- **Algorithm id:** request a C2SP signed-note algorithm codepoint for the composite
+  (the reference uses `0xc0` as a private-use id pending registration), alongside the
+  `0x06` codepoint the draft already notes as TODO.
+
+The key-id derivation and signed-note line format are otherwise unchanged from the
+draft's existing cosignature definition.
+
+## Why composite rather than pure ML-DSA
+
+A composite keeps the classical guarantee intact for the transition period
+(defence against a flaw in the newer lattice scheme or its implementation) while
+adding quantum durability — the approach the IETF LAMPS composite-signature work
+takes. When confidence in a pure PQ scheme is
+sufficient, a second profile can drop the classical half; the `iff both` rule makes
+the hybrid safe to deploy immediately.
+
+## Reproducibility note (implementation guidance)
+
+ML-DSA key derivation is deterministic but **library-version-sensitive**: a library
+that later adds a native context parameter can double-wrap the hand-built FIPS-204
+external message. A profile MUST therefore specify the external-message construction
+exactly (as above) and pin test vectors, so independent implementations agree
+byte-for-byte. The reference ships frozen conformance vectors and a from-scratch
+verifier that imports no project code and still agrees (`vectors/`,
+`scripts/independent-verifier.mjs`).
+
+## What exists to back this
+
+- A complete runnable implementation of the rule above (`packages/core/src/waict/note.ts`).
+- Conformance vectors incl. negative cases (stripped half, wrong key-id, downgrade)
+  and a policy that enforces no-downgrade (`vectors/vectors.json`, `tests/`).
+- Independent-verifier agreement, as evidence the construction is implementable from
+  a spec alone.
+
+## Open questions for the WG
+
+1. Composite algorithm id: private-use range, or request a registered C2SP codepoint?
+2. Apply to the witness cosignature as well as the tree head, or tree head first?
+3. Parameter set: ML-DSA-65 (NIST level 3) is proposed; is a level-2/level-5 option wanted?
+4. Alignment with `draft-ietf-lamps-pq-composite-sigs` encoding vs the concatenation above.
+
+## References
+
+- WAICT transparency draft — <https://github.com/waict-wg/waict-transparency-spec>
+- C2SP signed-note & tlog-cosignature — <https://github.com/C2SP/C2SP>
+- NIST FIPS 204 (ML-DSA)
+- US OMB M-26-15 (June 2026) — <https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf>

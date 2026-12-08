@@ -4,6 +4,21 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.4.1-draft
+- **WAICT alignment, verified against the real `waict-wg` drafts** (read 2026-12-08).
+  Added `WAICT_ALIGNMENT.md`: a term-by-term map (same / differs / extends) of this
+  project's wire format against the WAICT integrity draft (v2) and transparency
+  draft. Findings: the integrity header + manifest are closely aligned; the
+  transparency layer **differs** (this project uses an RFC-6962 log + `0x04`/`0xc0`
+  checkpoints where WAICT uses a domain-keyed Merkle Patricia prefix tree + a `0x06`
+  `waict-cosignature`); and **WAICT names no post-quantum algorithm anywhere**, which
+  is this project's one genuine extension.
+- **Post-quantum profile proposal** for the WAICT WG drafted as
+  `proposals/waict-pq-signature-profile.md` (ready to file; posting is the owner's call).
+- **Honesty fix in `PROTOCOL.md`**: replaced "a reference implementation of WAICT"
+  with the exact scope above. No wire-format, code, or vector changes this round
+  (89/89 unchanged).
+
 ## v0.4.0-draft
 - **Conformance vectors hardened** (`vectors/vectors.json`): a *true* stripped-ML-DSA
   negative (correct keyHash, 64-byte body) and a wrong-keyHash negative; the downgrade
