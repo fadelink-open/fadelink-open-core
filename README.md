@@ -28,8 +28,13 @@ a way to **check the claim** — and to keep that check valid against a future
 quantum computer. FadeLink Open Core is that chain:
 
 ```
-reproducible release  ->  publicly logged  ->  hybrid PQ-signed  ->  crypto-inventoried  ->  browser-verifiable
+release manifest  ->  publicly logged  ->  hybrid PQ-signed  ->  crypto-inventoried  ->  browser-verifiable
 ```
+
+What the log proves, precisely: that the bytes a site serves are the ones listed in a
+manifest that a signed, witnessed log entry names, together with the commit the
+**builder claims** they came from. It does **not** prove those bytes were built from that
+commit: the stamp's `reproducible` flag is the builder's attestation, not a rebuild.
 
 Concretely, a browser extension (`extensions/fadelink-verify/`) can refuse to run
 web app code unless that exact code appears in a public, append-only transparency

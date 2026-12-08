@@ -12,10 +12,12 @@
  * Writes <out>/waict/manifest.json (the manifest) and <out>/build-public-env.json
  * (the build stamp), then tell the log about it with `waict-log.ts append --dist <out>`.
  *
- * HONESTY: the stamp's `reproducible` is FALSE unless you pass --reproducible
- * (claiming a signed, reproducible build nobody can rebuild is exactly what this
- * mechanism exists to prevent). `commit` comes from --commit or `git rev-parse`
- * in --dir; it is never invented.
+ * HONESTY: the stamp's `reproducible` is the BUILDER'S ATTESTATION — FALSE unless you pass
+ * --reproducible. Nothing here rebuilds the site or compares artifacts, so it is a claim,
+ * not a proof; pass it only if your build really is reproducible from the commit. The log
+ * binds the served bytes to this manifest and to the commit the builder names — it does
+ * not establish that the bytes were built from it. `commit` comes from --commit or
+ * `git rev-parse` in --dir; it is never invented.
  */
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';

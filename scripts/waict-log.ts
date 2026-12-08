@@ -107,7 +107,7 @@ if (cmd === 'new-key') {
   const manifest = readFileSync(manifestFile, 'utf8');
   const stamp = JSON.parse(readFileSync(stampFile, 'utf8')) as { release?: string; buildId?: string; commit?: string; reproducible?: boolean };
   if (cmd === 'append' && stamp.reproducible === false && !args.includes('--allow-unreproducible')) {
-    die('this build is not reproducible (uncommitted changes) — nobody could rebuild what the log would vouch for. Build a commit.');
+    die('the builder did not attest this build as reproducible (waict-manifest --reproducible). The log would bind these bytes to the commit the builder names, but nothing would show they were built from it. Pass --allow-unreproducible to log it anyway.');
   }
   const entries = readLog(dir);
   const leaf = leafFor(cmd === 'append' ? 'release' : 'revoke', manifest, stamp, opt('origin'));

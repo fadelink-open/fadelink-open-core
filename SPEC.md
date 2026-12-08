@@ -105,7 +105,9 @@ and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
 
 ## 8. Release leaves, checkpoints, manifests
 - **Leaf** (canonical JSON): `{v:1, kind:"release"|"revoke", origin, release, buildId,
-  commit (40 hex), manifest (base64url H of the manifest JSON), time (unix)}`.
+  commit (40 hex), manifest (base64url H of the manifest JSON), time (unix)}`. `commit` is
+  the **builder's claim**: a logged leaf binds the served bytes (via the manifest hash) to
+  that claim; it does not prove the bytes were built from that commit.
 - **Checkpoint text** (C2SP tlog-checkpoint): `"<origin>\n<size>\n<base64(root)>\n"`
   then zero or more non-empty extension lines; `root` is 32 bytes.
 - **Manifest** (WAICT draft, canonical JSON): `{url_hashes:{<served path>:<base64url

@@ -142,11 +142,11 @@
     },
     {
       "path": "scripts/waict-log.ts",
-      "sha256": "c3101b90942703cc3ba16dfbe4d95b7dac2ccdab533e2034259533a1bcd0f1c7"
+      "sha256": "1a4732b6495b0b15e21a47bb2eff41e4f6d332fab2c8ec3788c12a6a0949e122"
     },
     {
       "path": "scripts/waict-manifest.ts",
-      "sha256": "6fb77b932e46057298333c237b01f9b603942ad7a9f203d6c782d4616591dd90"
+      "sha256": "405d842cbeb09d73e323b960e71a016c9b97ceb2716af354cd17689f54e9d483"
     },
     {
       "path": "scripts/waict-witness.ts",
