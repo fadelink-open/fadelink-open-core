@@ -74,7 +74,7 @@ let docOverride: string | null = null;
 let headerOverride: string | null = null;
 const fileOverrides: Record<string, string> = {};
 let otherHits = 0;
-let siteWorkerHits = 0; // requests for /worker-sw.js that REACHED the enrolled site's server
+let siteWorkerHits = 0; // requests for /bg-worker.js that REACHED the enrolled site's server
 let controlWorkerHeader: string | undefined; // the Service-Worker header Firefox sent on the control origin
 const listen = (s: Server) => new Promise<number>((r) => s.listen(0, () => r((s.address() as AddressInfo).port)));
 
@@ -89,8 +89,8 @@ const other = createServer((req, res) => {
     return res.end('<!doctype html><p>third-party frame</p>');
   }
   const local = join(site, url.replace(/^\//, ''));
-  if (url === '/worker-sw.js') controlWorkerHeader = String(req.headers['service-worker'] ?? '');
-  if (['/sw.html', '/sw-test.js', '/worker-sw.js'].includes(url) && existsSync(local)) {
+  if (url === '/bg-worker.js') controlWorkerHeader = String(req.headers['service-worker'] ?? '');
+  if (['/sw.html', '/sw-test.js', '/bg-worker.js'].includes(url) && existsSync(local)) {
     res.writeHead(200, { 'content-type': TYPES[extname(url)] ?? 'text/plain' });
     return res.end(readFileSync(local));
   }
@@ -115,7 +115,7 @@ const siteServer = createServer((req, res) => {
   if (url === `${MANIFEST_PREFIX}${id}`) return send(200, body, { 'content-type': 'text/plain' });
   if (url === `${DEFAULT_LOG_PATH}/checkpoint`) return send(200, checkpoint);
   if (url === `${DEFAULT_LOG_PATH}/entries`) return send(200, readFileSync(join(logDir, 'entries.json')));
-  if (url === '/worker-sw.js') siteWorkerHits++;
+  if (url === '/bg-worker.js') siteWorkerHits++;
   if (url === '/') return page(docOverride ?? readFileSync(join(site, 'index.html')));
   if (url in fileOverrides) return send(200, fileOverrides[url]!, { 'content-type': TYPES[extname(url)] ?? 'application/octet-stream' });
   const local = join(site, url.replace(/^\//, ''));
@@ -142,9 +142,9 @@ async function main() {
   writeFileSync(join(site, 'sw.html'), '<!doctype html><html><body><h1>sw-test</h1><script src="/sw-test.js"></script></body></html>');
   writeFileSync(join(site, 'sw-test.js'),
     '(async () => { const b = document.body; if (!("serviceWorker" in navigator)) { b.dataset.sw = "unavailable"; return; }\n' +
-    '  try { await navigator.serviceWorker.register("/worker-sw.js"); b.dataset.sw = "registered"; }\n' +
+    '  try { await navigator.serviceWorker.register("/bg-worker.js"); b.dataset.sw = "registered"; }\n' +
     '  catch (e) { b.dataset.sw = "rejected:" + (e && e.name); } })();\n');
-  writeFileSync(join(site, 'worker-sw.js'), 'self.addEventListener("fetch", () => {});\n');
+  writeFileSync(join(site, 'bg-worker.js'), 'self.addEventListener("fetch", () => {});\n');
   const git = (...a: string[]) => spawnSync('git', ['-C', site, ...a], { encoding: 'utf8' });
   git('init', '-q');
   git('config', 'user.email', 'browser@example.test');
@@ -278,7 +278,7 @@ async function main() {
   // onBeforeSendHeaders, whose only cancel condition is a visible Service-Worker header.
   await sleep(500);
   const swPass = verified(s) && !!s.sw && s.sw.startsWith('rejected') && siteWorkerHits === 0;
-  check('service worker at /worker-sw.js cannot register (F2), cancelled before send', swPass, `${JSON.stringify(s)} siteWorkerHits=${siteWorkerHits}`);
+  check('service worker at /bg-worker.js cannot register (F2), cancelled before send', swPass, `${JSON.stringify(s)} siteWorkerHits=${siteWorkerHits}`);
 
   // 6b. CONTROL: the same page on the NON-enrolled origin registers fine.
   try { await bidi('browsingContext.navigate', { context, url: `${OTHER}/sw.html`, wait: 'complete' }); } catch { /* ignore */ }

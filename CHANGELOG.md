@@ -22,12 +22,14 @@ A1–A6 and (a)–(c).
   frames) do not load on an enrolled site.
 - **A5 (compatibility) — WAICT manifest fields.** Unknown top-level fields are ignored
   (WAICT: they MUST be), `url_hashes` may be absent, and every WAICT-defined field is
-  validated. SPEC §8.
+  validated. SPEC §8. The independent verifier treats an absent hash map as empty too,
+  and a cross-verifier test checks both agree.
 - **A6 — real-browser tests.** `npm run test:browser` runs the built extension in
   headless Firefox over WebDriver BiDi (no new dependencies; skips without Firefox):
   7 checks, including V1, F1 and A1. **F2 is now confirmed in Firefox 140.7 ESR** — the
   `Service-Worker` header reaches `onBeforeSendHeaders` and the fetch is cancelled before
-  it is sent.
+  it is sent. A negative control (that cancel disabled) lets the worker register and the
+  check fail, so the header path is what blocks it.
 - **A4 (design limit) — measured.** `scripts/bench-evaluate.ts`: 100k log entries =
   28.5 MiB and ~1.6–1.9 s per check. Redesign options are recorded for the owner; no
   protocol change.
@@ -35,7 +37,7 @@ A1–A6 and (a)–(c).
   `commit` and the stamp's `reproducible` are the builder's claims. Wording only.
 - (a) stale hashes: already false (`check-sync` 79/79). (b) a private vulnerability-report
   channel: **still open — the owner's decision.**
-- Stale counts corrected in README and SECURITY_REVIEW. **Tests 341 → 354**, plus 7
+- Stale counts corrected in README and SECURITY_REVIEW. **Tests 341 → 355**, plus 7
   browser checks.
 
 ## v0.12.0-draft

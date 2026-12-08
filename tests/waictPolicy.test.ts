@@ -94,6 +94,9 @@ describe('the manifest', () => {
     }
     expect(() => parseManifest('{"url_hashes":{},"resource_delimiter":5}')).toThrow(/resource_delimiter/);
     expect(parseManifest('{}').url_hashes).toEqual({}); // url_hashes is optional in WAICT
+    // WAICT allows absolute-URL keys; this path-only verifier refuses them (documented limit).
+    for (const key of ['https://x.example/a.js', '//x.example/a.js'])
+      expect(() => parseManifest(JSON.stringify({ url_hashes: { [key]: h } })), key).toThrow(/bad entry/);
   });
 
   it('the manifest URL’s id is 22 characters of the body’s hash', () => {

@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "f37c4caf629aea60360bd33964fb611da01384d53d6db14a23145c4ae17b5609"
+      "sha256": "fcaaf5d6d6b939391534d1ea8753f5acd12ab4904b9bb898ac86f0502ab759ff"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -134,7 +134,7 @@
     },
     {
       "path": "scripts/independent-verifier.mjs",
-      "sha256": "4e3b00e590a846dc61d523a0811aa3cabb9be005079150082ccbadfaebe62ec1"
+      "sha256": "41e0bb275a17d186264f56afb3c11e2366f7a8709f92f8c41de36ec2c64757ca"
     },
     {
       "path": "scripts/verify-release.ts",
@@ -174,7 +174,7 @@
     },
     {
       "path": "tests/independentConsumer.test.ts",
-      "sha256": "10aeb4c679bb7451cc247466181afb4bc8688789a18bca3274412cc54a3047d2"
+      "sha256": "4e40e5cad7e45fed621969c8b60370ba0769e0b62847aabac3c706048299592b"
     },
     {
       "path": "tests/logUrl.test.ts",
@@ -230,7 +230,7 @@
     },
     {
       "path": "tests/waictPolicy.test.ts",
-      "sha256": "02a8d57d31e446233881e7ffa087d17e7d2563008a59eaf77f070c740913d2f5"
+      "sha256": "2b6c7d4787d3c7a661b70ed7d7975a8f305219e1bb6515d4df0556bb027d3883"
     },
     {
       "path": "vectors/vectors.json",
@@ -346,7 +346,7 @@
     },
     {
       "path": "tests/browser/firefox-extension.ts",
-      "sha256": "865aee0757abec2987a7b3b9ed4cbc6031ecbbbf29aeaf650c42f5163b0d9560"
+      "sha256": "578b784bd46995e6d487cf0df648eb14caf07068026a691f45dc8bc4cf6c9dd0"
     }
   ]
 }

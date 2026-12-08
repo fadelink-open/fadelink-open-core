@@ -8,7 +8,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as iv from '../scripts/independent-verifier.mjs';
-import { documentVerdict as referenceDocumentVerdict } from '@fadelink/core/waict';
+import { documentVerdict as referenceDocumentVerdict, parseManifest } from '@fadelink/core/waict';
+import { createHash } from 'node:crypto';
 
 const V = JSON.parse(readFileSync(new URL('../vectors/vectors.json', import.meta.url), 'utf8'));
 const hexToBytes = (h: string) => new Uint8Array(Buffer.from(h, 'hex'));
@@ -68,6 +69,18 @@ describe('SPEC §10a document-integrity vectors: reference AND independent verif
       expect(iv.documentVerdict(bytes, c.pathname, c.manifest), 'independent').toEqual(c.expect);
     });
   }
+  it('SPEC §8: unknown fields ignored and absent url_hashes = empty — both verifiers agree', () => {
+    const body = new Uint8Array(Buffer.from('<!doctype html><p>shell</p>', 'utf8'));
+    const h = createHash('sha256').update(body).digest('base64url');
+    const cases: Array<[string, string, unknown]> = [
+      [JSON.stringify({ fallback_hashes: [h], surprise: { nested: 1 } }), '/any/path', { ok: true, how: 'fallback' }],
+      ['{"surprise":1}', '/', { ok: false, reason: 'missing_from_manifest' }],
+    ];
+    for (const [text, path, want] of cases) {
+      expect(referenceDocumentVerdict(body, path, parseManifest(text)), `reference ${text}`).toEqual(want);
+      expect(iv.documentVerdict(body, path, JSON.parse(text)), `independent ${text}`).toEqual(want);
+    }
+  });
 });
 
 describe('independent verifier agrees on the 0xc4 own-log cosignature vector', () => {

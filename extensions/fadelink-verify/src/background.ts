@@ -20,8 +20,8 @@
  *     other inline code, eval or other origin's script can run;
  *   - the site's service workers are purged and their scripts refused: what a
  *     worker serves never passes through this filter (measured in Firefox 157 for
- *     /sw.js; refusal at ANY path, via the Service-Worker request header, is not
- *     yet exercised in a browser).
+ *     /sw.js); refusal at ANY path, via the Service-Worker request header, is
+ *     exercised in Firefox 140.7 ESR by tests/browser/ (with a negative control).
  *
  * Once a site is enrolled there is no downgrade: a page without the header, a
  * log that went backwards or forked, a manifest nobody logged — each is blocked.

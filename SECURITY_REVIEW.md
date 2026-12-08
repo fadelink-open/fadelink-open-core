@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **354 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **355 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -51,7 +51,8 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 - **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo: 6 results,
   **0 real defects** after triage (see "CodeQL"). 
 - **Real-browser harness** (`npm run test:browser`, v0.13.0): the built extension in
-  headless Firefox 140.7 ESR, 7/7 checks, three runs.
+  headless Firefox 140.7 ESR, 7/7 checks, repeated runs; plus a one-off negative control
+  for F2 (header cancel disabled → the worker registers and the check fails).
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0) — see *Log scaling*.
 - **Full clone-verify** from a clean clone (`npm ci`, typecheck, check-sync, tests,
   extension build).
@@ -93,7 +94,7 @@ local models or CodeQL (which found 0 each). Recorded here so the story stays ho
 | V3 | Medium | **Unlisted documents were accepted.** WAICT makes `mode-document` an *active* category, but a page at any path missing from the manifest was accepted if its inline scripts classified — e.g. a phishing page at `/login-help` on a verified static site. | Refused as `missing_from_manifest`. Per-request (server-rendered) HTML is therefore refused by this verifier; an explicit opt-in may come later. (v0.11.0) |
 | V4 | Low | **`fallback_hashes` was accepted by the parser without validation.** Latent — nothing read it. | Typed, validated like every other hash list, and now enforced for documents (WAICT order). (v0.11.0) |
 | F1 | Low | **The manifest URL in the server's header was not origin-guarded.** The extension resolved `manifest="…"` with `new URL(path, origin)`, so an absolute or `//host` value made it fetch any host the server chose, including internal-network addresses. Not a trust bypass (the manifest must still be logged), but a server-driven cross-origin request the log path was already guarded against. | `manifestUrl()` — same rule as the log path; absolute URLs refused outright. Extension refuses `bad_manifest_url` before any fetch; the CLI exits non-zero. (v0.12.0) |
-| F2 | Medium | **Service workers were refused only at the literal path `/sw.js`.** A release listing a worker elsewhere would register it, and Firefox does not fire the response events for pages a worker serves ([Bugzilla 1817450](https://bugzilla.mozilla.org/show_bug.cgi?id=1817450)), so those pages would skip the document check, the sub-resource hashes and revocation until the next restart. | Any request carrying the `Service-Worker` header (the W3C update algorithm adds it to every worker-script fetch) is cancelled for an enrolled origin and the origin's workers are purged; `/sw.js` stays as belt-and-braces. Generalised in v0.12.0. **Confirmed in Firefox 140.7 ESR in v0.13.0** (`test:browser`): Firefox sends `Service-Worker: script`, the extension sees it in `onBeforeSendHeaders` and cancels the fetch before it is sent (the site's server got no request), while the same worker registers on a non-enrolled origin. Other Firefox versions are untested. (v0.12.0) |
+| F2 | Medium | **Service workers were refused only at the literal path `/sw.js`.** A release listing a worker elsewhere would register it, and Firefox does not fire the response events for pages a worker serves ([Bugzilla 1817450](https://bugzilla.mozilla.org/show_bug.cgi?id=1817450)), so those pages would skip the document check, the sub-resource hashes and revocation until the next restart. | Any request carrying the `Service-Worker` header (the W3C update algorithm adds it to every worker-script fetch) is cancelled for an enrolled origin and the origin's workers are purged; `/sw.js` stays as belt-and-braces. Generalised in v0.12.0. **Confirmed in Firefox 140.7 ESR in v0.13.0** (`test:browser`): Firefox sends `Service-Worker: script`, the extension sees it in `onBeforeSendHeaders` and cancels the fetch before it is sent (the site's server got no request), while the same worker registers on a non-enrolled origin. **Negative control:** a build with only the header cancel disabled lets the worker register on the enrolled origin (the server gets the request) and the check fails — so the header path is what blocks it. Other Firefox versions are untested. (v0.12.0) |
 | F3 | Usability | **Key roles were not checked where keys are entered.** A witness key pasted as a log key (or vice versa) was accepted and surfaced later as a confusing refusal (fail-closed). | `parseRoleKey` at enrolment and in the CLIs, naming the likely mix-up; `evaluate()` and the frozen policy vectors are unchanged. (v0.12.0) |
 
 So "no exploitable defect in the verifier/trust path" holds for the open core **after**
@@ -189,8 +190,10 @@ log anchor the extension keeps for a site.
   Merkle frontier, so a returning visitor fetches only new leaves and checks consistency
   (needs a SPEC version bump); (2) a signed per-origin index served with the checkpoint
   (latest release and revocation per origin, each with an inclusion proof); or (3) the
-  WAICT prefix-tree path, already implemented as `ChainHeadWithProof`, which keys the
-  latest chain head by domain with a proof that grows with log N.
+  WAICT prefix-tree path: `ChainHeadWithProof` keys the latest chain head by domain with
+  a proof that grows with log N. It is implemented as a library verifier
+  (`chainProof.ts`) but **not wired into the extension**, whose own-log path is the O(N)
+  one measured here.
 - **No upstream CHWP/cosignature vectors; no live service.** WAICT ships KATs only for
   the Merkle-Patricia tree (which we pass cross-implementation). For
   `ChainHeadWithProof` and `waict-cosignature` there are none, so we publish frozen,

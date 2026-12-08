@@ -141,7 +141,8 @@ function servedPath(pathname) {
   if (p.split('/').some((seg) => seg === '.' || seg === '..')) return null;
   return p;
 }
-const ownKey = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+// SPEC §8: an absent hash map is empty.
+const ownKey = (o, k) => (o != null && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 
 /** §10a: fallback_hashes → exact url_hashes key → (path ends "/", no exact key) path+"index.html" → missing. */
 export function documentVerdict(bytes, pathname, manifest) {
