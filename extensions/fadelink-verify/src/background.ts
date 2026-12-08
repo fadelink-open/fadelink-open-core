@@ -27,6 +27,8 @@
  * log that went backwards or forked, a manifest nobody logged — each is blocked.
  */
 import {
+  ByteBudget,
+  CappedFetchError,
   classifyInline,
   classifyStyle,
   documentVerdict,
@@ -37,6 +39,8 @@ import {
   parseVerifierKey,
   servedPathOf,
   verifyPolicy,
+  VERIFY_LIMITS,
+  fetchCapped,
   type LogState,
   type Trust,
   type WaictManifest,
@@ -179,18 +183,37 @@ function notice(origin: string, reason: string, detail: string): Uint8Array {
   );
 }
 
-async function fetchText(url: string): Promise<string> {
-  const r = await fetch(url, { cache: 'no-store', credentials: 'omit', redirect: 'error' });
-  if (!r.ok) throw new Error(`${new URL(url).pathname}: ${r.status}`);
-  return r.text();
+/** A refusal raised while judging, carrying its own reason (e.g. `log_too_large`). */
+class Refusal extends Error {
+  constructor(
+    readonly reason: string,
+    readonly detail: string,
+  ) {
+    super(detail);
+  }
+}
+
+/** Read an untrusted body with a byte cap and a deadline (core `fetchCapped`); strict UTF-8. */
+async function fetchBounded(url: string, maxBytes: number): Promise<string> {
+  const bytes = await fetchCapped(url, {
+    maxBytes,
+    timeoutMs: VERIFY_LIMITS.fetchTimeoutMs,
+    init: { cache: 'no-store', credentials: 'omit', redirect: 'error' },
+  });
+  return decoder.decode(bytes);
 }
 
 /** Judge a release: the manifest the page names (already origin-checked), against the log. */
 async function judge(site: SiteRecord, manifestHref: string) {
   const [body, checkpoint, entriesText] = await Promise.all([
-    fetchText(manifestHref),
-    fetchText(logUrl(site.origin, site.logPath, 'checkpoint')),
-    fetchText(logUrl(site.origin, site.logPath, 'entries')),
+    fetchBounded(manifestHref, VERIFY_LIMITS.manifestBytes),
+    fetchBounded(logUrl(site.origin, site.logPath, 'checkpoint'), VERIFY_LIMITS.checkpointBytes),
+    fetchBounded(logUrl(site.origin, site.logPath, 'entries'), VERIFY_LIMITS.entriesBytes).catch((e: unknown) => {
+      // The log is read whole on every check (audit finding 4): past the cap, say so.
+      throw e instanceof CappedFetchError && e.kind === 'too_large'
+        ? new Refusal('log_too_large', `the transparency log is over the ${VERIFY_LIMITS.entriesBytes}-byte limit this verifier reads on every check`)
+        : e;
+    }),
   ]);
   const manifest = body.split('\n')[0] ?? '';
   return evaluate(trustFor(site), { manifest, checkpoint, entries: JSON.parse(entriesText) as string[] }, site.state, now());
@@ -198,15 +221,6 @@ async function judge(site: SiteRecord, manifestHref: string) {
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();
-const join = (chunks: Uint8Array[]) => {
-  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
-  let o = 0;
-  for (const c of chunks) {
-    out.set(c, o);
-    o += c.length;
-  }
-  return out;
-};
 
 async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
   const origin = originOf(d.url)!;
@@ -241,6 +255,7 @@ async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
   try {
     decision = await judge(site, manifestHref);
   } catch (err) {
+    if (err instanceof Refusal) return refuse(err.reason, err.detail);
     return refuse('unreachable', `the release's manifest or log could not be read: ${(err as Error).message}`);
   }
   if (!decision.ok) {
@@ -333,11 +348,31 @@ function onBeforeRequest(d: any): object {
     record({ origin, event: 'unfilterable', type: d.type, url: d.url, err: String(err) });
     return d.type === 'main_frame' || CODE_TYPES.has(d.type) ? { cancel: true } : {};
   }
-  const chunks: Uint8Array[] = [];
-  filter.ondata = (e: { data: ArrayBuffer }) => chunks.push(new Uint8Array(e.data));
+  // Buffer to verify before releasing — but never without bound (audit finding 3).
+  const budget = new ByteBudget(d.type === 'main_frame' ? VERIFY_LIMITS.documentBytes : VERIFY_LIMITS.resourceBytes);
+  let tooLarge = false;
+  filter.ondata = (e: { data: ArrayBuffer }) => {
+    if (tooLarge || budget.push(new Uint8Array(e.data))) return;
+    // Over budget: fail closed at once — stop buffering, pass none of it through.
+    tooLarge = true;
+    const detail = `${d.type === 'main_frame' ? 'the page' : path} is over the ${budget.maxBytes}-byte limit a verifier will read`;
+    try {
+      if (d.type === 'main_frame') {
+        block(d.tabId, origin, 'too_large', detail);
+        filter.write(notice(origin, 'too_large', detail));
+      } else {
+        block(d.tabId, origin, 'too_large', detail, d.url);
+      }
+    } catch (err) {
+      record({ origin, event: 'error', url: d.url, err: String(err) });
+    } finally {
+      filter.close();
+    }
+  };
   filter.onerror = () => record({ origin, event: 'filter_error', type: d.type, url: d.url, err: filter.error });
   filter.onstop = async () => {
-    const bytes = join(chunks);
+    if (tooLarge) return; // already answered and closed
+    const bytes = budget.bytes();
     try {
       if (d.type === 'main_frame') {
         filter.write(await onDocument(d, bytes));

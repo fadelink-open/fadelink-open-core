@@ -6,6 +6,7 @@ export * from './checkpoint';
 export * from './cosignature';
 export * from './witnessCount';
 export * from './keyRoles';
+export * from './limits';
 export * from './manifest';
 export * from './inline';
 export * from './html';
