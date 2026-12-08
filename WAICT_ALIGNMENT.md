@@ -55,7 +55,7 @@ familiar, but they are not interoperable as-is.
 | Element | WAICT transparency draft | Open core | Verdict |
 |---|---|---|---|
 | Tree | **Merkle Patricia prefix tree keyed by domain**; per-domain `ChainNode` chain; a `signed_prefix_root` over the whole map | **RFC 6962 / 9162 binary Merkle tree** of release leaves; a `checkpoint` over `(origin, size, root)` | **differs** on the open core's *own* log — but the open core now implements WAICT's **MPT primitive** (`waict/mpt.ts`: root / prove / verify) and passes WAICT's own KATs (24 + 36 + 5). The layer **above** the primitive — domain→key derivation, `ChainNode` hashing, `ChainHeadWithProof` — is **not** implemented |
-| Inclusion proof | `ChainHeadWithProof` = latest `ChainNode` + proof in the prefix tree + `signed_prefix_root` | leaf inclusion path to the checkpoint root | **differs** |
+| Inclusion proof | `ChainHeadWithProof` = latest `ChainNode` + proof in the prefix tree + `signed_prefix_root` | leaf inclusion path to the checkpoint root | **implemented** under the stated reading — `waict/chainProof.ts` parses + verifies `ChainHeadWithProof` end to end (Hash Computations + MPT inclusion + cosignatures); spec ambiguities filed in `proposals/waict-proofs-clarifications.md` |
 | Signed note | C2SP signed-note | C2SP signed-note | **same** |
 | Cosignature type | `0x06`, text `waict-cosignature/v1` (codepoint TODO from C2SP); identical to C2SP `tlog-cosignature/v1` but for text + id; key id `SHA-256(name ‖ 0x0a ‖ 0x06 ‖ ed25519_pub)[:4]` | `0x04`, text `tlog-cosignature/v1`; key id over `0x04` | **differs** — but the open core now **implements WAICT's `0x06`** *and* a post-quantum **`0xc6`** hybrid profile of it (`waict/waictCosignature.ts`) |
 | Witness role | witness verifies the service transitioned the map correctly, then signs the map root | witness cosigns the checkpoint it has seen | **same** (spirit; different subject) |
@@ -91,6 +91,11 @@ not as a paper proposal but as running code:
 - **`waict/waictCosignature.ts`** — WAICT's `0x06` cosignature *and* a post-quantum
   **`0xc6`** hybrid profile (Ed25519 + ML-DSA-65, valid iff **both** verify,
   no-downgrade) over the exact `waict-cosignature/v1` statement (`tests/waictCosignature.test.ts`).
+- **`waict/chainProof.ts`** — the layer above: `ChainNode`/`Entry` hashing and
+  serialization (WAICT "Hash Computations") and an **end-to-end `ChainHeadWithProof`
+  verifier** (`waict-proofs.md` steps 1–5) that enforces the witness trust policy.
+  This completes a runnable WAICT transparency *verifier* that is post-quantum
+  (`tests/waictChainProof.test.ts`, + a frozen CHWP fixture).
 - The underlying hybrid construction is the same as the `0xc0` signed note
   (`SPEC.md` §5, `tests/waictHybrid.test.ts`).
 
@@ -124,11 +129,11 @@ vectors. The remaining move is to offer it to the WG — a draft (ready to file 
   **from WAICT's spec text only**: WAICT ships no cosignature KATs, so it is checked
   by round-trip and adversarial tests, not against another implementation. The `0xc6`
   hybrid is a private-use *profile*, not a registered codepoint.
-- **No-downgrade is a caller contract, not an enforced policy here.** It holds only if
-  a caller routes a hybrid-enrolled witness to `verifyWaictCosignatureHybrid` (which
-  rejects a bare `0x06` line by length). There is no WAICT-format trust-policy
-  evaluator in this module enforcing that routing — unlike the open core's own
-  RFC-6962 path, which has one (`policy.ts`).
+- **No-downgrade is now enforced for the WAICT format too.** `waict/chainProof.ts`'s
+  `verifyChainHeadWithProof` runs the witness trust policy (≥ `minWitnesses` distinct
+  trusted cosigners; a hybrid-enrolled witness is satisfied ONLY by a `0xc6` line,
+  never a bare `0x06`). The lower-level `waictCosignature.ts` verifiers remain a caller
+  contract only if used directly.
 
 ## Primary sources
 

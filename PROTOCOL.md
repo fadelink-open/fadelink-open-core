@@ -47,7 +47,18 @@ WAICT's format, not just described:
   this format, so it is validated by round-trip + adversarial tests against the spec
   text only (`tests/waictCosignature.test.ts`), not against another implementation.
 
-Neither module changes the open core's own RFC-6962 log or `0xc0` note.
+- **`packages/core/src/waict/chainProof.ts`** — the layer above the MPT: WAICT's
+  `ChainNode`/`Entry` hashing and serialization ("Hash Computations") and an
+  **end-to-end `ChainHeadWithProof` verifier** (`waict-proofs.md` steps 1–5). It
+  composes the MPT inclusion check and the cosignature verification, and **enforces
+  the witness trust policy** (≥ `minWitnesses` distinct trusted cosigners; a
+  hybrid-enrolled witness satisfied only by `0xc6` — no-downgrade). WAICT's proofs
+  draft is internally inconsistent (proof system, leaf value); this implements the
+  *self-consistent* reading and files the ambiguities as
+  [`proposals/waict-proofs-clarifications.md`](./proposals/waict-proofs-clarifications.md).
+  Tests in `tests/waictChainProof.test.ts` + a frozen CHWP fixture.
+
+None of these modules change the open core's own RFC-6962 log or `0xc0` note.
 
 ## Serving contract
 

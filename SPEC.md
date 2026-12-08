@@ -151,4 +151,8 @@ WAICT's *own* transparency structures for interoperability; they are documented 
 - `packages/core/src/waict/waictCosignature.ts` — WAICT's `0x06` `waict-cosignature/v1`
   and a private-use post-quantum `0xc6` hybrid profile of it (built from WAICT spec
   text; no upstream KATs exist for this format).
+- `packages/core/src/waict/chainProof.ts` — WAICT's `ChainNode` hashing/serialization
+  and an end-to-end `ChainHeadWithProof` verifier (`waict-proofs.md`), under the
+  self-consistent reading documented in `WAICT_ALIGNMENT.md`; open ambiguities are
+  filed in `proposals/waict-proofs-clarifications.md`.
 Regenerate with `scripts/gen-vectors.ts`.

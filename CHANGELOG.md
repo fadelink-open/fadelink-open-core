@@ -4,6 +4,32 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.6.0-draft
+- **A complete, runnable WAICT transparency verifier — post-quantum — and the first
+  CHWP test vector.** New, additive modules (RFC-6962 log and `0xc0` note unchanged):
+  - `packages/core/src/waict/chainProof.ts` — WAICT's `ChainNode`/`Entry` hashing and
+    serialization ("Hash Computations", `waict-apis.md`) and an **end-to-end
+    `ChainHeadWithProof` verifier** (`waict-proofs.md` steps 1–5): parse → extract root
+    from `signed_prefix_root` → trusted-tdomain → tombstone → resource-hash → MPT
+    inclusion → cosignatures. **Enforces the witness trust policy** (≥ `minWitnesses`
+    distinct trusted cosigners; a hybrid-enrolled witness satisfied ONLY by `0xc6` —
+    no-downgrade now enforced, closing v0.5.0's caller-contract caveat).
+  - `tests/waictChainProof.test.ts` (11): end-to-end accept + wrong-resource,
+    untrusted-tdomain, tampered-head, tampered-proof, insufficient-witnesses,
+    stripped-cosignature, bare-`0x06`-under-hybrid, truncated, trailing-bytes, tombstone.
+  - `tests/fixtures/waict-chwp.json` + `tests/waictChwpFixture.test.ts` — a frozen CHWP
+    (carrying a `0xc6` cosignature) that fails if the ML-DSA library interface drifts;
+    the first end-to-end CHWP vector, which WAICT ships none of.
+  - `tests/waictMptProperty.test.ts` — seeded randomized reliability test: over random
+    key/value sets every leaf proves + verifies, and any single-bit tamper is rejected.
+- **Spec-ambiguity contribution**: `proposals/waict-proofs-clarifications.md` — 9
+  file:line-referenced clarification questions found while implementing (proof system,
+  leaf value, note-vs-cosigned-message, transport, serialization widths, normalisation).
+  Needs no published repo to file.
+- **Reading of an in-flux spec** stated honestly: the WAICT proofs draft is internally
+  inconsistent; `chainProof.ts` implements the self-consistent reading, labelled. No
+  upstream KATs for CHWP. MANIFEST regenerated. Full clone-verify green. Main untouched.
+
 ## v0.5.0-draft
 - **Implements WAICT's MPT primitive + cosignature format, with the post-quantum
   layer WAICT lacks** — new, additive modules (the open core's RFC-6962 log and `0xc0`

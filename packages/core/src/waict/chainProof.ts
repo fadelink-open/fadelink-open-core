@@ -1,0 +1,256 @@
+/**
+ * WAICT transparency `ChainHeadWithProof` (CHWP) — the layer above the Merkle
+ * Patricia tree primitive: `ChainNode`/`Entry` hashing and serialization
+ * (`waict-apis.md` §"Hash Computations"), and the end-to-end inclusion-proof
+ * verification of `waict-proofs.md` (steps 1–5), composed from `mpt.ts`
+ * (`verifyInclusion`) and `waictCosignature.ts` (0x06 / post-quantum 0xc6).
+ *
+ * This completes a runnable WAICT transparency *verifier* — and enforces the
+ * trust policy here (≥ minWitnesses distinct trusted cosigners; a hybrid-enrolled
+ * witness is satisfied ONLY by a 0xc6 line, never a bare 0x06), closing the
+ * "no-downgrade is a caller contract" gap.
+ *
+ * READING OF AN IN-FLUX SPEC (2026-12-08, upstream `174a2d5`): the WAICT drafts are
+ * internally inconsistent about the proof system and the leaf value (see
+ * `proposals/waict-proofs-clarifications.md`). This implements the *self-consistent*
+ * reading: the MPT leaf value for a domain is `SHA-256("waict-ch" ‖ TLS(head))` (a
+ * 32-byte value, as the MPT requires and as `waict-apis.md` L105 states), and
+ * `signed_prefix_root` is a C2SP note whose text is
+ * `<tdomain>/prefix-tree\n<N>\n<root>\n`. There are no upstream KATs for CHWP.
+ *
+ * `<N>` is the number of event batches processed, i.e. the range `[0, N)` — the same
+ * field `waictCosignature.ts` passes as `treeSize`.
+ */
+import { sha256 } from '@noble/hashes/sha256';
+import { concatBytes, bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
+import { parseNote } from './note';
+import { verifyInclusion, MptMalformedError } from './mpt';
+import {
+  verifyWaictCosignatureEd25519,
+  verifyWaictCosignatureHybrid,
+  ALG_WAICT_COSIGNATURE_V1,
+  ALG_WAICT_COSIGNATURE_HYBRID,
+} from './waictCosignature';
+
+const RH_PREFIX = utf8ToBytes('waict-rh');
+const CH_PREFIX = utf8ToBytes('waict-ch');
+const AH_PREFIX = utf8ToBytes('waict-ah');
+const KH_PREFIX = utf8ToBytes('waict-kh');
+
+/** Initial chain hash: 32 bytes of 0x00. */
+export const GENESIS_CHAIN_HASH = new Uint8Array(32);
+
+export interface Entry {
+  positionInChain: number;
+  timeCreated: number;
+  resourceHash: Uint8Array; // 32
+  assetHostsHash: Uint8Array; // 32
+}
+export interface ChainNode {
+  entry: Entry;
+  chainHash: Uint8Array; // 32
+}
+
+export class ChwpMalformedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ChwpMalformedError';
+  }
+}
+
+function u64be(n: number): Uint8Array {
+  if (!Number.isSafeInteger(n) || n < 0) throw new Error('chainProof: bad u64');
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, BigInt(n), false);
+  return b;
+}
+
+/** Resource hash: `SHA-256("waict-rh" ‖ resource)`. */
+export function resourceHash(resource: Uint8Array): Uint8Array {
+  return sha256(concatBytes(RH_PREFIX, resource));
+}
+
+/** The 32-byte MPT key for a domain: `SHA-256("waict-kh" ‖ domain)`.
+ * NOTE: WAICT does not specify domain normalisation (case/IDNA); callers pass the
+ * exact domain bytes WAICT keys on. */
+export function domainKey(domain: string): Uint8Array {
+  return sha256(concatBytes(KH_PREFIX, utf8ToBytes(domain)));
+}
+
+/**
+ * Asset-hosts hash: sort URLs ascending by bytes, serialize as a TLS
+ * `AssetHost arr<..>` and hash `SHA-256("waict-ah" ‖ s)`.
+ * ASSUMPTION (spec leaves the outer prefix width unstated): outer and inner (`url<1..511>`)
+ * vector length prefixes are both 2 bytes, matching the `<1..2^13-1>` / `<1..511>` bounds.
+ */
+export function assetHostsHash(urls: readonly string[]): Uint8Array {
+  const sorted = [...urls].map((u) => utf8ToBytes(u)).sort((a, b) => {
+    const n = Math.min(a.length, b.length);
+    for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+    return a.length - b.length;
+  });
+  const u16 = (n: number) => Uint8Array.of((n >>> 8) & 0xff, n & 0xff);
+  const elems = concatBytes(...sorted.map((u) => concatBytes(u16(u.length), u)));
+  return sha256(concatBytes(AH_PREFIX, u16(elems.length), elems));
+}
+
+/** TLS serialization of an `Entry` (fixed 80 bytes). */
+export function entryTLS(e: Entry): Uint8Array {
+  if (e.resourceHash.length !== 32 || e.assetHostsHash.length !== 32) {
+    throw new Error('chainProof: entry hashes must be 32 bytes');
+  }
+  return concatBytes(u64be(e.positionInChain), u64be(e.timeCreated), e.resourceHash, e.assetHostsHash);
+}
+
+/** TLS serialization of a `ChainNode` (fixed 112 bytes). */
+export function chainNodeTLS(cn: ChainNode): Uint8Array {
+  if (cn.chainHash.length !== 32) throw new Error('chainProof: chainHash must be 32 bytes');
+  return concatBytes(entryTLS(cn.entry), cn.chainHash);
+}
+
+/** The MPT leaf value for a head node: `SHA-256("waict-ch" ‖ TLS(head))` (32 bytes). */
+export function chainHash(head: ChainNode): Uint8Array {
+  return sha256(concatBytes(CH_PREFIX, chainNodeTLS(head)));
+}
+
+const HEAD_LEN = 112;
+
+export interface ParsedChwp {
+  head: ChainNode;
+  incProof: Uint8Array;
+  signedPrefixRoot: string;
+}
+
+/** Parse a `ChainHeadWithProof`: 112-byte head, u16-len `inc_proof`, u24-len `signed_prefix_root`. */
+export function parseChainHeadWithProof(bytes: Uint8Array): ParsedChwp {
+  if (bytes.length < HEAD_LEN + 2) throw new ChwpMalformedError('too short for head + inc_proof length');
+  const entry: Entry = {
+    positionInChain: Number(new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, false)),
+    timeCreated: Number(new DataView(bytes.buffer, bytes.byteOffset + 8, 8).getBigUint64(0, false)),
+    resourceHash: bytes.slice(16, 48),
+    assetHostsHash: bytes.slice(48, 80),
+  };
+  const head: ChainNode = { entry, chainHash: bytes.slice(80, 112) };
+
+  let off = HEAD_LEN;
+  const incLen = (bytes[off]! << 8) | bytes[off + 1]!;
+  off += 2;
+  if (incLen < 1 || incLen > 0x3fff) throw new ChwpMalformedError('inc_proof length out of range');
+  if (bytes.length < off + incLen + 3) throw new ChwpMalformedError('truncated inc_proof / spr length');
+  const incProof = bytes.slice(off, off + incLen);
+  off += incLen;
+
+  const sprLen = (bytes[off]! << 16) | (bytes[off + 1]! << 8) | bytes[off + 2]!;
+  off += 3;
+  if (sprLen < 1) throw new ChwpMalformedError('empty signed_prefix_root');
+  if (bytes.length !== off + sprLen) throw new ChwpMalformedError('trailing bytes or truncated signed_prefix_root');
+  const signedPrefixRoot = new TextDecoder('utf-8', { fatal: true }).decode(bytes.slice(off, off + sprLen));
+  return { head, incProof, signedPrefixRoot };
+}
+
+export interface WitnessKey {
+  name: string;
+  /** 32-byte Ed25519 key for 0x06, or 1984-byte composite for 0xc6. */
+  pub: Uint8Array;
+  alg: typeof ALG_WAICT_COSIGNATURE_V1 | typeof ALG_WAICT_COSIGNATURE_HYBRID;
+}
+
+export interface ChwpPolicy {
+  domain: string;
+  expectedResourceHash: Uint8Array; // 32
+  trustedTdomains: readonly string[];
+  witnesses: readonly WitnessKey[];
+  minWitnesses: number;
+}
+
+export type ChwpResult =
+  | { status: 'ok'; tdomain: string; treeSize: number; witnessCount: number }
+  | { status: 'tombstone'; tdomain: string }
+  | { status: 'rejected'; reason: string };
+
+function isAllZero(b: Uint8Array): boolean {
+  for (const x of b) if (x !== 0) return false;
+  return true;
+}
+
+/** Reconstruct a cosignature line from a parsed note signature. */
+function sigLine(name: string, keyHash: Uint8Array, body: Uint8Array): string {
+  return `— ${name} ${toBase64(concatBytes(keyHash, body))}\n`;
+}
+
+/**
+ * Verify a `ChainHeadWithProof` per `waict-proofs.md` steps 1–5 under the reading in
+ * the module header, enforcing the witness trust policy.
+ */
+export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy): ChwpResult {
+  let parsed: ParsedChwp;
+  try {
+    parsed = parseChainHeadWithProof(bytes);
+  } catch (e) {
+    return { status: 'rejected', reason: e instanceof ChwpMalformedError ? `malformed: ${e.message}` : 'malformed' };
+  }
+
+  // 1. Parse signed_prefix_root and extract the root hash.
+  let text: string;
+  let signatures: Array<{ name: string; keyHash: Uint8Array; body: Uint8Array }>;
+  try {
+    ({ text, signatures } = parseNote(parsed.signedPrefixRoot));
+  } catch {
+    return { status: 'rejected', reason: 'bad_signed_prefix_root' };
+  }
+  const lines = text.split('\n'); // ['<tdomain>/prefix-tree', '<N>', '<root>', '']
+  if (lines.length < 4 || !lines[0]!.includes('/') || !lines[0]!.endsWith('/prefix-tree')) {
+    return { status: 'rejected', reason: 'bad_prefix_root_text' };
+  }
+  const tdomain = lines[0]!.slice(0, lines[0]!.indexOf('/'));
+  const treeSize = Number(lines[1]);
+  const rootBase64 = lines[2]!;
+  if (!Number.isSafeInteger(treeSize) || treeSize < 0) return { status: 'rejected', reason: 'bad_tree_size' };
+  let root: Uint8Array;
+  try {
+    root = fromBase64(rootBase64);
+    if (root.length !== 32) return { status: 'rejected', reason: 'bad_root' };
+  } catch {
+    return { status: 'rejected', reason: 'bad_root' };
+  }
+
+  // 4. Domain of the prefix root must be a trusted transparency service.
+  if (!policy.trustedTdomains.includes(tdomain)) return { status: 'rejected', reason: 'untrusted_tdomain' };
+
+  // Tombstone: an all-zero resource hash means the site unenrolled.
+  if (isAllZero(parsed.head.entry.resourceHash)) return { status: 'tombstone', tdomain };
+
+  // 2. Expected resource hash.
+  if (policy.expectedResourceHash.length !== 32 || !bytesEqual(parsed.head.entry.resourceHash, policy.expectedResourceHash)) {
+    return { status: 'rejected', reason: 'resource_mismatch' };
+  }
+
+  // 3. Inclusion of (domainKey, chainHash(head)) under the prefix root.
+  let included = false;
+  try {
+    included = verifyInclusion(root, domainKey(policy.domain), chainHash(parsed.head), parsed.incProof);
+  } catch (e) {
+    return { status: 'rejected', reason: e instanceof MptMalformedError ? `inclusion_malformed: ${e.message}` : 'inclusion_malformed' };
+  }
+  if (!included) return { status: 'rejected', reason: 'not_included' };
+
+  // 5. Cosignatures: ≥ minWitnesses distinct trusted witnesses; no-downgrade enforced.
+  const seen = new Set<string>();
+  for (const w of policy.witnesses) {
+    for (const s of signatures) {
+      if (s.name !== w.name) continue;
+      const line = sigLine(s.name, s.keyHash, s.body);
+      const ts =
+        w.alg === ALG_WAICT_COSIGNATURE_HYBRID
+          ? verifyWaictCosignatureHybrid(line, w, tdomain, treeSize, rootBase64)
+          : verifyWaictCosignatureEd25519(line, w, tdomain, treeSize, rootBase64);
+      if (ts !== null) {
+        seen.add(w.name);
+        break;
+      }
+    }
+  }
+  if (seen.size < policy.minWitnesses) return { status: 'rejected', reason: 'insufficient_witnesses' };
+
+  return { status: 'ok', tdomain, treeSize, witnessCount: seen.size };
+}
