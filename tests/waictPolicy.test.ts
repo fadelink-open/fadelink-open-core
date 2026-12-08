@@ -149,6 +149,8 @@ describe('inline scripts', () => {
     expect(p).not.toMatch(/unsafe-inline'[^;]*script|unsafe-eval|strict-dynamic|\*/);
     expect(p).toContain("object-src 'none'");
     expect(p).toContain("base-uri 'none'");
+    expect(p).toContain("frame-src 'self'"); // a cross-origin frame runs code no log vouches for
+    expect(p).not.toMatch(/frame-src[^;]*(\*|https?:)/);
   });
 });
 

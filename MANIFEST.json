@@ -82,7 +82,7 @@
     },
     {
       "path": "packages/core/src/waict/inline.ts",
-      "sha256": "63f1e925da2a2d43496887dd8ceb4915bf2cf683e4b09c36afccc4029b9a9755"
+      "sha256": "86af5cb6e55e0a2d23985a2ec7b60fa7ac039839ff89c0efb5cebcc47e65ad0b"
     },
     {
       "path": "packages/core/src/waict/leaf.ts",
@@ -230,7 +230,7 @@
     },
     {
       "path": "tests/waictPolicy.test.ts",
-      "sha256": "e1744d11fc5a7ad226d16f55168853df8a0581645495c04da3f240776fe15378"
+      "sha256": "aa81db015b5e94e503423256c49a6fd386dade11498fea8b8eeae22b667df870"
     },
     {
       "path": "vectors/vectors.json",

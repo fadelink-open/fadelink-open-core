@@ -99,12 +99,21 @@ export function classifyStyle(body: string, m: Pick<WaictManifest, 'inline_css_h
   return (m.inline_css_hashes ?? []).includes(hashB64u(utf8ToBytes(body))) ? { ok: true, how: 'listed', cspHash: cspHashOf(body) } : { ok: false };
 }
 
+/**
+ * `frame-src 'self'`: a cross-origin frame is a different origin's code that nobody's
+ * log vouches for, and the path-only manifest cannot list it — so, like a cross-origin
+ * script (`script-src 'self'`), it is refused. Same-origin frames load and are judged by
+ * hash like any other code. Compatibility cost, by design: embedded third-party players,
+ * maps and payment iframes are blocked on an enrolled site. No `form-action` /
+ * `default-src`: forms and passive content (images, fonts, media) do not run code.
+ */
 export function verifyPolicy(approvedHashes: string[], approvedStyleHashes: string[] = []): string {
   return [
     `script-src 'self' ${[...new Set(approvedHashes)].join(' ')}`.trim(),
     `style-src 'self' ${[...new Set(approvedStyleHashes)].join(' ')}`.trim(),
     "style-src-attr 'unsafe-inline'",
     "worker-src 'self'",
+    "frame-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
   ].join('; ');
