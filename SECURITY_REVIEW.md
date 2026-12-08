@@ -151,31 +151,40 @@ for an independent human audit.
 
 ### Second pass — uncensored Qwen3.6-35B-A3B (IQ3_XXS)
 
-The owner asked to re-run with the larger local model. Served by `llama.cpp` on
-`:8093` with the measured-optimal streamed-MoE config (experts on CPU, a 1.1 GiB
-hot-expert cache on the 4 GB GPU, flash-attention, 8-bit KV cache, `--temp 0.6
---top-p 0.95 --top-k 20`, reasoning suppressed). One bug-finding prompt per file; the
-whole file was in context (`prompt` 4452 / 2993 / 2397 tokens).
+The owner asked to re-run with the larger local model. A first attempt used a naive
+config (whole-layer GPU offload, no chat-template, default reasoning) and produced
+**truncated, self-contradicting** output — all three completions hit the token cap; it
+was discarded, not triaged. The pass reported here used the launcher's measured-optimal
+**streamed-MoE** config — experts on CPU, a 1.1 GiB hot-expert cache on the 4 GB GPU,
+flash-attention, 8-bit KV cache, `--temp 0.6 --top-p 0.95 --top-k 20` — with `/no_think`
+and a strict "list only" instruction, the whole file in context, and the **raw JSON
+saved and checked**: `reasoning_content` was empty on all three (so the text is the
+model's actual answer, not stray chain-of-thought).
 
-| File | Raw leads | Confirmed |
-|---|---|---|
-| `chainProof.ts` | 1 (rambling, self-retracted) | **0** |
-| `waictCosignature.ts` | 3 (all "if the ML-DSA library is lenient…") | **0** |
-| `mpt.ts` | 1 (proof-not-bound-to-key) | **0** |
+| File | finish | Concrete leads | Confirmed |
+|---|---|---|---|
+| `chainProof.ts` | stop (953 tok) | 10 | **0** |
+| `waictCosignature.ts` | length (2000 tok) | 5, then a repetition loop | **0** |
+| `mpt.ts` | stop (288 tok) | 3 | **0** |
 
-**Result: 0 confirmed.** Its one recurring claim on `chainProof.ts` — "the code only
-matches the witness `name`, not the key" — is false: `verifyWaictCosignature*`
-recompute `keyHash(name, alg, key.pub)` from the **trusted** policy key and verify the
-signature against that `key.pub`; the name is only a selector. On `mpt.ts` its
-"proof not bound to the key" claim is answered by the leaf being `H(key‖value)` with
-direction taken from `bitAt(key,·)` — forging a path for another key needs a SHA-256
-collision (exactly what WAICT's 36 inclusion + 5 adversarial KATs test). The
-`waictCosignature.ts` leads were all conditional on a hypothetical `@noble`
-ML-DSA-verify bug and are disproven by the cross-protocol replay test. **Notable,
-honest finding:** at IQ3_XXS (≈3-bit) quant the 35 B was *less* coherent than the 4 B —
-it contradicted itself ("This is correct" → "Wait…" → "Correction: actually simpler")
-and ran out of tokens mid-sentence. Bigger model, worse output, when the quant is that
-aggressive. It changes nothing in the code.
+**~18 concrete leads, 0 confirmed.** With the right config the leads were well-formed
+and checkable, and every one was refuted by reading the code. Representative:
+- *"`seenKeys` double-counts a witness"* — false; the loop is per-witness, `break`s on
+  the first valid signature, and the set is keyed by `pub`.
+- *"the DataView uses a fixed offset, wrong for a subarray"* — false; it uses
+  `bytes.byteOffset`.
+- *"a truncated ML-DSA / Ed25519 signature is accepted"* — cannot happen; the body
+  length is checked `=== HYBRID_BODY_LEN`/`ED_BODY_LEN` **exactly** before slicing, and
+  `verifyEd25519` re-checks `len === 64`.
+- *"the MPT proof isn't bound to the key's path"* — the leaf is `H(key‖value)` and the
+  recomputed root must equal the committed root, so a mismatched `r`-sequence needs a
+  SHA-256 collision (what WAICT's 5 adversarial MPT KATs test).
+
+Honest characterisation: at IQ3_XXS (≈3-bit) the model is **capable of clean, specific
+output** (the `chainProof` list) but **unstable** — the `waictCosignature` run
+degenerated into a repetition loop ("Hybrid Body Confidentiality / Availability /
+Scalability …") after five real leads. It surfaced no defect; it is corroboration, not
+an audit.
 
 ## CodeQL (javascript-security-extended, CLI 2.27.6)
 
