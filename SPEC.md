@@ -121,6 +121,10 @@ A conforming site publishes:
 1. **On every page**, the header
    `Integrity-Policy-WAICT-v1: max-age=300, mode-script=report, mode-worker=report, mode-wasm=report, manifest="<url>"`
    where `<url>` is `/.well-known/waict/m/<id>` and `<id> = manifestUrlId(responseBody)`.
+   The header is the server's word, so a **verifier MUST refuse** (`bad_manifest_url`) a
+   `<url>` that is not an origin-relative path beginning with a single `/` — an absolute
+   URL (even same-origin), `//host`, a `\`, or a tab/CR/LF — and MUST NOT fetch it. The
+   `/.well-known/waict/m/` prefix itself is not required of verifiers.
 2. **The manifest response** at that URL: **line 0** is the manifest JSON; **line 1**
    is `base64url(utf8(JSON({v, leafIndex, leaf, inclusion, checkpoint})))` carrying
    the leaf's inclusion proof; a **trailing newline is required** (consumers split on

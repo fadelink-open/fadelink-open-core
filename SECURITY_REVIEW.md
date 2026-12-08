@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.11.0-draft)
+# Security review — FadeLink Open Core (v0.12.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **332 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **341 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -89,6 +89,9 @@ local models or CodeQL (which found 0 each). Recorded here so the story stays ho
 | V2 | **High** | **`verify-release` never checked the bytes at `/`.** It read only the header from `/`, then checked `/index.html`. A server could serve the honest bytes at `/index.html` and different HTML at `/` — the URL users load — and the CLI printed "all served files are the release's bytes". | The CLI now checks `/` (the body already fetched) and every listed directory index with the same rule; e2e test watched failing first. (v0.11.0) |
 | V3 | Medium | **Unlisted documents were accepted.** WAICT makes `mode-document` an *active* category, but a page at any path missing from the manifest was accepted if its inline scripts classified — e.g. a phishing page at `/login-help` on a verified static site. | Refused as `missing_from_manifest`. Per-request (server-rendered) HTML is therefore refused by this verifier; an explicit opt-in may come later. (v0.11.0) |
 | V4 | Low | **`fallback_hashes` was accepted by the parser without validation.** Latent — nothing read it. | Typed, validated like every other hash list, and now enforced for documents (WAICT order). (v0.11.0) |
+| F1 | Low | **The manifest URL in the server's header was not origin-guarded.** The extension resolved `manifest="…"` with `new URL(path, origin)`, so an absolute or `//host` value made it fetch any host the server chose, including internal-network addresses. Not a trust bypass (the manifest must still be logged), but a server-driven cross-origin request the log path was already guarded against. | `manifestUrl()` — same rule as the log path; absolute URLs refused outright. Extension refuses `bad_manifest_url` before any fetch; the CLI exits non-zero. (v0.12.0) |
+| F2 | Medium | **Service workers were refused only at the literal path `/sw.js`.** A release listing a worker elsewhere would register it, and Firefox does not fire the response events for pages a worker serves ([Bugzilla 1817450](https://bugzilla.mozilla.org/show_bug.cgi?id=1817450)), so those pages would skip the document check, the sub-resource hashes and revocation until the next restart. | Any request carrying the `Service-Worker` header (the W3C update algorithm adds it to every worker-script fetch) is cancelled for an enrolled origin and the origin's workers are purged; `/sw.js` stays as belt-and-braces. **Generalised in code, type-checked and built, NOT exercised in a browser** — it depends on Firefox exposing that header to `onBeforeSendHeaders`, which no Firefox documentation confirmed. (v0.12.0) |
+| F3 | Usability | **Key roles were not checked where keys are entered.** A witness key pasted as a log key (or vice versa) was accepted and surfaced later as a confusing refusal (fail-closed). | `parseRoleKey` at enrolment and in the CLIs, naming the likely mix-up; `evaluate()` and the frozen policy vectors are unchanged. (v0.12.0) |
 
 So "no exploitable defect in the verifier/trust path" holds for the open core **after**
 these review fixes. Nothing found this session amounts to code execution or key
@@ -114,8 +117,8 @@ showed "verified". The scanners corroborated but did not find any of these.
   WebAssembly compilation, inline event handlers, `<object>`/plugins, `<base>`
   injection and external/other-origin scripts are **blocked**; same-origin script bytes
   (including dynamic `import()`) are SHA-256-filtered against the manifest; the enrolled
-  site's **service worker is unregistered** and its caches emptied; and **sub-frames
-  are filtered**. (SW invalidation and iframes *are* implemented — an earlier draft of
+  site's **service workers are purged** and a worker-script fetch at any path is refused
+  (F2 — the any-path part is unverified in a browser); and **sub-frames are filtered**. (SW invalidation and iframes *are* implemented — an earlier draft of
   this list wrongly said otherwise.) **The navigated document itself is now enforced**
   (§10a, V1–V3) and `fallback_hashes` with it. What is still *partial* is
   **compatibility** with WAICT's other hash **categories**
@@ -123,7 +126,11 @@ showed "verified". The scanners corroborated but did not find any of these.
   the extension does not individually allowlist them, so a page that depends on them
   **breaks (is refused) rather than running** — a feature-coverage gap, not a security
   hole. Genuinely unimplemented: the integrity-layer tombstone *manifest* (left alone until
-  the private disclosure lands) and `max-age` enforcement-persistence.
+  the private disclosure lands). **`max-age` persistence is superseded, not missing:** an
+  enrolled site is pinned until the user unenrols it — a page that drops the header is
+  refused (`no_policy`) — which is stronger than WAICT's time-bounded `max-age`. Discovering
+  WAICT on sites that are *not* enrolled is out of scope, because the trust anchors (log
+  and witness keys) come from enrolment.
 - **Domain separation of keys — closed (v0.11.0).** `0xc0`, `0xc4` and `0xc6` each derive
   their halves with their own HKDF salt, so one seed reused across roles yields unrelated
   keys (asserted by a test). The `0xc6` frozen vectors were regenerated accordingly.
@@ -163,7 +170,8 @@ showed "verified". The scanners corroborated but did not find any of these.
 - **The Verify extension enforces by blocking, not report-only.** It reads only the
   `manifest=` URL from the header and blocks regardless of the header's `mode-*` value;
   each script / stylesheet / object / subframe is filtered by SHA-256
-  (`filterResponseData`), the service worker is unregistered, and a synthesized CSP
+  (`filterResponseData`), service workers are purged and refused (see F2 for what is
+  browser-verified), and a synthesized CSP
   admits exactly the manifest's inline hashes — so inline, `eval`, and other-origin
   script cannot run. (Per-type coverage of WebAssembly and dynamically-imported modules
   was not exhaustively enumerated; noted as follow-up.)

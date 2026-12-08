@@ -18,8 +18,10 @@
  *     a Content-Security-Policy allowing exactly those is written into the page
  *     straight after its doctype — so whatever the server's own header says, no
  *     other inline code, eval or other origin's script can run;
- *   - the site's service worker is unregistered and its script refused: what a
- *     worker serves never passes through this filter (measured in Firefox 157).
+ *   - the site's service workers are purged and their scripts refused: what a
+ *     worker serves never passes through this filter (measured in Firefox 157 for
+ *     /sw.js; refusal at ANY path, via the Service-Worker request header, is not
+ *     yet exercised in a browser).
  *
  * Once a site is enrolled there is no downgrade: a page without the header, a
  * log that went backwards or forked, a manifest nobody logged — each is blocked.

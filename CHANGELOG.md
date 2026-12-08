@@ -4,6 +4,29 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.12.0-draft
+Three more review findings in the Verify extension and the CLIs; none allows code
+execution or key compromise.
+- **F1 (Low) — the manifest URL must stay on the site's origin.** The extension resolved
+  the header's `manifest="…"` with `new URL(path, origin)`, so an absolute or `//host`
+  value made it fetch any host the server chose. New `manifestUrl()` applies the log
+  path's rule and also refuses absolute URLs outright (SPEC §9 says the value is a path);
+  the extension refuses `bad_manifest_url` before any fetch, the CLI exits non-zero.
+  **Behaviour change:** absolute manifest URLs are refused.
+- **F2 (Medium) — service workers refused at any path, not only `/sw.js`.** What a worker
+  serves never reaches the response filter (Bugzilla 1817450), so a worker at another
+  path would have served pages the verifier never saw. Any fetch carrying the
+  `Service-Worker` request header is now cancelled for an enrolled origin and its workers
+  are purged. Type-checked and built, **not exercised in a browser**; it depends on
+  Firefox exposing that header to `onBeforeSendHeaders`.
+- **F3 — key roles checked where keys are entered** (`parseRoleKey`: logs `0x01`/`0xc0`,
+  witnesses `0x04`/`0xc4`) at enrolment and in the CLIs. `evaluate()` and the frozen
+  policy vectors are unchanged.
+- Docs: SECURITY_REVIEW records F1–F3; `max-age` persistence is described as superseded
+  by enrolment (an enrolled site is pinned until unenrolled), not missing; SPEC §9 states
+  the verifier's manifest-URL rule.
+- **Tests 332 → 341.**
+
 ## v0.11.0-draft
 - **Document integrity enforced (review findings V1–V4).** **Behaviour change:** the
   navigated document must be the release's, and unlisted documents are refused.

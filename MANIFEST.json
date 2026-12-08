@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "13057e70cd35ff66718b25297d980b46a46209b18654d36791d56b41022d8de1"
+      "sha256": "c42c3d3ead90dbcdbae0d40b8327f2a22fd230553670b48e8f01501809865e95"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
