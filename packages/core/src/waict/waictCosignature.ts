@@ -29,7 +29,7 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
 import { hkdf } from '@noble/hashes/hkdf';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesEqual, concatBytes, fromBase64, toBase64, utf8ToBytes } from './encoding';
-import { keyHash, verifyEd25519, hybridPublicKey } from './note';
+import { keyHash, verifyEd25519 } from './note';
 
 export const ALG_WAICT_COSIGNATURE_V1 = 0x06;
 /** Private-use: hybrid Ed25519 + ML-DSA-65 cosignature. Not registered. */
@@ -69,22 +69,30 @@ export function waictCosignedMessage(
   );
 }
 
-/** Derive the hybrid witness halves + composite key (mirrors note.ts `hybridSignerFromSeed`). */
+/**
+ * Role-specific HKDF salt for the 0xc6 witness key. Distinct from the 0xc0 note key
+ * (`fadelink/hybrid-note/v1`) and the 0xc4 own-log witness key
+ * (`fadelink/hybrid-cosignature/v1`), so one master seed reused across roles still
+ * yields unrelated keys in each role. (Signing side only: verifiers use published keys.)
+ */
+const WAICT_COSIG_KEY_SALT = utf8ToBytes('fadelink/hybrid-waict-cosignature/v1');
+
+/** Derive the hybrid witness halves + composite key for the 0xc6 role. */
 function deriveHybrid(seed: Uint8Array): {
   edSeed: Uint8Array;
   mldsaSecret: Uint8Array;
   pub: Uint8Array;
 } {
-  const salt = utf8ToBytes('fadelink/hybrid-note/v1');
-  const edSeed = hkdf(sha256, seed, salt, utf8ToBytes('ed25519'), 32);
-  const mldsaSeed = hkdf(sha256, seed, salt, utf8ToBytes('ml-dsa-65'), 32);
+  if (seed.length !== 32) throw new Error('waict-cosignature: a hybrid witness seed is 32 bytes');
+  const edSeed = hkdf(sha256, seed, WAICT_COSIG_KEY_SALT, utf8ToBytes('ed25519'), 32);
+  const mldsaSeed = hkdf(sha256, seed, WAICT_COSIG_KEY_SALT, utf8ToBytes('ml-dsa-65'), 32);
   const mldsa = ml_dsa65.keygen(mldsaSeed);
-  return { edSeed, mldsaSecret: mldsa.secretKey, pub: hybridPublicKey(seed) };
+  return { edSeed, mldsaSecret: mldsa.secretKey, pub: concatBytes(ed25519.getPublicKey(edSeed), mldsa.publicKey) };
 }
 
-/** Composite public key (`ed25519Pub(32) ‖ mlDsa65Pub(1952)` = 1984 bytes) for a witness seed. */
+/** Composite public key (`ed25519Pub(32) ‖ mlDsa65Pub(1952)` = 1984 bytes) for a 0xc6 witness seed. */
 export function waictHybridWitnessPublicKey(seed: Uint8Array): Uint8Array {
-  return hybridPublicKey(seed);
+  return deriveHybrid(seed).pub;
 }
 
 interface ParsedLine {

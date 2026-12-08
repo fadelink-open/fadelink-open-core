@@ -114,7 +114,7 @@
     },
     {
       "path": "packages/core/src/waict/waictCosignature.ts",
-      "sha256": "4ba92542f67f97cae0e7a1654786f2de1ebbbab6bfce2ec07b7efb3e01f24577"
+      "sha256": "73b43dc0aa5679421ccb6823cda388885267c438e972f3971467fa7b128c9340"
     },
     {
       "path": "packages/core/src/waict/wellknown.ts",
@@ -166,11 +166,11 @@
     },
     {
       "path": "tests/fixtures/waict-chwp.json",
-      "sha256": "266664b730e67a674b245fec95093dcd4dc5428ab082d105ed3d1549c32ebe43"
+      "sha256": "18b1d7abe9d44e9aeb3c4b16e3e298e4d33a4720d8322562f6d7661d6793d2ae"
     },
     {
       "path": "tests/fixtures/waict-cosignature.json",
-      "sha256": "e02d76318c0fdba2f6433452d4de28bf8aa2f6932cda63b9fe7d2c42ff264788"
+      "sha256": "a52f4f740a5b136209340f15ebc02985ea11a4d707e0d31e103a17996cbbada1"
     },
     {
       "path": "tests/independentConsumer.test.ts",
@@ -202,7 +202,7 @@
     },
     {
       "path": "tests/waictCosignature.test.ts",
-      "sha256": "29ac1c241ee3fd394aff8024ba5aad467e0d543e4a948b307bf1e28ef7808ae6"
+      "sha256": "48c868d75c18b3b221758aec8c4f09d5bb604f255da950500b9d0e6ea9d7e0c8"
     },
     {
       "path": "tests/waictCosignatureFixture.test.ts",
@@ -266,7 +266,7 @@
     },
     {
       "path": "vectors/waict-cosignature/vectors.json",
-      "sha256": "e02d76318c0fdba2f6433452d4de28bf8aa2f6932cda63b9fe7d2c42ff264788"
+      "sha256": "a52f4f740a5b136209340f15ebc02985ea11a4d707e0d31e103a17996cbbada1"
     },
     {
       "path": "vectors/waict-chwp/PROVENANCE.md",
@@ -274,7 +274,7 @@
     },
     {
       "path": "vectors/waict-chwp/vectors.json",
-      "sha256": "266664b730e67a674b245fec95093dcd4dc5428ab082d105ed3d1549c32ebe43"
+      "sha256": "18b1d7abe9d44e9aeb3c4b16e3e298e4d33a4720d8322562f6d7661d6793d2ae"
     },
     {
       "path": "tests/pqWitnessCosign.test.ts",
