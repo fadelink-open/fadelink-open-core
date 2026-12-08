@@ -1,7 +1,7 @@
 # Security policy
 
 > **Latest review:** see [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) — an
-> advisor-guided self-review (v0.8.0-draft, 2026-12-08), backed by 284 tests and an
+> advisor-guided self-review (v0.8.0-draft, 2026-12-08), backed by 286 tests and an
 > additional local-model (`gemma3:4b`) adversarial pass that produced **0 confirmed
 > findings**. It is **not** an independent third-party cryptographic audit; that remains
 > on the roadmap.

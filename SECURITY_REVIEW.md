@@ -26,7 +26,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **284 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **286 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -66,7 +66,7 @@ backward-compatible; no main-upstream file was touched.
 
 | # | Kind | Change | Why |
 |---|---|---|---|
-| 8 | **Gap→closed** | **Equivocation detection.** `ChwpPolicy.lastAccepted` now optionally carries `root`; a **fully-verified** head at a `treeSize` already accepted but committing to a **different root** returns a distinct `status: 'equivocation'`. | Closes the v0.7.0 documented gap (split view at the *same* `N`). The check is placed **after** inclusion + cosignatures verify, so the alarm itself is not attacker-forgeable — the same ordering lesson as the tombstone fix. A regression test proves a forged conflicting root with no valid cosignature is `rejected`, not `equivocation`. |
+| 8 | **Gap→closed** (same-N only) | **Equivocation detection.** `ChwpPolicy.lastAccepted` now carries `{tdomain, treeSize, root?}`; a **fully-verified** head **from that same log** at a `treeSize` already accepted but committing to a **different root** returns a distinct `status: 'equivocation'`. The `ok` (and `tombstone`) result now returns the verified `root`, so a caller can fill the next anchor without re-parsing. | Closes the v0.7.0 documented gap for a split view at the *same* `N`. The check is placed **after** inclusion + cosignatures verify, so the alarm is not attacker-forgeable (same ordering lesson as the tombstone). The anchor is **bound to its `tdomain`** — an honest *different* trusted log at the same `N` is **not** flagged (regression test); and a forged conflicting root with no valid cosignature is `rejected`, not `equivocation`. **A fork at a *larger* `N` is NOT detected here** — the witness quorum is the only defense there (see Documented gaps). |
 | 9 | Hardening | **Exact composite-key length guard.** `verifyWaictCosignatureHybrid` now rejects any witness key that is not exactly `32 + 1952 = 1984` bytes before slicing. | Defense-in-depth. Not attacker-reachable (the key is caller-supplied, and a wrong-length key already failed the keyHash binding), but it makes the sub-slicing provably safe. |
 | 10 | Confirmation | **Cross-protocol replay test.** A real `0xc0` hybrid **note** signature (built via `note.ts`) is rejected by the `0xc6` cosignature verifier. | Confirms the four independent separations (body length, keyHash alg byte, signed message, ML-DSA context) actually hold end-to-end, not just by inspection. |
 
@@ -83,6 +83,11 @@ backward-compatible; no main-upstream file was touched.
   same seed with the same HKDF salt. Recommend a distinct seed (or salt) per role.
 - **CHWP layer above the primitive.** `ChainNode` key-derivation transport, and the
   `asset_hosts_hash` serialization widths, rest on assumptions (filed as clarifications).
+- **Fork at a *larger* tree size.** Equivocation detection (finding #8) covers a conflict
+  at the *same* `N`. A log that forks to a *larger* `N` on an incompatible history is not
+  caught by the monotonicity anchor; detecting that needs a consistency proof between the
+  anchored head and the new one (not yet implemented). The witness quorum is the only
+  defense there today. §10's own-log `forked` reason is broader than this WAICT-path check.
 - **Domain normalization.** `domainKey` does not canonicalize case/IDNA — it keys on
   the exact domain bytes, mirroring WAICT's own silence on normalization. A mismatch
   fails closed (inclusion fails); it is not a bypass. Flagged inline and as a
@@ -122,7 +127,7 @@ in the author's scratchpad.
 | `mpt.ts` | proof parsing / malleability | 2507 | 4 | **0** |
 | `waictCosignature.ts` | domain separation / length | 3178 | 4 | **0** |
 
-**Result: ~19 leads, 0 confirmed.** Each was reproduced-or-refuted by hand. The failure
+**Result: 20 leads, 0 confirmed.** Each was reproduced-or-refuted by hand. The failure
 modes were characteristic of a 3.9 B model: most leads flagged a **correct fail-closed
 rejection** as a "bug" (e.g. "an out-of-range `inc_proof` length throws" — that is the
 intended refusal); several misread deterministic design (the total-order byte sort in
@@ -138,12 +143,33 @@ case/IDNA normalization — is a **documented** fail-closed interop caveat, not 
 bug. Net: the local pass raised confidence but found no defect; it is not a substitute
 for an independent human audit.
 
-> No **"GitHub / Cloudflare / cybersecurity red-team skills"** were downloaded or run.
-> For a client-side hash-and-signature verifier the genuine checks are the ones above —
-> the test batteries, `npm audit`, `semgrep`, the vendored Wycheproof vectors, and this
-> local-model pass. Cloning arbitrary third-party "red-team" repositories (mostly
-> LLM-jailbreak tooling, irrelevant here) and running their scripts would add supply-chain
-> risk without adding coverage, so it was deliberately not done.
+### On "GitHub / Cloudflare / cybersecurity red-team skills"
+
+Searched for an official downloadable one that fits a client-side hash-and-signature
+verifier. **There is no single official Cloudflare/GitHub checklist** that combines
+repo review + cryptography + JavaScript static analysis. What the public secure-code-
+review checklists (Endor Labs, Snyk, GitGuardian, HackTheBox) actually recommend is a
+toolchain and a scope, both of which were applied here:
+
+- **Tools.** `semgrep` + `CodeQL` in CI, plus secrets scanning. `semgrep`
+  (`p/javascript` + `p/secrets`) and `npm audit` were run (0 each). **CodeQL was not
+  run** — it is not installed and the repo has no GitHub remote for code scanning;
+  it is available on request (it needs a DB build and a multi-hundred-MB install, and
+  `/home` is ~93 % full, so ask first).
+- **Scope, applied by hand to this verifier:** cryptographic operations (strict
+  Ed25519 `zip215:false`; hybrid both-must-verify + no-downgrade; `0xc0`/`0xc6` domain
+  separation; canonical base64 and canonical MPT); untrusted-input handling (every
+  parser length-checks, rejects trailing bytes, and fails closed — fuzzed); trust /
+  authorization (witness quorum of distinct keys over a trusted `tdomain`);
+  verify-before-act ordering (tombstone and equivocation only post-verification); and
+  secrets (none in tree; authorship neutral). No gap was found by this pass.
+
+No third-party "red-team" repositories were cloned or executed: running an unaudited
+repo's scripts is itself a supply-chain risk, and nothing in the public checklists
+required it. (Cloudflare has recently published an AI *security-audit skill* — a
+six-phase adversarial code review; it is not installed in this session, but its method
+— adversarial review followed by independent verification — is what the advisor-guided
+pass above did by hand.)
 
 ## Independent AI reviewer (not re-run this round)
 

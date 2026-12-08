@@ -7,24 +7,30 @@ entries track the local tag trail.
 ## v0.8.0-draft
 - **Second red-team round — equivocation detection + hardening.** Advisor-guided, plus
   an adversarial pass by a **local model** (Ollama `gemma3:4b`) run on the author's own
-  machine in place of a cloud subagent. The local-model pass produced leads but **zero
-  confirmed findings** (each reproduced-or-refuted by hand — several flagged correct
-  fail-closed rejections as "bugs", and one hallucinated line numbers). All code changes
-  below came from the hand/advisor review and live only in agent-owned files
-  (`chainProof.ts`, `waictCosignature.ts`); no main-upstream file was touched.
-  - **Equivocation now detected (gap from v0.7.0 closed).** `ChwpPolicy.lastAccepted`
-    optionally carries `root`; a **fully-verified** head at an already-accepted
-    `treeSize` committing to a **different** root returns `status: 'equivocation'`.
-    Checked only *after* inclusion + cosignatures, so the alarm is not attacker-forgeable
-    (regression test proves a forged conflicting root is `rejected`, not `equivocation`).
+  machine in place of a cloud subagent. The local-model pass produced **20 leads, 0
+  confirmed** (each reproduced-or-refuted by hand — several flagged correct fail-closed
+  rejections as "bugs", and one hallucinated line numbers). All code changes below came
+  from the hand/advisor review and live only in agent-owned files (`chainProof.ts`,
+  `waictCosignature.ts`); no main-upstream file was touched.
+  - **Equivocation now detected (same-`N` gap from v0.7.0 closed).**
+    `ChwpPolicy.lastAccepted` now carries `{tdomain, treeSize, root?}`; a
+    **fully-verified** head **from that same log** at an already-accepted `treeSize`
+    committing to a **different** root returns `status: 'equivocation'`. Checked only
+    *after* inclusion + cosignatures, so the alarm is not attacker-forgeable (a forged
+    conflicting root is `rejected`, not `equivocation`). The anchor is **bound to its
+    `tdomain`** so an honest *different* trusted log at the same `N` is not cross-flagged,
+    and `ok`/`tombstone` now **return the verified `root`** for the next anchor. (A fork
+    at a *larger* `N` is still only caught by the witness quorum — see `SECURITY_REVIEW`.)
   - **Exact composite-key length guard** in `verifyWaictCosignatureHybrid` (rejects any
     key not exactly `32 + 1952 = 1984` bytes before slicing).
   - **Cross-protocol replay test:** a real `0xc0` hybrid *note* signature is rejected by
     the `0xc6` cosignature verifier (four independent separations confirmed end-to-end).
 - **Supply-chain sweep:** `npm audit --omit=dev` 0 vulnerabilities; `semgrep`
   (`p/javascript` + `p/secrets`) 0 findings; commit authorship is the neutral
-  `dev@fadelink.local` (no personal email in tree or history).
-- **Tests 279 → 284.** See `SECURITY_REVIEW.md` for the full round, the local-model
+  `dev@fadelink.local` (no personal email in tree or history). Searched for an official
+  GitHub/Cloudflare security "skill": none applies beyond this toolchain (CodeQL not run
+  — uninstalled, no remote; available on request).
+- **Tests 279 → 286.** See `SECURITY_REVIEW.md` for the full round, the local-model
   triage table and the model digest.
 
 ## v0.7.0-draft

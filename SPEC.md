@@ -154,8 +154,12 @@ WAICT's *own* transparency structures for interoperability; they are documented 
   and an end-to-end `ChainHeadWithProof` verifier (`waict-proofs.md`), under the
   self-consistent reading documented in `WAICT_ALIGNMENT.md`; open ambiguities are
   filed in `proposals/waict-proofs-clarifications.md`. `verifyChainHeadWithProof`
-  returns `ok` / `tombstone` / `equivocation` / `rejected`: `equivocation` is the
-  WAICT-path analogue of §10's `forked` (a fully-verified head at an already-accepted
-  tree size but a different root) and, like `tombstone`, is only ever returned **after**
-  inclusion + cosignatures verify, so it cannot be forged by an attacker.
+  returns `ok` / `tombstone` / `equivocation` / `rejected`. `equivocation` is a
+  **narrower** cousin of §10's `forked`: it flags a fully-verified head **from the same
+  log** at an already-accepted tree size but a **different root** (a same-`N` split view),
+  whereas §10's `forked` covers any non-extension; a fork at a *larger* `N` is not
+  detected here (the witness quorum is the defense there). Like `tombstone`,
+  `equivocation` is only returned **after** inclusion + cosignatures verify, so it cannot
+  be forged. `ok`/`tombstone` return the verified `root`, and the anchor (`lastAccepted`)
+  is bound to its `tdomain`, so independent logs are never cross-flagged.
 Regenerate with `scripts/gen-vectors.ts`.

@@ -66,20 +66,22 @@ function buildChwp(opts?: {
   tamperInc?: boolean;
   trailing?: boolean;
   noteOverride?: string;
+  tdomain?: string;
 }): Uint8Array {
   const h = opts?.heads ?? heads;
+  const td = opts?.tdomain ?? TDOMAIN;
   const leaves = leavesFor(h);
   const root = mptRoot(leaves);
   const rootB64 = opts?.rootOverride ?? toBase64(root);
   const idx = domains.indexOf('target.example');
   let inc = proveInclusion(leaves, idx);
   if (opts?.tamperInc) { inc = inc.slice(); inc[inc.length - 1] ^= 0x01; }
-  const text = `${TDOMAIN}/prefix-tree\n${N}\n${rootB64}\n`;
+  const text = `${td}/prefix-tree\n${N}\n${rootB64}\n`;
   const cosigs =
     opts?.cosigLines ??
     [
-      waictCosignLineHybrid(HNAME, HSEED, TS, TDOMAIN, N, rootB64),
-      waictCosignLineEd25519(ENAME, ESEED, TS, TDOMAIN, N, rootB64),
+      waictCosignLineHybrid(HNAME, HSEED, TS, td, N, rootB64),
+      waictCosignLineEd25519(ENAME, ESEED, TS, td, N, rootB64),
     ];
   const note = opts?.noteOverride ?? `${text}\n${cosigs.join('')}`;
   const noteBytes = new TextEncoder().encode(note);
@@ -260,7 +262,7 @@ describe('WAICT ChainHeadWithProof — adversarial / security', () => {
   });
 
   it('rejects a rolled-back tree size', () => {
-    expect(verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { treeSize: N + 1 } })).toMatchObject({
+    expect(verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { tdomain: TDOMAIN, treeSize: N + 1 } })).toMatchObject({
       status: 'rejected',
       reason: 'rolled_back',
     });
@@ -268,13 +270,13 @@ describe('WAICT ChainHeadWithProof — adversarial / security', () => {
 
   it('EQUIVOCATION: same tree size committing to a DIFFERENT root is flagged', () => {
     const otherRoot = new Uint8Array(32).fill(0x55); // a root we "already accepted" at size N
-    const r = verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { treeSize: N, root: otherRoot } });
+    const r = verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { tdomain: TDOMAIN, treeSize: N, root: otherRoot } });
     expect(r).toMatchObject({ status: 'equivocation', tdomain: TDOMAIN, treeSize: N });
   });
 
   it('EQUIVOCATION: same tree size + SAME root is a benign re-present (ok, not equivocation)', () => {
     const liveRootBytes = mptRoot(leavesFor(heads));
-    const r = verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { treeSize: N, root: liveRootBytes } });
+    const r = verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { tdomain: TDOMAIN, treeSize: N, root: liveRootBytes } });
     expect(r.status).toBe('ok');
   });
 
@@ -282,7 +284,32 @@ describe('WAICT ChainHeadWithProof — adversarial / security', () => {
     const head = chainNodeTLS(heads['target.example']!);
     const note = `${TDOMAIN}/prefix-tree\n${N}\n${toBase64(new Uint8Array(32).fill(0x55))}\n\n${junkSig}`;
     const chwp = assemble(head, Uint8Array.of(0, 0, 0), note);
-    const r = verifyChainHeadWithProof(chwp, { ...basePolicy, lastAccepted: { treeSize: N, root: new Uint8Array(32).fill(0x77) } });
+    const r = verifyChainHeadWithProof(chwp, { ...basePolicy, lastAccepted: { tdomain: TDOMAIN, treeSize: N, root: new Uint8Array(32).fill(0x77) } });
     expect(r.status).toBe('rejected'); // NOT 'equivocation' — the conflicting root was never cosigned
+  });
+
+  it('EQUIVOCATION anchor is PER-TDOMAIN: an honest head from a DIFFERENT trusted log at the same N is NOT a false alarm', () => {
+    // Anchor is for log A (TDOMAIN) with some root; the head comes from a DIFFERENT trusted
+    // log B at the same N. Two independent logs are EXPECTED to differ at the same N — this
+    // must verify ok, never 'equivocation'.
+    const chwpB = buildChwp({ tdomain: 'logB.example' });
+    const r = verifyChainHeadWithProof(chwpB, {
+      ...basePolicy,
+      trustedTdomains: [TDOMAIN, 'logB.example'],
+      lastAccepted: { tdomain: TDOMAIN, treeSize: N, root: new Uint8Array(32).fill(0x55) },
+    });
+    expect(r.status).toBe('ok');
+  });
+
+  it('the ok result returns the verified root (so the caller can anchor the next check)', () => {
+    const r = verifyChainHeadWithProof(buildChwp(), basePolicy);
+    expect(r.status).toBe('ok');
+    if (r.status === 'ok') {
+      expect(r.root).toBeInstanceOf(Uint8Array);
+      expect(r.root.length).toBe(32);
+      // Feeding it straight back as the anchor is a benign re-present, not equivocation.
+      const again = verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { tdomain: r.tdomain, treeSize: r.treeSize, root: r.root } });
+      expect(again.status).toBe('ok');
+    }
   });
 });

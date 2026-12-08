@@ -175,16 +175,19 @@ export interface ChwpPolicy {
   /** Clock-skew slack for future-dated cosignatures, in seconds (default 600). */
   futureSlackSeconds?: number;
   /**
-   * Optional monotonicity anchor. `treeSize` below this is a rollback (rejected).
-   * If `root` is also given, an EQUAL `treeSize` committing to a different root is
-   * equivocation — cryptographic proof the log signed two conflicting views.
+   * Optional monotonicity anchor, bound to ONE transparency log (`tdomain`). Applied
+   * only when the head's tdomain matches, because independent logs have independent
+   * counters. For that log: `treeSize` below `treeSize` is a rollback (rejected); if
+   * `root` is given, an EQUAL `treeSize` committing to a different root is equivocation
+   * — cryptographic proof that log signed two conflicting views. Fill it from a prior
+   * `ok` result's `{tdomain, treeSize, root}`.
    */
-  lastAccepted?: { treeSize: number; root?: Uint8Array };
+  lastAccepted?: { tdomain: string; treeSize: number; root?: Uint8Array };
 }
 
 export type ChwpResult =
-  | { status: 'ok'; tdomain: string; treeSize: number; witnessCount: number }
-  | { status: 'tombstone'; tdomain: string }
+  | { status: 'ok'; tdomain: string; treeSize: number; witnessCount: number; root: Uint8Array }
+  | { status: 'tombstone'; tdomain: string; root: Uint8Array }
   | { status: 'equivocation'; tdomain: string; treeSize: number }
   | { status: 'rejected'; reason: string };
 
@@ -241,8 +244,13 @@ export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy):
   // 4. Domain of the prefix root must be a trusted transparency service.
   if (!policy.trustedTdomains.includes(tdomain)) return { status: 'rejected', reason: 'untrusted_tdomain' };
 
-  // Rollback: never accept a tree version below the last accepted one.
-  if (policy.lastAccepted && treeSize < policy.lastAccepted.treeSize) {
+  // Monotonicity anchor applies ONLY to the same log (tdomain) — independent logs have
+  // independent counters, so a different log at the same/lower N is not a rollback.
+  const anchor =
+    policy.lastAccepted && policy.lastAccepted.tdomain === tdomain ? policy.lastAccepted : undefined;
+
+  // Rollback: never accept a tree version below the last accepted one for THIS log.
+  if (anchor && treeSize < anchor.treeSize) {
     return { status: 'rejected', reason: 'rolled_back' };
   }
 
@@ -281,22 +289,18 @@ export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy):
   // of history. Checked ONLY after inclusion + cosignatures verify: an equivocation
   // alarm acted on before verification would itself be attacker-forgeable (the same
   // ordering lesson as the tombstone). Same size + same root is a benign re-present.
-  if (
-    policy.lastAccepted?.root &&
-    treeSize === policy.lastAccepted.treeSize &&
-    !bytesEqual(root, policy.lastAccepted.root)
-  ) {
+  if (anchor?.root && treeSize === anchor.treeSize && !bytesEqual(root, anchor.root)) {
     return { status: 'equivocation', tdomain, treeSize };
   }
 
   // Tombstone — honoured ONLY after full verification + freshness ("a sufficiently
   // recent tombstone entry", waict-apis.md). Never a pre-crypto kill switch.
-  if (isAllZero(parsed.head.entry.resourceHash)) return { status: 'tombstone', tdomain };
+  if (isAllZero(parsed.head.entry.resourceHash)) return { status: 'tombstone', tdomain, root };
 
   // 2. Expected resource hash.
   if (policy.expectedResourceHash.length !== 32 || !bytesEqual(parsed.head.entry.resourceHash, policy.expectedResourceHash)) {
     return { status: 'rejected', reason: 'resource_mismatch' };
   }
 
-  return { status: 'ok', tdomain, treeSize, witnessCount: seenKeys.size };
+  return { status: 'ok', tdomain, treeSize, witnessCount: seenKeys.size, root };
 }
