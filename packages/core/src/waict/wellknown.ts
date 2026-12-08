@@ -58,6 +58,17 @@ export function manifestUrl(origin: string, manifestPath: string): string {
   return url.href;
 }
 
+/**
+ * Is this request a service worker's SCRIPT fetch (registration or update check), at any
+ * path? The W3C Service Workers update algorithm appends a `Service-Worker` request header
+ * (value `script`) to it. Matched by PRESENCE of that exact header name, case-insensitive —
+ * not a prefix, so `Service-Worker-Navigation-Preload` does not match. The verifier refuses
+ * every worker because what a worker serves never reaches its response filter.
+ */
+export function isServiceWorkerScript(headers: readonly { name: string; value?: string }[] | undefined): boolean {
+  return (headers ?? []).some((h) => h.name.toLowerCase() === 'service-worker');
+}
+
 /** Build a site's log URL for `checkpoint`/`entries`, guaranteed same-origin. */
 export function logUrl(origin: string, logPath: string | undefined, leaf: 'checkpoint' | 'entries'): string {
   const url = new URL(`${normalizeLogPath(logPath)}/${leaf}`, origin);

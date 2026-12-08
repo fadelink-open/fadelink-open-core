@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "ada5d34b521ac65fe251e92f1dfe58c923ddac18a33307d04aaedac5c99953dc"
+      "sha256": "13057e70cd35ff66718b25297d980b46a46209b18654d36791d56b41022d8de1"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -118,7 +118,7 @@
     },
     {
       "path": "packages/core/src/waict/wellknown.ts",
-      "sha256": "8cda74c510637d2f8f44c55df6dfc3ad97d3c24cb6c66368399b49fb9b6e961b"
+      "sha256": "a09c74f76265d21b098b619aa8afe486b39271f5eff5693e0f82461597e83db7"
     },
     {
       "path": "packages/core/src/workspace/canonical.ts",
@@ -319,6 +319,10 @@
     {
       "path": "tests/keyRoles.test.ts",
       "sha256": "a1a07d395a478b695e1b3235dd718c68c2078332676166d247c5abccbcefab61"
+    },
+    {
+      "path": "tests/serviceWorker.test.ts",
+      "sha256": "e01c7269837a5d39db693b59bd34f862fb5f503888062b4511ee6eac1519ef46"
     }
   ]
 }

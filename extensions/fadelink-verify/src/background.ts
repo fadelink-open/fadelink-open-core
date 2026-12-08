@@ -41,7 +41,7 @@ import {
 } from '../../../packages/core/src/waict/index';
 import { afterDoctype, inlineElements } from '../../../packages/core/src/waict/html';
 import { DEFAULT_SITES } from './sites';
-import { logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
+import { isServiceWorkerScript, logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
 
 // Firefox's WebExtension API, untyped here to keep the extension free of
 // dependencies; every use below is checked by the end-to-end suite.
@@ -356,6 +356,23 @@ function onBeforeRequest(d: any): object {
   return {};
 }
 
+/**
+ * Refuse a service worker at ANY path, not only /sw.js: its script fetch (registration or
+ * update check) carries a `Service-Worker` request header. A worker's responses never reach
+ * the response filter (Firefox does not fire the response events for pages a worker serves),
+ * so a registered one would serve pages this verifier never sees. Purge on sight, so even a
+ * worker registered earlier is removed at its next update check.
+ */
+function onBeforeSendHeaders(d: any): object {
+  if (fromExtension(d)) return {};
+  const origin = originOf(d.url);
+  if (!origin || !sites.has(origin)) return {};
+  if (!isServiceWorkerScript(d.requestHeaders)) return {};
+  record({ origin, event: 'worker_refused', url: d.url });
+  void purgeWorkers(origin);
+  return { cancel: true };
+}
+
 function onHeadersReceived(d: any): object {
   if (d.type !== 'main_frame' || fromExtension(d)) return {};
   const origin = originOf(d.url);
@@ -403,6 +420,7 @@ browser.runtime.onMessage.addListener(async (msg: any) => {
 
 browser.tabs.onRemoved.addListener((tabId: number) => tabs.delete(tabId));
 browser.webRequest.onBeforeRequest.addListener(onBeforeRequest, { urls: ['http://*/*', 'https://*/*'] }, ['blocking']);
+browser.webRequest.onBeforeSendHeaders.addListener(onBeforeSendHeaders, { urls: ['http://*/*', 'https://*/*'] }, ['blocking', 'requestHeaders']);
 browser.webRequest.onHeadersReceived.addListener(onHeadersReceived, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] }, [
   'blocking',
   'responseHeaders',
