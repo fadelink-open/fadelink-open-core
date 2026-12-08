@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **318 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **332 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including

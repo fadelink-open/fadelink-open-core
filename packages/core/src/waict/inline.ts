@@ -1,10 +1,13 @@
 /**
- * Which inline scripts a page may run (v5.28) — what FadeLink Verify approves,
- * and the CSP it then enforces.
+ * Which inline scripts a page may run — what FadeLink Verify approves, and the CSP it
+ * then enforces.
  *
- * Every page here is rendered per request (the CSP nonce), so its HTML cannot be
- * hashed at build time. Its inline scripts, though, take only three forms
- * (catalogued in tests/e2e/waict-catalog.mjs, which fails on any new one):
+ * The verifier first requires the navigated DOCUMENT to be byte-exact to the release
+ * (SPEC §10a); per-request HTML is refused until an explicit opt-in exists. So these
+ * rules apply only to inline scripts inside a listed, byte-exact document, where they
+ * yield the CSP hashes those scripts need to run. Three forms are recognised (the
+ * template and flight forms come from server-rendered React and stay a strict
+ * allowlist — inside a byte-exact document they add no new freedom):
  *
  *   1. a fixed script — Next's bootstrap, React's runtime, Next's icon hoist —
  *      approved when its exact hash is in `inline_js_hashes`;

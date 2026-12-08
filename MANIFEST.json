@@ -82,7 +82,7 @@
     },
     {
       "path": "packages/core/src/waict/inline.ts",
-      "sha256": "c07f18d0c1db7bfa5afc44471c2e84d9fd1d95e4fad6c81b25bdf90edd284a50"
+      "sha256": "63f1e925da2a2d43496887dd8ceb4915bf2cf683e4b09c36afccc4029b9a9755"
     },
     {
       "path": "packages/core/src/waict/leaf.ts",
@@ -134,7 +134,7 @@
     },
     {
       "path": "scripts/independent-verifier.mjs",
-      "sha256": "486e606a7bf8432d71a841a8ed0ea447212a4ab2a622d02848a5743c9417793c"
+      "sha256": "4e3b00e590a846dc61d523a0811aa3cabb9be005079150082ccbadfaebe62ec1"
     },
     {
       "path": "scripts/verify-release.ts",
@@ -174,7 +174,7 @@
     },
     {
       "path": "tests/independentConsumer.test.ts",
-      "sha256": "6d69c2d39284abfc70b1d1a7c7ad85fab6a62132f9def44ca3e4026f4c6db0e0"
+      "sha256": "10aeb4c679bb7451cc247466181afb4bc8688789a18bca3274412cc54a3047d2"
     },
     {
       "path": "tests/logUrl.test.ts",
@@ -299,6 +299,14 @@
     {
       "path": "tests/documentVerdict.test.ts",
       "sha256": "0dcc32cfaa865b4e998faf60811b6228e735755947480bf77ddc491a541c0480"
+    },
+    {
+      "path": "vectors/document/vectors.json",
+      "sha256": "0f95b313cb808778c68b6df89e57a6c2f91f5ec242b2731184d7e9178d4935fe"
+    },
+    {
+      "path": "vectors/document/PROVENANCE.md",
+      "sha256": "c19053b69c63281959116ee4d2e62fe90b428073bd5d8eb5b61b954a423ca63e"
     }
   ]
 }

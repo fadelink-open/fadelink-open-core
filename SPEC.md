@@ -169,6 +169,10 @@ deterministic outputs, frozen (verify-only) signatures with negatives, and pure
 policy decisions. `tests/vectors.test.ts` checks the reference against them;
 `tests/independentConsumer.test.ts` checks `scripts/independent-verifier.mjs` — which
 imports no code from this project — against the note, checkpoint and Merkle vectors.
+`vectors/document/vectors.json` (13 deterministic SHA-256 cases, outcomes written from
+§10a) pins the document-integrity rule; both the reference and the independent verifier
+must reproduce every expected verdict. Further self-generated, verify-only vectors for the
+WAICT-path and `0xc4` formats live under `vectors/` with their provenance.
 
 ## 12. WAICT interop modules (non-normative)
 Sections 1–11 define this project's **own** format. Two further modules implement

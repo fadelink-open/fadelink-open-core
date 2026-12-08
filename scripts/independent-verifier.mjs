@@ -131,6 +131,33 @@ export function verifyWaictCosigHybrid(line, key, tdomain, treeSize, rootBase64)
   } catch { return false; }
 }
 
+// --- SPEC §10a document integrity, written from the SPEC (served-path grammar: §8) ---
+const SERVED_PATH = /^\/[A-Za-z0-9._~\-\/@+\[\]()!,]*$/;
+const b64u = (bytes) => Buffer.from(bytes).toString('base64url');
+function servedPath(pathname) {
+  let p;
+  try { p = decodeURIComponent(pathname); } catch { return null; }
+  if (!SERVED_PATH.test(p) || p.includes('//')) return null;
+  if (p.split('/').some((seg) => seg === '.' || seg === '..')) return null;
+  return p;
+}
+const ownKey = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+
+/** §10a: fallback_hashes → exact url_hashes key → (path ends "/", no exact key) path+"index.html" → missing. */
+export function documentVerdict(bytes, pathname, manifest) {
+  const h = b64u(sha256(bytes));
+  if ((manifest.fallback_hashes ?? []).includes(h)) return { ok: true, how: 'fallback' };
+  const p = servedPath(pathname);
+  if (p === null) return { ok: false, reason: 'missing_from_manifest' };
+  const exact = ownKey(manifest.url_hashes, p);
+  if (exact !== undefined) return exact === h ? { ok: true, how: 'path' } : { ok: false, reason: 'no_manifest_match' };
+  if (p.endsWith('/')) {
+    const idx = ownKey(manifest.url_hashes, `${p}index.html`);
+    if (idx !== undefined) return idx === h ? { ok: true, how: 'directory_index' } : { ok: false, reason: 'no_manifest_match' };
+  }
+  return { ok: false, reason: 'missing_from_manifest' };
+}
+
 // --- OWN-LOG post-quantum witness cosignature (0xc4) — a DISTINCT statement + context ---
 const ALG_COSIG_HYBRID = 0xc4;
 const MLDSA_OWN_COSIGN_CTX = utf8('fadelink/cosignature-hybrid/v1');

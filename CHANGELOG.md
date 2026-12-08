@@ -33,7 +33,12 @@ entries track the local tag trail.
   described the superseded greedy rule); §8 lists and validates `fallback_hashes`;
   §10a is the normative document rule; §12 records the `0xc6` salt and `bad_domain`.
   WAICT_ALIGNMENT no longer says the `ChainHeadWithProof` layer is unimplemented.
-- **Tests 308 → 318.**
+- **§10a conformance vectors:** `vectors/document/` — 13 deterministic SHA-256 cases whose
+  expected verdicts are written from the SPEC; both the reference and the from-scratch
+  `independent-verifier.mjs` (new `documentVerdict`, no core imports) must match them.
+- `inline.ts` header no longer claims pages are rendered per request: the template and
+  flight-data rules now apply only inside a listed, byte-exact document.
+- **Tests 308 → 332.**
 
 ## v0.10.1-draft
 - **Mixed-enrollment witness counting — fixed on BOTH trust paths (advisor review).**

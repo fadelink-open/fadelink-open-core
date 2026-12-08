@@ -40,7 +40,8 @@ WAICT's format, not just described:
   (`tests/waictMpt.test.ts`; vectors vendored CC0 under `vectors/waict-mpt/`, pinned to
   upstream commit `174a2d5`). This is cross-implementation interop, not a self-check.
   It implements the tree **primitive** (root / prove / verify); the layer above it —
-  domain→key derivation, `ChainNode` hashing and `ChainHeadWithProof` — is not implemented.
+  domain→key derivation, `ChainNode` hashing and an end-to-end `ChainHeadWithProof`
+  verifier — is `packages/core/src/waict/chainProof.ts` (see `SPEC.md` §12).
 - **`packages/core/src/waict/waictCosignature.ts`** — WAICT's `0x06`
   `waict-cosignature/v1`, and a post-quantum **`0xc6`** hybrid profile of it
   (Ed25519 + ML-DSA-65, valid iff both verify, no-downgrade). WAICT ships no KATs for

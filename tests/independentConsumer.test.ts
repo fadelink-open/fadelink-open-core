@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as iv from '../scripts/independent-verifier.mjs';
+import { documentVerdict as referenceDocumentVerdict } from '@fadelink/core/waict';
 
 const V = JSON.parse(readFileSync(new URL('../vectors/vectors.json', import.meta.url), 'utf8'));
 const hexToBytes = (h: string) => new Uint8Array(Buffer.from(h, 'hex'));
@@ -55,6 +56,18 @@ describe('independent verifier agrees on the WAICT cosignature vectors (0x06 + 0
     // NO-DOWNGRADE: a bare 0x06 line is never accepted under the hybrid verifier.
     expect(iv.verifyWaictCosigHybrid(C.ed25519Line, hyKey, C.tdomain, C.treeSize, C.rootBase64)).toBe(false);
   });
+});
+
+describe('SPEC §10a document-integrity vectors: reference AND independent verifier match the spec', () => {
+  const D = JSON.parse(readFileSync(new URL('../vectors/document/vectors.json', import.meta.url), 'utf8'));
+  it('has the cases', () => expect(D.cases.length).toBeGreaterThanOrEqual(13));
+  for (const c of D.cases as Array<{ name: string; pathname: string; bodyUtf8: string; manifest: any; expect: any }>) {
+    it(`${c.name}`, () => {
+      const bytes = new Uint8Array(Buffer.from(c.bodyUtf8, 'utf8'));
+      expect(referenceDocumentVerdict(bytes, c.pathname, c.manifest), 'reference').toEqual(c.expect);
+      expect(iv.documentVerdict(bytes, c.pathname, c.manifest), 'independent').toEqual(c.expect);
+    });
+  }
 });
 
 describe('independent verifier agrees on the 0xc4 own-log cosignature vector', () => {
