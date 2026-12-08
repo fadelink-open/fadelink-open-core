@@ -1,16 +1,17 @@
 # Security review — FadeLink Open Core (v0.8.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
-backed by the test batteries below, plus an adversarial pass by a **local model
-(Ollama `gemma3:4b`, digest `68ceab7e468a`)** run on the author's own machine. The
-local-model pass produced leads but **zero confirmed findings** (every lead was
-reproduced-or-refuted by hand; see "Local-model red-team pass"). An earlier
-independent *cloud* AI-reviewer pass was started but **did not complete** (it hit the
-account's 5-hour API limit); this round, per the owner's instruction, **no cloud
-subagent was launched** — the local model stood in for it. None of this is the
+backed by the test batteries below, plus **two local-model adversarial passes** run on
+the author's own machine — Ollama `gemma3:4b` (digest `68ceab7e468a`) and the larger
+**uncensored Qwen3.6-35B-A3B** (abliterated, IQ3_XXS) via `llama.cpp` — and a
+**CodeQL** security-extended analysis. All of it produced **zero confirmed
+findings** (every lead reproduced-or-refuted by hand; see the triage sections). An
+earlier independent *cloud* AI-reviewer pass was started but **did not complete** (it
+hit the account's 5-hour API limit); this round, per the owner's instruction, **no
+cloud subagent was launched** — the local models stood in for it. None of this is the
 independent third-party cryptographic audit the project still needs (that is the
-fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). A 3.9 B local model is a
-cheap extra sweep, **not** an audit, and "ran a local red-team" must never become
+fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). Local models and a SAST tool
+are a cheap extra sweep, **not** an audit, and "ran a local red-team" must never become
 "passed a red-team" in the README or LOI. Dated 2026-12-08, against the `waict-wg`
 drafts at upstream commit `174a2d5`.
 
@@ -41,9 +42,14 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   tree and all commit author/committer fields are the neutral `dev@fadelink.local`
   identity (the personal email appears nowhere); the only pre-publish item is the
   `Claude-Session` trailer on 13 commits (see Documented gaps).
-- **Local-model red-team pass** (Ollama `gemma3:4b`): one focused bug-finding prompt
-  per attack class per security file, with `num_ctx` set so the whole file was in
-  context (verified via `prompt_eval_count`). See the triage below.
+- **Two local-model red-team passes**, run on the author's own hardware (no code or
+  prompt left the machine): Ollama `gemma3:4b`, and the uncensored **Qwen3.6-35B-A3B**
+  (IQ3_XXS) served by `llama.cpp` with the streamed-MoE config (`-cmoe`, hot-expert GPU
+  cache, flash-attention, 8-bit KV cache, Qwen3 sampling). One focused bug-finding
+  prompt per security file; the whole file was in context (verified via token counts).
+  See the two triage sections below.
+- **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo: 6 results,
+  **0 real defects** after triage (see "CodeQL"). 
 - **Full clone-verify** from a clean clone (`npm ci`, typecheck, check-sync, tests,
   extension build).
 
@@ -143,6 +149,50 @@ case/IDNA normalization — is a **documented** fail-closed interop caveat, not 
 bug. Net: the local pass raised confidence but found no defect; it is not a substitute
 for an independent human audit.
 
+### Second pass — uncensored Qwen3.6-35B-A3B (IQ3_XXS)
+
+The owner asked to re-run with the larger local model. Served by `llama.cpp` on
+`:8093` with the measured-optimal streamed-MoE config (experts on CPU, a 1.1 GiB
+hot-expert cache on the 4 GB GPU, flash-attention, 8-bit KV cache, `--temp 0.6
+--top-p 0.95 --top-k 20`, reasoning suppressed). One bug-finding prompt per file; the
+whole file was in context (`prompt` 4452 / 2993 / 2397 tokens).
+
+| File | Raw leads | Confirmed |
+|---|---|---|
+| `chainProof.ts` | 1 (rambling, self-retracted) | **0** |
+| `waictCosignature.ts` | 3 (all "if the ML-DSA library is lenient…") | **0** |
+| `mpt.ts` | 1 (proof-not-bound-to-key) | **0** |
+
+**Result: 0 confirmed.** Its one recurring claim on `chainProof.ts` — "the code only
+matches the witness `name`, not the key" — is false: `verifyWaictCosignature*`
+recompute `keyHash(name, alg, key.pub)` from the **trusted** policy key and verify the
+signature against that `key.pub`; the name is only a selector. On `mpt.ts` its
+"proof not bound to the key" claim is answered by the leaf being `H(key‖value)` with
+direction taken from `bitAt(key,·)` — forging a path for another key needs a SHA-256
+collision (exactly what WAICT's 36 inclusion + 5 adversarial KATs test). The
+`waictCosignature.ts` leads were all conditional on a hypothetical `@noble`
+ML-DSA-verify bug and are disproven by the cross-protocol replay test. **Notable,
+honest finding:** at IQ3_XXS (≈3-bit) quant the 35 B was *less* coherent than the 4 B —
+it contradicted itself ("This is correct" → "Wait…" → "Correction: actually simpler")
+and ran out of tokens mid-sentence. Bigger model, worse output, when the quant is that
+aggressive. It changes nothing in the code.
+
+## CodeQL (javascript-security-extended, CLI 2.27.6)
+
+A database was built over the whole repo and analysed with the `security-extended`
+suite (105 queries). Six results landed in non-`node_modules` paths; **none is a real
+defect in the verifier or its trust path**:
+
+| Result | Where | Verdict |
+|---|---|---|
+| `js/biased-cryptographic-random` | `dist/verify/background.js:143` | **False positive** — it is `@noble/hashes` hex→bytes decoding (`n1*16+n2`), not RNG; and `dist/` is git-ignored **build output**, not source and not in the MANIFEST. |
+| `js/path-injection` | `tests/waictEndToEnd.test.ts:99` | **Test-only** — the e2e harness builds a throwaway server directory from test-controlled data; not a library code path. |
+| `js/file-system-race` ×4 | `scripts/waict-{manifest,log,witness}.ts` | **Operator CLIs** — offline release-authoring tools that run on the operator's own files; a TOCTOU there is not attacker-facing under the threat model (attacker = malicious server → browser). Informational hardening only. |
+
+So the SAST pass agrees with the test batteries and both local models: no exploitable
+defect in the security-critical path. (The four CLI TOCTOU notes are candidate
+defensive hardening, not vulnerabilities.)
+
 ### On "GitHub / Cloudflare / cybersecurity red-team skills"
 
 Searched for an official downloadable one that fits a client-side hash-and-signature
@@ -151,11 +201,9 @@ repo review + cryptography + JavaScript static analysis. What the public secure-
 review checklists (Endor Labs, Snyk, GitGuardian, HackTheBox) actually recommend is a
 toolchain and a scope, both of which were applied here:
 
-- **Tools.** `semgrep` + `CodeQL` in CI, plus secrets scanning. `semgrep`
-  (`p/javascript` + `p/secrets`) and `npm audit` were run (0 each). **CodeQL was not
-  run** — it is not installed and the repo has no GitHub remote for code scanning;
-  it is available on request (it needs a DB build and a multi-hundred-MB install, and
-  `/home` is ~93 % full, so ask first).
+- **Tools.** `semgrep` + `CodeQL` in CI, plus secrets scanning. All were run this
+  round: `semgrep` (`p/javascript` + `p/secrets`) 0, `npm audit --omit=dev` 0, and the
+  CodeQL `security-extended` suite 6 results → **0 real defects** after triage (above).
 - **Scope, applied by hand to this verifier:** cryptographic operations (strict
   Ed25519 `zip215:false`; hybrid both-must-verify + no-downgrade; `0xc0`/`0xc6` domain
   separation; canonical base64 and canonical MPT); untrusted-input handling (every
