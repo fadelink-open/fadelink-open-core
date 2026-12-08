@@ -43,6 +43,9 @@ default; an operator enrols the log and witness keys they choose.
 | In scope (MPL-2.0) | What it is |
 |---|---|
 | `packages/core/src/waict/` | The transparency core: RFC 6962 Merkle tree, C2SP signed-note format, checkpoints, witness cosignatures, inclusion proofs, the trust-policy evaluator, and the hybrid PQ signer/verifier (`note.ts`, alg `0xc0`). |
+| `packages/core/src/waict/mpt.ts` | WAICT's **Merkle Patricia tree** primitive (root / prove / verify), passing WAICT's own KATs. |
+| `packages/core/src/waict/waictCosignature.ts` | WAICT's `0x06` witness cosignature + a post-quantum `0xc6` hybrid profile of it. |
+| `packages/core/src/waict/chainProof.ts` | WAICT `ChainNode` hashing + an end-to-end **`ChainHeadWithProof` verifier** (enforces the witness trust policy, tombstone-after-verification). |
 | `packages/core/src/crypto/encoding.ts` | Base64 / byte helpers the above depends on. |
 | `packages/core/src/crypto/inventory.ts` | The **Cryptographic Bill of Materials** (CBOM): the four primitives this core uses (Ed25519, ML-DSA-65, HKDF, SHA-256) and their FIPS standing — scoped to the open core and machine-checked by `tests/cryptoInventory.test.ts`. |
 | `packages/core/src/workspace/canonical.ts` | Canonical JSON used when hashing a note body. |

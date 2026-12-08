@@ -6,7 +6,8 @@ published repo.
 
 These arose while building an independent verifier of `ChainHeadWithProof` (CHWP)
 from the drafts (see `WAICT_ALIGNMENT.md` and `packages/core/src/waict/chainProof.ts`).
-They are **questions**, not bug reports: the drafts are works in progress, and several
+**Q1–Q9 are clarification questions, not bug reports.**
+The drafts are works in progress, and several
 points read as cross-file staleness between `merkle-patricia-tree.md` (updated
 2026-11-28) and `waict-proofs.md` (2026-05-07). References are to upstream commit
 `174a2d5` as of 2026-12-08.

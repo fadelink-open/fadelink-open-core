@@ -4,6 +4,32 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.7.0-draft
+- **Red-team hardening + a security review.** A self-review (plus one independent AI
+  reviewer) found and fixed real bugs in the v0.6.0 `chainProof.ts` verifier:
+  - **CRITICAL — tombstone kill switch:** `verifyChainHeadWithProof` returned
+    `tombstone` *before* inclusion/cosignature checks, so a forged all-zero CHWP
+    disabled WAICT for a target. Now honoured **only after** inclusion + cosignatures
+    + freshness. (Filed to the WG as Q0, a security consideration.)
+  - **Freshness + rollback:** `ChwpPolicy` now takes `now`, `maxCosignatureAgeSeconds`,
+    a future-slack, and optional `lastAccepted.treeSize` (stale/rolled-back → rejected).
+  - **Malleability:** strict note-text parse (no `"07"`/`"0x7"`/`""` tree sizes, exact
+    first line); witness threshold now counts **distinct keys**, not names; the MPT leaf
+    is hashed over the **received** head bytes; `parseChainHeadWithProof` raises only
+    `ChwpMalformedError`.
+  - **API note:** `ChwpPolicy` gained required `now` + `maxCosignatureAgeSeconds` (breaking).
+- **Strict Ed25519 now tested** (`tests/ed25519Strict.test.ts`): a vendored 77-vector
+  Wycheproof subset (`vectors/wycheproof-ed25519-strict/`, Apache-2.0) — all 8
+  `SmallOrderPublicKey` forgeries rejected, every invalid rejected, valids accepted;
+  plus a constructive non-canonical-`S` check. `verifyInclusion` now enforces 32-byte
+  key/value/root.
+- **Reliability:** seeded mutation **fuzzing** of the parsers/verifiers
+  (`tests/waictFuzz.test.ts`) — no crafted input verifies, no raw exception escapes.
+- **Cross-version check:** the `0xc6` ML-DSA half verifies under @noble 0.2.1's native
+  `verify(pk,M,sig,ctx)` → confirmed standard FIPS-204 external.
+- Added `SECURITY_REVIEW.md` (honest self-review, not an independent audit). 279 tests,
+  typecheck clean, full clone-verify. Main FadeLink untouched.
+
 ## v0.6.0-draft
 - **A complete, runnable WAICT transparency verifier — post-quantum — and the first
   CHWP test vector.** New, additive modules (RFC-6962 log and `0xc0` note unchanged):

@@ -65,6 +65,7 @@ function buildChwp(opts?: {
   rootOverride?: string;
   tamperInc?: boolean;
   trailing?: boolean;
+  noteOverride?: string;
 }): Uint8Array {
   const h = opts?.heads ?? heads;
   const leaves = leavesFor(h);
@@ -80,7 +81,7 @@ function buildChwp(opts?: {
       waictCosignLineHybrid(HNAME, HSEED, TS, TDOMAIN, N, rootB64),
       waictCosignLineEd25519(ENAME, ESEED, TS, TDOMAIN, N, rootB64),
     ];
-  const note = `${text}\n${cosigs.join('')}`;
+  const note = opts?.noteOverride ?? `${text}\n${cosigs.join('')}`;
   const noteBytes = new TextEncoder().encode(note);
   const headBytes = chainNodeTLS(h['target.example']!);
   const chwp = concatBytes(headBytes, u16(inc.length), inc, u24(noteBytes.length), noteBytes);
@@ -97,7 +98,15 @@ const basePolicy = {
   trustedTdomains: [TDOMAIN],
   witnesses: WITNESSES,
   minWitnesses: 2,
+  now: TS + 60,
+  maxCosignatureAgeSeconds: 604800,
 };
+
+/** Assemble a raw ChainHeadWithProof from explicit parts (for forged/malleable cases). */
+function assemble(headBytes: Uint8Array, inc: Uint8Array, noteStr: string): Uint8Array {
+  const nb = new TextEncoder().encode(noteStr);
+  return concatBytes(headBytes, u16(inc.length), inc, u24(nb.length), nb);
+}
 
 describe('WAICT ChainHeadWithProof — end to end', () => {
   it('accepts a valid proof with a 0xc6 + 0x06 cosignature', () => {
@@ -176,5 +185,84 @@ describe('WAICT ChainHeadWithProof — end to end', () => {
     const r = verifyChainHeadWithProof(buildChwp({ trailing: true }), basePolicy);
     expect(r).toMatchObject({ status: 'rejected' });
     if (r.status === 'rejected') expect(r.reason).toMatch(/malformed/);
+  });
+});
+
+describe('WAICT ChainHeadWithProof — adversarial / security', () => {
+  const liveRoot = () => toBase64(mptRoot(leavesFor(heads)));
+  const junkSig = `— x ${toBase64(new Uint8Array(8))}\n`;
+  const idx = domains.indexOf('target.example');
+
+  it('REGRESSION (kill switch): a forged all-zero tombstone with no valid crypto is REJECTED', () => {
+    const head = new Uint8Array(112); // all zero → tombstone entry
+    const note = `evil.example/prefix-tree\n1\n${toBase64(new Uint8Array(32))}\n\n${junkSig}`;
+    const chwp = assemble(head, Uint8Array.of(0, 0, 0), note);
+    const r = verifyChainHeadWithProof(chwp, {
+      ...basePolicy,
+      domain: 'victim.example',
+      trustedTdomains: ['evil.example'],
+      minWitnesses: 1,
+    });
+    expect(r.status).toBe('rejected'); // NOT 'tombstone'
+  });
+
+  it('rejects a malleable tree size "07"', () => {
+    const head = chainNodeTLS(heads['target.example']!);
+    const inc = proveInclusion(leavesFor(heads), idx);
+    const note = `${TDOMAIN}/prefix-tree\n07\n${liveRoot()}\n\n${junkSig}`;
+    expect(verifyChainHeadWithProof(assemble(head, inc, note), basePolicy)).toMatchObject({
+      status: 'rejected',
+      reason: 'bad_tree_size',
+    });
+  });
+
+  it('rejects a malleable first line "a/junk/prefix-tree"', () => {
+    const head = chainNodeTLS(heads['target.example']!);
+    const inc = proveInclusion(leavesFor(heads), idx);
+    const note = `a/junk/prefix-tree\n${N}\n${liveRoot()}\n\n${junkSig}`;
+    expect(verifyChainHeadWithProof(assemble(head, inc, note), { ...basePolicy, trustedTdomains: ['a'] })).toMatchObject({
+      status: 'rejected',
+      reason: 'bad_note_text',
+    });
+  });
+
+  it('counts DISTINCT KEYS not names: one key under two names fails min 2', () => {
+    const r = liveRoot();
+    const chwp = buildChwp({
+      cosigLines: [
+        waictCosignLineHybrid(HNAME, HSEED, TS, TDOMAIN, N, r),
+        waictCosignLineHybrid('witness.pq.alias', HSEED, TS, TDOMAIN, N, r),
+      ],
+    });
+    const res = verifyChainHeadWithProof(chwp, {
+      ...basePolicy,
+      witnesses: [
+        { name: HNAME, pub: hybridPub, alg: ALG_WAICT_COSIGNATURE_HYBRID },
+        { name: 'witness.pq.alias', pub: hybridPub, alg: ALG_WAICT_COSIGNATURE_HYBRID },
+      ],
+      minWitnesses: 2,
+    });
+    expect(res).toMatchObject({ status: 'rejected', reason: 'insufficient_witnesses' });
+  });
+
+  it('rejects stale cosignatures (older than maxCosignatureAgeSeconds)', () => {
+    expect(verifyChainHeadWithProof(buildChwp(), { ...basePolicy, now: TS + 604800 + 100 })).toMatchObject({
+      status: 'rejected',
+      reason: 'insufficient_witnesses',
+    });
+  });
+
+  it('rejects future-dated cosignatures beyond the slack', () => {
+    expect(verifyChainHeadWithProof(buildChwp(), { ...basePolicy, now: TS - 10000 })).toMatchObject({
+      status: 'rejected',
+      reason: 'insufficient_witnesses',
+    });
+  });
+
+  it('rejects a rolled-back tree size', () => {
+    expect(verifyChainHeadWithProof(buildChwp(), { ...basePolicy, lastAccepted: { treeSize: N + 1 } })).toMatchObject({
+      status: 'rejected',
+      reason: 'rolled_back',
+    });
   });
 });

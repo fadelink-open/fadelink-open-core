@@ -158,6 +158,9 @@ export function verifyInclusion(
   value: Uint8Array,
   proof: Uint8Array,
 ): boolean {
+  if (root.length !== KEY_BYTES || key.length !== KEY_BYTES || value.length !== KEY_BYTES) {
+    throw new MptMalformedError('root, key and value must each be 32 bytes');
+  }
   const headerLen = PROOF_MAGIC.length + 1 + KEY_BYTES; // 8 + 1 + 32 = 41
   if (proof.length < headerLen) throw new MptMalformedError('proof shorter than header');
   for (let i = 0; i < PROOF_MAGIC.length; i++) {

@@ -1,0 +1,932 @@
+{
+  "source": "Project Wycheproof ed25519_test.json (EDDSA)",
+  "license": "Apache-2.0",
+  "note": "Strict (zip215:false) KAT subset vendored from the local crypto-kat cache: every result=invalid case and all 8 SmallOrderPublicKey cases MUST be rejected; 5 Valid positives MUST verify. (MixedOrderPublicKey \"acceptable\" cases are implementation-choice and excluded.) Cross-check against github.com/C2SP/wycheproof if regenerating.",
+  "count": 77,
+  "vectors": [
+    {
+      "tcId": 1,
+      "comment": "",
+      "flags": [
+        "Valid"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "",
+      "sig": "d4fbdb52bfa726b44d1786a8c0d171c3e62ca83c9e5bbe63de0bb2483f8fd6cc1429ab72cafc41ab56af02ff8fcc43b99bfe4c7ae940f60f38ebaa9d311c4007",
+      "result": "valid",
+      "expectReject": false
+    },
+    {
+      "tcId": 2,
+      "comment": "",
+      "flags": [
+        "Valid"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "78",
+      "sig": "d80737358ede548acb173ef7e0399f83392fe8125b2ce877de7975d8b726ef5b1e76632280ee38afad12125ea44b961bf92f1178c9fa819d020869975bcbe109",
+      "result": "valid",
+      "expectReject": false
+    },
+    {
+      "tcId": 3,
+      "comment": "",
+      "flags": [
+        "Valid"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d",
+      "result": "valid",
+      "expectReject": false
+    },
+    {
+      "tcId": 4,
+      "comment": "",
+      "flags": [
+        "Valid"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "48656c6c6f",
+      "sig": "1c1ad976cbaae3b31dee07971cf92c928ce2091a85f5899f5e11ecec90fc9f8e93df18c5037ec9b29c07195ad284e63d548cd0a6fe358cc775bd6c1608d2c905",
+      "result": "valid",
+      "expectReject": false
+    },
+    {
+      "tcId": 5,
+      "comment": "",
+      "flags": [
+        "Valid"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2bf0cf5b3a289976458a1be6277a5055545253b45b07dcc1abd96c8b989c00f301",
+      "result": "valid",
+      "expectReject": false
+    },
+    {
+      "tcId": 10,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 11,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "00000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 12,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "0000000000000000000000000000000000000000000000000000000000000000ecd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 13,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "0000000000000000000000000000000000000000000000000000000000000000edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 14,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "0000000000000000000000000000000000000000000000000000000000000000edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 15,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 16,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "01000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 17,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "0100000000000000000000000000000000000000000000000000000000000000ecd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 18,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "0100000000000000000000000000000000000000000000000000000000000000edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 19,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "0100000000000000000000000000000000000000000000000000000000000000edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 20,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edd3f55c1a631258d69cf7a2def9de14000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 21,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edd3f55c1a631258d69cf7a2def9de14000000000000000000000000000000100100000000000000000000000000000000000000000000000000000000000000",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 22,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010ecd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 23,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 24,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 25,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f0000000000000000000000000000000000000000000000000000000000000000",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 26,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f0100000000000000000000000000000000000000000000000000000000000000",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 27,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7fecd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 28,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7fedd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 29,
+      "comment": "special values for r and s",
+      "flags": [
+        "InvalidSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "3f",
+      "sig": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7fedffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 30,
+      "comment": "empty signature",
+      "flags": [
+        "TruncatedSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 31,
+      "comment": "s missing",
+      "flags": [
+        "TruncatedSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab0",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 32,
+      "comment": "signature too short",
+      "flags": [
+        "TruncatedSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 33,
+      "comment": "signature too long",
+      "flags": [
+        "SignatureWithGarbage"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d2020",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 34,
+      "comment": "include pk in signature",
+      "flags": [
+        "SignatureWithGarbage"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 35,
+      "comment": "prepending 0 byte to signature",
+      "flags": [
+        "SignatureWithGarbage"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "007c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 36,
+      "comment": "prepending 0 byte to s",
+      "flags": [
+        "SignatureWithGarbage"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab0007a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 37,
+      "comment": "appending 0 byte to signature",
+      "flags": [
+        "SignatureWithGarbage"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b30d00",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 38,
+      "comment": "removing 0 byte from signature",
+      "flags": [
+        "CompressedSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "546573743137",
+      "sig": "93de3ca252426c95f735cb9edd92e83321ac62372d5aa5b379786bae111ab6b17251330e8f9a7c30d6993137c596007d7b001409287535ac4804e662bc58a3",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 39,
+      "comment": "removing 0 byte from signature",
+      "flags": [
+        "CompressedSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374313236",
+      "sig": "dffed33a7f420b62bb1731cfd03be805affd18a281ec02b1067ba6e9d20826569e742347df59c88ae96db1f1969fb189b0ec34381d85633e1889da48d95e0e",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 40,
+      "comment": "removing leading 0 byte from signature",
+      "flags": [
+        "CompressedSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "546573743530",
+      "sig": "6e170c719577c25e0e1e8b8aa7a6346f8b109f37385cc2e85dc3b4c0f46a9c6bcafd67f52324c5dbaf40a1b673fb29c4a56052d2d6999d0838a8337bccb502",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 41,
+      "comment": "dropping byte from signature",
+      "flags": [
+        "CompressedSignature"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374333437",
+      "sig": "b0928b46e99fbbad3f5cb502d2cd309d94a7e86cfd4d84b1fcf4cea18075a9c36993c0582dba1e9e519fae5a8654f454201ae0c3cb397c37b8f4f8eef18400",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 42,
+      "comment": "modified bit 0 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "647c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2b1d125e5538f38afbcc1c84e489521083041d24bc6240767029da063271a1ff0c",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 43,
+      "comment": "modified bit 1 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "677c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2bc108ca4b87a49c9ed2cf383aecad8f54a962b2899da891e12004d7993a627e01",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 44,
+      "comment": "modified bit 2 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "617c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2b9ce23fc6213ed5b87912e9bbf92f5e2c780eae26d15c50a112d1e97d2ea33c06",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 45,
+      "comment": "modified bit 7 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "e57c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2bbb3eb51cd98dddb235a5f46f2bded6af184a58d09cce928bda43f41d69118a03",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 46,
+      "comment": "modified bit 8 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657d1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2bcd237dda9a116501f67a5705a854b9adc304f34720803a91b324f2c13e0f5a09",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 47,
+      "comment": "modified bit 16 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1592402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2b6b167bbdc0d881cc04d28905552c1876f3709851abc5007376940cc8a435c300",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 48,
+      "comment": "modified bit 31 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1412402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2b7fd2ac7da14afffcceeb13f2a0d6b887941cb1a5eb57a52f3cb131a16cce7b0e",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 49,
+      "comment": "modified bit 32 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492412ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2b7373ba13ebbef99cd2a8ead55ce735c987d85a35320925a8e871702dc7c5c40d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 50,
+      "comment": "modified bit 63 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab54e03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2bd35bd331c03f0855504ca1cab87b83c36a028425a3cf007ede4f4254c261cb00",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 51,
+      "comment": "modified bit 64 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce02e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2bcb35101f73cf467deac8c1a03b6c3dc35af544132734b7e57ab20c89b2e4750d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 52,
+      "comment": "modified bit 97 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f2384d051b9cf3570f1207fc78c1bcc98c281c2bb58d2e8878290bff8d3355fdd4ea381924ee578752354eb6dee678ab4011c301",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 53,
+      "comment": "modified bit 127 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f0384d851b9cf3570f1207fc78c1bcc98c281c2bb978c866187ffb1cc7b29a0b4045aefc08768df65717194ff0c6e63f4dea0d02",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 54,
+      "comment": "modified bit 240 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281d2b0576ecf8eaf675f00f3dfbe19f75b83b7607a6c96414f6821af920a2498d0305",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 55,
+      "comment": "modified bit 247 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c289c2be5241a345c7b5428054c74b7c382fa10d4a5f1e8f8b79a71d3fdea2254f1ff0e",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 56,
+      "comment": "modified bit 248 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c2a63950c85cd6dc96364e768de50ff7732b538f8a0b1615d799190ab600849230e",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 57,
+      "comment": "modified bit 253 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c0b543bd3da0a56a8c9c152f59c9fec12f31fa66434d48b817b30d90cb4efa8b501",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 58,
+      "comment": "modified bit 254 in R. Accepted only by verifiers that ignore this bit when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281c6b8da07efd07a6dafb015ed6a32fe136319a972ffbc341f3a0beae97ccf8136505",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 59,
+      "comment": "modified bit 255 in R. This flips the sign of x and yields the canonical encoding of the negated R point. Accepted only by verifiers that ignore the sign of x when comparing R to the recovered R.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "657c1492402ab5ce03e2c3a7f0384d051b9cf3570f1207fc78c1bcc98c281cab227aedf259f910f0f3a759a335062665217925d019173b88917eae294f75d40f",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 60,
+      "comment": "R==0",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "0000000000000000000000000000000000000000000000000000000000000000e0b8e7770d51c7a36375d006c5bffd6af43ff54aaf47e4330dc118c71d61ec02",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 61,
+      "comment": "invalid R",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff463a1908382e7eb7693acef9884f7cf931a215e0791876be22c631a59881fd0e",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 62,
+      "comment": "all bits flipped in R",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "313233343030",
+      "sig": "9a83eb6dbfd54a31fc1d3c580fc7b2fae4630ca8f0edf803873e433673d7e3d40e94254586cb6188c5386c3febed477cb9a6cb29e3979adc4cb27cf5278fb70a",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 63,
+      "comment": "the encoded s was replaced by s + L. The scalar is unchanged mod L. Accepted only by verifiers that fail to enforce s < L. See RFC 8032, Section 5.1.7.",
+      "flags": [
+        "SignatureMalleability"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab067654bce3832c2d76f8f6f5dafc08d9339d4eef676573336a5c51eb6f946b31d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 64,
+      "comment": "the encoded s was replaced by s + 2L. The scalar is unchanged mod L. Accepted only by verifiers that fail to enforce s < L. See RFC 8032, Section 5.1.7.",
+      "flags": [
+        "SignatureMalleability"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab05439412b5395d42f462c67008eba6ca839d4eef676573336a5c51eb6f946b32d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 65,
+      "comment": "the encoded s was replaced by s + 4L. The scalar is unchanged mod L. Accepted only by verifiers that fail to enforce s < L. See RFC 8032, Section 5.1.7.",
+      "flags": [
+        "SignatureMalleability"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab02ee12ce5875bf9dff26556464bae2ad239d4eef676573336a5c51eb6f946b34d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 66,
+      "comment": "the encoded s was replaced by s + 8L. The scalar is unchanged mod L. Accepted only by verifiers that fail to enforce s < L. See RFC 8032, Section 5.1.7.",
+      "flags": [
+        "SignatureMalleability"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab0e2300459f1e742404cd934d2c595a6253ad4eef676573336a5c51eb6f946b38d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 67,
+      "comment": "the encoded s was replaced by s + 2^253. The scalar differs from the valid s mod L, so verification fails even without a range check on s. Accepted only by parsers that silently clear bit 253 of s.",
+      "flags": [
+        "SignatureMalleability"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b32d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 68,
+      "comment": "the encoded s was replaced by s + 2^254. The scalar differs from the valid s mod L, so verification fails even without a range check on s. Accepted only by parsers that silently clear bit 254 of s.",
+      "flags": [
+        "SignatureMalleability"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b34d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 69,
+      "comment": "the encoded s was replaced by s + 2^255. The scalar differs from the valid s mod L, so verification fails even without a range check on s. Accepted only by parsers that silently clear bit 255 of s.",
+      "flags": [
+        "SignatureMalleability"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab07a9155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b38d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 70,
+      "comment": "the encoded s was replaced by s + p where p is the field prime 2^255 - 19. The scalar differs from the valid s mod L, so verification fails even without a range check on s. Accepted only by verifiers that reduce s mod p instead of checking s < L.",
+      "flags": [
+        "SignatureMalleability"
+      ],
+      "pk": "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa",
+      "msg": "54657374",
+      "sig": "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab0679155711ecfaf7f99f277bad0c6ae7e39d4eef676573336a5c51eb6f946b38d",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 85,
+      "comment": "Signature with S just above the bound. [David Benjamin]",
+      "flags": [
+        "InvalidKtv"
+      ],
+      "pk": "100fdf47fb94f1536a4f7c3fda27383fa03375a8f527c537e6f1703c47f94f86",
+      "msg": "6a0bc2b0057cedfc0fa2e3f7f7d39279b30f454a69dfd1117c758d86b19d85e0",
+      "sig": "0971f86d2c9c78582524a103cb9cf949522ae528f8054dc20107d999be673ff4e25ebf2f2928766b1248bec6e91697775f8446639ede46ad4df4053000000010",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 151,
+      "comment": "R encodes y = 1 with the sign bit of x set. The only point with y = 1 has x = 0, so decoding must fail (RFC 8032, Section 5.1.3). Accepted only by verifiers that ignore the sign of x.",
+      "flags": [
+        "InvalidEncoding"
+      ],
+      "pk": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+      "msg": "313233343030",
+      "sig": "0100000000000000000000000000000000000000000000000000000000000080c803ee1f2342aa96ff698a393d1ab5e66f3eda101d6d120b394c3fd32c117d0a",
+      "result": "invalid",
+      "expectReject": true
+    },
+    {
+      "tcId": 152,
+      "comment": "identity public key universal forgery",
+      "flags": [
+        "SmallOrderPublicKey"
+      ],
+      "pk": "0100000000000000000000000000000000000000000000000000000000000000",
+      "msg": "6d657373616765",
+      "sig": "58666666666666666666666666666666666666666666666666666666666666660100000000000000000000000000000000000000000000000000000000000000",
+      "result": "acceptable",
+      "expectReject": true
+    },
+    {
+      "tcId": 153,
+      "comment": "canonical Ed25519 torsion point 1 of 7 (order 8)",
+      "flags": [
+        "SmallOrderPublicKey"
+      ],
+      "pk": "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+      "msg": "746f7273696f6e2d312d3134",
+      "sig": "b63dd4baa9c75ea9f3f1021ada3bf7dd6872e4cfbdac9653965ef78c4be9845d27df2ce4101220ec96bc5ccbcefa1336871b76e6ef52a0fb35745bb187b1a10d",
+      "result": "acceptable",
+      "expectReject": true
+    },
+    {
+      "tcId": 154,
+      "comment": "canonical Ed25519 torsion point 2 of 7 (order 4)",
+      "flags": [
+        "SmallOrderPublicKey"
+      ],
+      "pk": "0000000000000000000000000000000000000000000000000000000000000080",
+      "msg": "",
+      "sig": "c459280d27f66a3285aa648ca1cc444cdfcde27a6062d117c6cb399e0969d6edf8b80551824c3e7275922ac8751e59a42793406560453c4e366999f900480506",
+      "result": "acceptable",
+      "expectReject": true
+    },
+    {
+      "tcId": 155,
+      "comment": "canonical Ed25519 torsion point 3 of 7 (order 8)",
+      "flags": [
+        "SmallOrderPublicKey"
+      ],
+      "pk": "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+      "msg": "746f7273696f6e2d332d34",
+      "sig": "afd0270f467226b517fa8f911d1d320906df0065fe0045593c8fd0394770b83e6bb6f264bca826f9a4631816571f8f42681a94db6d3f032e64721265a06c7009",
+      "result": "acceptable",
+      "expectReject": true
+    },
+    {
+      "tcId": 156,
+      "comment": "canonical Ed25519 torsion point 4 of 7 (order 2)",
+      "flags": [
+        "SmallOrderPublicKey"
+      ],
+      "pk": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "msg": "",
+      "sig": "f8cea2efb481e92ca61b8972098e07aa1c16f2166cbd8da7ae682b55e433693920b491d7e08ab6c8e521b2f0300befbfcbfd7078340bc153a251896ef8b7c805",
+      "result": "acceptable",
+      "expectReject": true
+    },
+    {
+      "tcId": 157,
+      "comment": "canonical Ed25519 torsion point 5 of 7 (order 8)",
+      "flags": [
+        "SmallOrderPublicKey"
+      ],
+      "pk": "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+      "msg": "746f7273696f6e2d352d3231",
+      "sig": "54df79ed63c1bfdc39fd6408ad5f04143bcfc22b7e1dd0e5ea3bc00eccbbbf8260faa75789f6428d7a8a5a3b850b6779171de7edd504ffcfb5db320dd9864b06",
+      "result": "acceptable",
+      "expectReject": true
+    },
+    {
+      "tcId": 158,
+      "comment": "canonical Ed25519 torsion point 6 of 7 (order 4)",
+      "flags": [
+        "SmallOrderPublicKey"
+      ],
+      "pk": "0000000000000000000000000000000000000000000000000000000000000000",
+      "msg": "",
+      "sig": "520679470254237dbe8f93dc12e8b05363f5236b5671ebff01251649930f6c287531efeb34b73a6fe0f3170a211ce386ae269b0d145d5a7e63bb4ba15ce0c408",
+      "result": "acceptable",
+      "expectReject": true
+    },
+    {
+      "tcId": 159,
+      "comment": "canonical Ed25519 torsion point 7 of 7 (order 8)",
+      "flags": [
+        "SmallOrderPublicKey"
+      ],
+      "pk": "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+      "msg": "746f7273696f6e2d372d39",
+      "sig": "b57aca4330dc58dcfd4ca75a1f7f3161aaf394a57769c7a9e9837d27cf7a80f7e88557a67e0b4792628285f53ed0f4fac97bc187e436fac5ea0513d320d5560f",
+      "result": "acceptable",
+      "expectReject": true
+    },
+    {
+      "tcId": 210,
+      "comment": "sodium_compat v2.5.1 mixed-order subgroup regression",
+      "flags": [
+        "MixedOrderPublicKey"
+      ],
+      "pk": "d1e06adf4e05e248e1e52beca14b6be4da0af01b41645d2849b407ec22f41d47",
+      "msg": "af82",
+      "sig": "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a",
+      "result": "invalid",
+      "expectReject": true
+    }
+  ]
+}

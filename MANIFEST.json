@@ -58,7 +58,7 @@
     },
     {
       "path": "packages/core/src/waict/chainProof.ts",
-      "sha256": "f7b62624a8cd45db5764bea7a438db07f646fc638d010cfcb37d4b1eefc140ed"
+      "sha256": "7527ede867faec3495024f975d6b701760137ac2ba5fbbc75d91d7888b930898"
     },
     {
       "path": "packages/core/src/waict/checkpoint.ts",
@@ -98,7 +98,7 @@
     },
     {
       "path": "packages/core/src/waict/mpt.ts",
-      "sha256": "07ffbf0b3023d9aca4f1d64e21a9da8ab111e61398da33505960a4bbef785f8b"
+      "sha256": "45dc7e3078ffa61846d73cf6004051f9a9ed0a64c25d370e0f72408a58791c17"
     },
     {
       "path": "packages/core/src/waict/note.ts",
@@ -157,12 +157,16 @@
       "sha256": "085f31128c0f18be22e70f5574700531453fc2ada2a505a0106f4b7ca59507f6"
     },
     {
+      "path": "tests/ed25519Strict.test.ts",
+      "sha256": "0520555e3ccdf668701f3872303d93b43df2fdf7d88f4110b7c2f25936e1cf76"
+    },
+    {
       "path": "tests/fixtures/hybrid-checkpoint.json",
       "sha256": "65ee82dcd4c8819596e8ab03d5c67c57026d4cb346acb477f72c17c37cf79e0b"
     },
     {
       "path": "tests/fixtures/waict-chwp.json",
-      "sha256": "e5a79240e11d83e478fcaf86fd1324c66b7d339770a2c04f7d39095858b00cad"
+      "sha256": "266664b730e67a674b245fec95093dcd4dc5428ab082d105ed3d1549c32ebe43"
     },
     {
       "path": "tests/fixtures/waict-cosignature.json",
@@ -186,11 +190,11 @@
     },
     {
       "path": "tests/waictChainProof.test.ts",
-      "sha256": "93833790c38cbb150a8b331fcbae9f0d6391569a15d65e88e2cdca6ee41d8465"
+      "sha256": "d4703728fbed5f6e32f836e366900b894be4850bedeb4c10be2707d36e274434"
     },
     {
       "path": "tests/waictChwpFixture.test.ts",
-      "sha256": "4920c874e060af4692f6b4a64d3510592545d3c3b498992104d80ca29a2a61ac"
+      "sha256": "033e91187c0def2f00eeba528f5e1062adaae95be2fbbb28819aa8fc045ba82e"
     },
     {
       "path": "tests/waictCore.test.ts",
@@ -207,6 +211,10 @@
     {
       "path": "tests/waictEndToEnd.test.ts",
       "sha256": "218942d799aab3dfa3ce7ec0dc6c972e27918ca52773276fb736908862458edc"
+    },
+    {
+      "path": "tests/waictFuzz.test.ts",
+      "sha256": "19b808355c9df81cd1a67969295260146dcd5d1f90594f1db65823e6b4c35595"
     },
     {
       "path": "tests/waictHybrid.test.ts",
@@ -243,6 +251,14 @@
     {
       "path": "vectors/waict-mpt/mpt_root_kats.jsonl",
       "sha256": "861f16887d3f4683106f9414b73bd4396b7bfdd6b0c2c5123795a7b4a9b4437c"
+    },
+    {
+      "path": "vectors/wycheproof-ed25519-strict/PROVENANCE.md",
+      "sha256": "23f6043e5b17d44fe3ce6395d0e0b179df764c15c1b762e9f77fa54edc5e5abd"
+    },
+    {
+      "path": "vectors/wycheproof-ed25519-strict/vectors.json",
+      "sha256": "65b057c95ab43734455bdd0081bf365bc87140043f908023d8b47b942049a482"
     }
   ]
 }

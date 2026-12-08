@@ -1,5 +1,9 @@
 # Security policy
 
+> **Latest review:** see [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) — a self-review
+> plus one independent AI reviewer (v0.7.0-draft, 2026-12-08). It is **not** an
+> independent third-party cryptographic audit; that remains on the roadmap.
+
 **Scope.** This policy covers **FadeLink Open Core** (this repository): the
 verifiable-delivery / post-quantum transparency core, the `Integrity-Policy-WAICT-v1`
 Verify extension, the CLIs, and the conformance vectors. It does **not** cover the

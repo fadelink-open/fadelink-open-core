@@ -1,8 +1,9 @@
 {
-  "note": "Frozen ChainHeadWithProof generated once under @noble/post-quantum 0.2.0. It carries a 0xc6 hybrid cosignature, so a library ML-DSA interface drift breaks its verification — the point. Verify-only; not regenerate-and-match.",
+  "note": "Frozen ChainHeadWithProof under @noble 0.2.0. Carries a 0xc6 hybrid cosignature → an ML-DSA interface drift breaks verification (the point). Verify-only.",
   "domain": "target.example",
   "tdomain": "log.example",
   "treeSize": 11,
+  "cosignTimestamp": 1765300000,
   "expectedResourceHashBase64": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=",
   "hybridWitnessName": "witness.pq",
   "hybridSeedHex": "0303030303030303030303030303030303030303030303030303030303030303",

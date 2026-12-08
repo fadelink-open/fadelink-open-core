@@ -117,6 +117,8 @@ const HEAD_LEN = 112;
 
 export interface ParsedChwp {
   head: ChainNode;
+  /** The raw 112 bytes of the head, exactly as received (hashed for the MPT leaf). */
+  headBytes: Uint8Array;
   incProof: Uint8Array;
   signedPrefixRoot: string;
 }
@@ -144,8 +146,13 @@ export function parseChainHeadWithProof(bytes: Uint8Array): ParsedChwp {
   off += 3;
   if (sprLen < 1) throw new ChwpMalformedError('empty signed_prefix_root');
   if (bytes.length !== off + sprLen) throw new ChwpMalformedError('trailing bytes or truncated signed_prefix_root');
-  const signedPrefixRoot = new TextDecoder('utf-8', { fatal: true }).decode(bytes.slice(off, off + sprLen));
-  return { head, incProof, signedPrefixRoot };
+  let signedPrefixRoot: string;
+  try {
+    signedPrefixRoot = new TextDecoder('utf-8', { fatal: true }).decode(bytes.slice(off, off + sprLen));
+  } catch {
+    throw new ChwpMalformedError('signed_prefix_root is not valid UTF-8');
+  }
+  return { head, headBytes: bytes.slice(0, HEAD_LEN), incProof, signedPrefixRoot };
 }
 
 export interface WitnessKey {
@@ -161,6 +168,14 @@ export interface ChwpPolicy {
   trustedTdomains: readonly string[];
   witnesses: readonly WitnessKey[];
   minWitnesses: number;
+  /** Current unix time (seconds); required for cosignature freshness. */
+  now: number;
+  /** Maximum age of a witness cosignature, in seconds. */
+  maxCosignatureAgeSeconds: number;
+  /** Clock-skew slack for future-dated cosignatures, in seconds (default 600). */
+  futureSlackSeconds?: number;
+  /** Optional monotonicity anchor: reject a `treeSize` below this (rollback). */
+  lastAccepted?: { treeSize: number };
 }
 
 export type ChwpResult =
@@ -198,44 +213,48 @@ export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy):
   } catch {
     return { status: 'rejected', reason: 'bad_signed_prefix_root' };
   }
-  const lines = text.split('\n'); // ['<tdomain>/prefix-tree', '<N>', '<root>', '']
-  if (lines.length < 4 || !lines[0]!.includes('/') || !lines[0]!.endsWith('/prefix-tree')) {
-    return { status: 'rejected', reason: 'bad_prefix_root_text' };
-  }
-  const tdomain = lines[0]!.slice(0, lines[0]!.indexOf('/'));
+  // Strict note text: EXACTLY `<tdomain>/prefix-tree\n<N>\n<root>\n`. No malleability
+  // in N ("07"/"0x7"/""), and the first line must be precisely tdomain + "/prefix-tree".
+  const lines = text.split('\n');
+  if (lines.length !== 4 || lines[3] !== '') return { status: 'rejected', reason: 'bad_note_text' };
+  const firstSlash = lines[0]!.indexOf('/');
+  if (firstSlash <= 0) return { status: 'rejected', reason: 'bad_note_text' };
+  const tdomain = lines[0]!.slice(0, firstSlash);
+  if (lines[0] !== `${tdomain}/prefix-tree`) return { status: 'rejected', reason: 'bad_note_text' };
+  if (!/^(0|[1-9][0-9]*)$/.test(lines[1]!)) return { status: 'rejected', reason: 'bad_tree_size' };
   const treeSize = Number(lines[1]);
+  if (!Number.isSafeInteger(treeSize)) return { status: 'rejected', reason: 'bad_tree_size' };
   const rootBase64 = lines[2]!;
-  if (!Number.isSafeInteger(treeSize) || treeSize < 0) return { status: 'rejected', reason: 'bad_tree_size' };
   let root: Uint8Array;
   try {
     root = fromBase64(rootBase64);
-    if (root.length !== 32) return { status: 'rejected', reason: 'bad_root' };
   } catch {
     return { status: 'rejected', reason: 'bad_root' };
   }
+  if (root.length !== 32) return { status: 'rejected', reason: 'bad_root' };
 
   // 4. Domain of the prefix root must be a trusted transparency service.
   if (!policy.trustedTdomains.includes(tdomain)) return { status: 'rejected', reason: 'untrusted_tdomain' };
 
-  // Tombstone: an all-zero resource hash means the site unenrolled.
-  if (isAllZero(parsed.head.entry.resourceHash)) return { status: 'tombstone', tdomain };
-
-  // 2. Expected resource hash.
-  if (policy.expectedResourceHash.length !== 32 || !bytesEqual(parsed.head.entry.resourceHash, policy.expectedResourceHash)) {
-    return { status: 'rejected', reason: 'resource_mismatch' };
+  // Rollback: never accept a tree version below the last accepted one.
+  if (policy.lastAccepted && treeSize < policy.lastAccepted.treeSize) {
+    return { status: 'rejected', reason: 'rolled_back' };
   }
 
-  // 3. Inclusion of (domainKey, chainHash(head)) under the prefix root.
+  // 3. Inclusion of (domainKey, SHA-256("waict-ch" ‖ RECEIVED head bytes)) under the root.
+  const leafValue = sha256(concatBytes(CH_PREFIX, parsed.headBytes));
   let included = false;
   try {
-    included = verifyInclusion(root, domainKey(policy.domain), chainHash(parsed.head), parsed.incProof);
+    included = verifyInclusion(root, domainKey(policy.domain), leafValue, parsed.incProof);
   } catch (e) {
     return { status: 'rejected', reason: e instanceof MptMalformedError ? `inclusion_malformed: ${e.message}` : 'inclusion_malformed' };
   }
   if (!included) return { status: 'rejected', reason: 'not_included' };
 
-  // 5. Cosignatures: ≥ minWitnesses distinct trusted witnesses; no-downgrade enforced.
-  const seen = new Set<string>();
+  // 5. Cosignatures: ≥ minWitnesses DISTINCT trusted keys, each FRESH; no-downgrade
+  //    (a hybrid-enrolled witness is satisfied only by a 0xc6 line).
+  const slack = policy.futureSlackSeconds ?? 600;
+  const seenKeys = new Set<string>();
   for (const w of policy.witnesses) {
     for (const s of signatures) {
       if (s.name !== w.name) continue;
@@ -244,13 +263,22 @@ export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy):
         w.alg === ALG_WAICT_COSIGNATURE_HYBRID
           ? verifyWaictCosignatureHybrid(line, w, tdomain, treeSize, rootBase64)
           : verifyWaictCosignatureEd25519(line, w, tdomain, treeSize, rootBase64);
-      if (ts !== null) {
-        seen.add(w.name);
-        break;
-      }
+      if (ts === null) continue;
+      if (policy.now - ts > policy.maxCosignatureAgeSeconds || ts > policy.now + slack) continue; // stale / future
+      seenKeys.add(toBase64(w.pub)); // distinct KEY, not name
+      break;
     }
   }
-  if (seen.size < policy.minWitnesses) return { status: 'rejected', reason: 'insufficient_witnesses' };
+  if (seenKeys.size < policy.minWitnesses) return { status: 'rejected', reason: 'insufficient_witnesses' };
 
-  return { status: 'ok', tdomain, treeSize, witnessCount: seen.size };
+  // Tombstone — honoured ONLY after full verification + freshness ("a sufficiently
+  // recent tombstone entry", waict-apis.md). Never a pre-crypto kill switch.
+  if (isAllZero(parsed.head.entry.resourceHash)) return { status: 'tombstone', tdomain };
+
+  // 2. Expected resource hash.
+  if (policy.expectedResourceHash.length !== 32 || !bytesEqual(parsed.head.entry.resourceHash, policy.expectedResourceHash)) {
+    return { status: 'rejected', reason: 'resource_mismatch' };
+  }
+
+  return { status: 'ok', tdomain, treeSize, witnessCount: seenKeys.size };
 }

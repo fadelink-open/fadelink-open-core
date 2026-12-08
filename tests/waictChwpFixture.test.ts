@@ -36,6 +36,8 @@ describe('WAICT ChainHeadWithProof frozen fixture (catches @noble drift)', () =>
       trustedTdomains: [F.tdomain],
       witnesses,
       minWitnesses: 2,
+      now: F.cosignTimestamp + 60,
+      maxCosignatureAgeSeconds: 604800,
     });
     expect(r.status).toBe('ok');
     if (r.status === 'ok') expect(r.treeSize).toBe(F.treeSize);
