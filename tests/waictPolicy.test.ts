@@ -75,9 +75,25 @@ describe('the manifest', () => {
 
   it('refuses a path a URL would rewrite, an unknown field, or a malformed hash', () => {
     for (const bad of ['sw.js', '/a/../b', '/a//b', '/a?x', '/a#x', '/./a']) expect(validServedPath(bad), bad).toBe(false);
-    expect(() => parseManifest('{"url_hashes":{},"surprise":1}')).toThrow();
+    // WAICT: an unknown top-level field is IGNORED (not an error) — every WAICT field is an allowlist.
+    expect(() => parseManifest('{"url_hashes":{},"surprise":1}')).not.toThrow();
     expect(() => parseManifest('{"url_hashes":{"/a":"short"}}')).toThrow();
     expect(() => parseManifest('{"url_hashes":{"/a/../b":"' + 'A'.repeat(43) + '"}}')).toThrow();
+  });
+
+  it('accepts every WAICT-defined field (validated), still rejects a bad hash in one', () => {
+    const h = 'A'.repeat(43);
+    const full = JSON.stringify({
+      url_hashes: { '/a.js': h }, wasm_hashes: [h], fallback_hashes: [h], wildcard_hashes: [h],
+      inline_js_hashes: [h], event_handler_hashes: [h], eval_hashes: [h], inline_css_hashes: [h],
+      style_attr_hashes: [h], inline_url_hashes: [h], resource_delimiter: '/* DELIM */', emergency_opt_out: false,
+    });
+    expect(parseManifest(full).event_handler_hashes).toEqual([h]);
+    for (const k of ['event_handler_hashes', 'wildcard_hashes', 'style_attr_hashes', 'inline_url_hashes', 'eval_hashes']) {
+      expect(() => parseManifest(JSON.stringify({ url_hashes: {}, [k]: ['short'] })), k).toThrow(new RegExp(k));
+    }
+    expect(() => parseManifest('{"url_hashes":{},"resource_delimiter":5}')).toThrow(/resource_delimiter/);
+    expect(parseManifest('{}').url_hashes).toEqual({}); // url_hashes is optional in WAICT
   });
 
   it('the manifest URL’s id is 22 characters of the body’s hash', () => {

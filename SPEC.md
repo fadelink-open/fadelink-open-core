@@ -110,9 +110,17 @@ and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
   then zero or more non-empty extension lines; `root` is 32 bytes.
 - **Manifest** (WAICT draft, canonical JSON): `{url_hashes:{<served path>:<base64url
   H of bytes>}, inline_js_hashes?, fadelink_inline_js_templates?, inline_css_hashes?,
-  fallback_hashes?, emergency_opt_out?}`. Every hash list entry is base64url (no
-  padding) of 32 bytes; a parser MUST reject anything else, including in
-  `fallback_hashes`. A served path matches
+  fallback_hashes?, emergency_opt_out?}`, plus the other WAICT fields (`wasm_hashes`,
+  `wildcard_hashes`, `event_handler_hashes`, `eval_hashes`, `style_attr_hashes`,
+  `inline_url_hashes`, `resource_delimiter`). Every hash-list entry is base64url (no
+  padding) of 32 bytes and `resource_delimiter` is a string; a parser MUST reject a
+  known field of the wrong shape. Per WAICT, a top-level field it does not define MUST
+  be **ignored**, not rejected, and `url_hashes` is optional (absent = empty). This is
+  safe because every WAICT field is an allowlist: a verifier that does not act on one
+  (this one does not act on the `wasm`/`wildcard`/`event_handler`/`eval`/`style_attr`/
+  `inline_url` families) simply keeps refusing what it would permit. `url_hashes` keys
+  here MUST be origin-relative served paths; WAICT also allows absolute-URL keys, which
+  this verifier rejects (a known compatibility limit). A served path matches
   `^/[A-Za-z0-9._~\-/@+\[\]()!,]*$`, no `.`/`..` segment, no `//`.
 - `manifestUrlId(body) = base64url(H(body))[:22]`.
 

@@ -21,6 +21,15 @@ export interface WaictManifest {
   inline_css_hashes?: string[];
   /** WAICT: hashes permitted for a top-level DOCUMENT at any path (e.g. an SPA shell). */
   fallback_hashes?: string[];
+  // Defined by WAICT and validated, but not acted on by this verifier — each is an
+  // allowlist, so what it would permit stays refused here (fail-closed):
+  wasm_hashes?: string[];
+  wildcard_hashes?: string[];
+  event_handler_hashes?: string[];
+  eval_hashes?: string[];
+  style_attr_hashes?: string[];
+  inline_url_hashes?: string[];
+  resource_delimiter?: string;
   emergency_opt_out?: boolean;
 }
 
@@ -113,21 +122,42 @@ export function serializeManifest(m: WaictManifest): string {
   return canonicalJson(m);
 }
 
-/** Parse and check a manifest. Throws if anything is the wrong shape. */
+/** Every hash list WAICT defines (32-byte SHA-256, base64url, no padding), plus FadeLink's own. */
+const HASH_LISTS = [
+  'inline_js_hashes',
+  'fallback_hashes',
+  'wasm_hashes',
+  'wildcard_hashes',
+  'event_handler_hashes',
+  'eval_hashes',
+  'inline_css_hashes',
+  'style_attr_hashes',
+  'inline_url_hashes',
+  'fadelink_inline_js_templates',
+] as const;
+
+/**
+ * Parse and check a manifest. Throws if a field it knows is the wrong shape.
+ *
+ * WAICT: "All top-level items not specified above MUST be ignored" — so an unknown field
+ * is ignored, not an error. That is safe here because every WAICT field is an ALLOWLIST:
+ * one this verifier does not act on grants nothing. `url_hashes` is optional in WAICT
+ * (absent = empty). Keys must be origin-relative served paths: WAICT also allows absolute
+ * URL keys, which this path-only verifier cannot use and rejects (a documented limit).
+ */
 export function parseManifest(text: string): WaictManifest {
   const m = JSON.parse(text) as Record<string, unknown>;
   if (!m || typeof m !== 'object' || Array.isArray(m)) throw new Error('manifest: not an object');
-  const known = new Set(['url_hashes', 'inline_js_hashes', 'fadelink_inline_js_templates', 'inline_css_hashes', 'emergency_opt_out', 'wasm_hashes', 'fallback_hashes']);
-  for (const k of Object.keys(m)) if (!known.has(k)) throw new Error(`manifest: unknown field ${k}`);
-  const urls = m.url_hashes as Record<string, unknown>;
+  const urls = (m.url_hashes === undefined ? {} : m.url_hashes) as Record<string, unknown>;
   if (!urls || typeof urls !== 'object' || Array.isArray(urls)) throw new Error('manifest: url_hashes');
   for (const [p, h] of Object.entries(urls)) if (!validServedPath(p) || typeof h !== 'string' || !HASH.test(h)) throw new Error(`manifest: bad entry ${p}`);
-  for (const k of ['inline_js_hashes', 'fadelink_inline_js_templates', 'inline_css_hashes', 'wasm_hashes', 'fallback_hashes']) {
+  for (const k of HASH_LISTS) {
     const v = m[k];
     if (v !== undefined && (!Array.isArray(v) || v.some((h) => typeof h !== 'string' || !HASH.test(h)))) throw new Error(`manifest: ${k}`);
   }
+  if (m.resource_delimiter !== undefined && typeof m.resource_delimiter !== 'string') throw new Error('manifest: resource_delimiter');
   if (m.emergency_opt_out !== undefined && typeof m.emergency_opt_out !== 'boolean') throw new Error('manifest: emergency_opt_out');
-  return m as unknown as WaictManifest;
+  return { ...m, url_hashes: urls } as unknown as WaictManifest;
 }
 
 /**
