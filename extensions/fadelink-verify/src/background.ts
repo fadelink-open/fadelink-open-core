@@ -27,6 +27,7 @@
 import {
   classifyInline,
   classifyStyle,
+  documentVerdict,
   evaluate,
   MAX_COSIGNATURE_AGE_SECONDS,
   MIN_WITNESSES,
@@ -233,6 +234,14 @@ async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
   }
   if (!decision.ok) {
     return refuse(decision.reason, decision.detail);
+  }
+  // The document itself must be the release's (WAICT `mode-document`, an active
+  // category). Judged on the RAW bytes as received — before decoding, before the CSP is
+  // injected, and before this page can advance the log anchor or put its manifest on
+  // the subresource accept list below.
+  const dv = documentVerdict(bytes, new URL(d.url).pathname, decision.manifest);
+  if (!dv.ok) {
+    return refuse(dv.reason, dv.reason === 'no_manifest_match' ? 'the page is not the document the release lists' : 'this page is not part of the release');
   }
   let html: string;
   try {

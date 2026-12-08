@@ -19,6 +19,8 @@ export interface WaictManifest {
   inline_js_hashes?: string[];
   fadelink_inline_js_templates?: string[];
   inline_css_hashes?: string[];
+  /** WAICT: hashes permitted for a top-level DOCUMENT at any path (e.g. an SPA shell). */
+  fallback_hashes?: string[];
   emergency_opt_out?: boolean;
 }
 
@@ -48,6 +50,46 @@ export function servedPathOf(pathname: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** A navigated document's verdict. Failure names are WAICT's own. */
+export type DocumentVerdict =
+  | { ok: true; how: 'fallback' | 'path' | 'directory_index' }
+  | { ok: false; reason: 'no_manifest_match' | 'missing_from_manifest' };
+
+const own = (o: Record<string, string>, k: string): string | undefined =>
+  Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+
+/**
+ * Judge a top-level DOCUMENT (a navigation) against the release, on the RAW bytes as
+ * received — before anything rewrites them. This is WAICT's integrity check for
+ * `mode-document`, an ACTIVE category, in WAICT's order (intentionally):
+ *   1. `fallback_hashes` non-empty and containing the hash → accept;
+ *   2. `url_hashes` has the EXACT served path → the hash must match, else `no_manifest_match`;
+ *   3. only if the path ends in "/" and that exact key is absent: this project's builder
+ *      names a document by its file, so `url_hashes[path + "index.html"]` must match,
+ *      else `no_manifest_match`;
+ *   4. otherwise `missing_from_manifest` — an unlisted document is REFUSED.
+ * WAICT's "tombstone manifest → success" step is deliberately NOT applied here.
+ */
+export function documentVerdict(
+  bytes: Uint8Array,
+  pathname: string,
+  m: Pick<WaictManifest, 'url_hashes' | 'fallback_hashes'>,
+): DocumentVerdict {
+  const h = hashB64u(bytes);
+  if ((m.fallback_hashes ?? []).includes(h)) return { ok: true, how: 'fallback' };
+  const path = servedPathOf(pathname);
+  if (path === null) return { ok: false, reason: 'missing_from_manifest' };
+  const exact = own(m.url_hashes, path);
+  if (exact !== undefined) return exact === h ? { ok: true, how: 'path' } : { ok: false, reason: 'no_manifest_match' };
+  if (path.endsWith('/')) {
+    const index = own(m.url_hashes, `${path}index.html`);
+    if (index !== undefined) {
+      return index === h ? { ok: true, how: 'directory_index' } : { ok: false, reason: 'no_manifest_match' };
+    }
+  }
+  return { ok: false, reason: 'missing_from_manifest' };
 }
 
 export function buildManifest(input: { files: Iterable<[string, Uint8Array]>; inlineScripts?: string[]; inlineTemplates?: string[]; inlineStyles?: string[] }): WaictManifest {
@@ -80,7 +122,7 @@ export function parseManifest(text: string): WaictManifest {
   const urls = m.url_hashes as Record<string, unknown>;
   if (!urls || typeof urls !== 'object' || Array.isArray(urls)) throw new Error('manifest: url_hashes');
   for (const [p, h] of Object.entries(urls)) if (!validServedPath(p) || typeof h !== 'string' || !HASH.test(h)) throw new Error(`manifest: bad entry ${p}`);
-  for (const k of ['inline_js_hashes', 'fadelink_inline_js_templates', 'inline_css_hashes', 'wasm_hashes']) {
+  for (const k of ['inline_js_hashes', 'fadelink_inline_js_templates', 'inline_css_hashes', 'wasm_hashes', 'fallback_hashes']) {
     const v = m[k];
     if (v !== undefined && (!Array.isArray(v) || v.some((h) => typeof h !== 'string' || !HASH.test(h)))) throw new Error(`manifest: ${k}`);
   }

@@ -32,6 +32,7 @@ let witnessVkey: string;
 // Per-test server tweaks (reset after each case):
 let fileOverrides: Record<string, Buffer> = {};
 let manifestOverride: string | null = null;
+let docOverride: Buffer | null = null; // what "/" serves instead of index.html (the navigated document)
 
 const ROOT = join(__dirname, '..'); // run from here so `node --import tsx` resolves tsx; all file args are absolute
 function run(script: string, args: string[]) {
@@ -90,7 +91,7 @@ beforeAll(async () => {
     const { body, id } = manifestResponse(manifestText, entries, checkpoint, SITE_ORIGIN); // core assembles the response + id
     const send = (status: number, buf: string | Buffer, headers: Record<string, string> = {}) => { res.writeHead(status, headers); res.end(buf); };
 
-    if (url === '/') return send(200, readFileSync(join(siteDir, 'index.html')), { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': waictHeaderValue(id) });
+    if (url === '/') return send(200, docOverride ?? readFileSync(join(siteDir, 'index.html')), { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': waictHeaderValue(id) });
     if (url === `${MANIFEST_PREFIX}${id}`) return send(200, body, { 'content-type': 'text/plain' });
     if (url === `${LOG_PATH}/checkpoint`) return send(200, checkpoint);
     if (url === `${LOG_PATH}/entries`) return send(200, readFileSync(join(ld, 'entries.json')));
@@ -136,6 +137,19 @@ describe('verifiable-delivery chain, end to end (open core, no product)', () => 
     const r = await verifyRun(['--log-key', logVkey, '--witness-key', hvkey]);
     expect(r.output).toMatch(/all \d+ served files are the release/);
     expect(r.status).toBe(0);
+  });
+
+  it('REFUSES when "/" serves a different document than the release lists, even if /index.html is intact (document integrity)', async () => {
+    // A server that serves the honest bytes at /index.html but different HTML at "/" —
+    // the URL users actually load. Previously the CLI only read the header from "/".
+    docOverride = Buffer.from('<!DOCTYPE html><html><body><form action="/collect"><input name="passphrase"></form></body></html>');
+    try {
+      const r = await verifyRun(bothKeys());
+      expect(r.status).not.toBe(0);
+      expect(r.output).toMatch(/no_manifest_match|not the document/);
+    } finally {
+      docOverride = null;
+    }
   });
 
   it('the builder extracted the inline script + style into the manifest', () => {

@@ -12,12 +12,17 @@
  * 2. fetches the log's checkpoint and entries, and decides with the same code as
  *    the extension (packages/core/src/waict/policy.ts): signed, witnessed,
  *    consistent, logged for this site, not revoked, current;
- * 3. fetches EVERY file the manifest lists and checks its SHA-256.
- * Exit 0 only when all three hold. The built-in trust list is empty — pass
+ * 3. fetches EVERY file the manifest lists and checks its SHA-256;
+ * 4. checks the DOCUMENTS a browser actually navigates to — "/" (the body already
+ *    fetched) and every directory URL whose index.html is listed — with the same
+ *    rule as the extension (`documentVerdict`): a server must not be able to serve
+ *    the honest bytes at /index.html and different HTML at "/".
+ * Exit 0 only when all four hold. The built-in trust list is empty — pass
  * --log-key and --witness-key.
  */
 import { createHash } from 'node:crypto';
 import {
+  documentVerdict,
   evaluate,
   MAX_COSIGNATURE_AGE_SECONDS,
   MIN_WITNESSES,
@@ -88,7 +93,21 @@ async function main(): Promise<void> {
     );
   }
   console.log(bad ? `✗ ${bad} of ${paths.length} served files differ from the release` : `✓ all ${paths.length} served files are the release's bytes`);
-  process.exit(bad ? 1 : 0);
+
+  // 4. The documents a browser navigates to: "/" and every listed directory index.
+  const dirs = new Set<string>(['/']);
+  for (const key of Object.keys(d.manifest.url_hashes)) if (key.endsWith('/index.html')) dirs.add(key.slice(0, -'index.html'.length));
+  let badDocs = 0;
+  for (const dir of dirs) {
+    const r = dir === '/' ? page : await get(encodeURI(dir));
+    const v = documentVerdict(new Uint8Array(r.body), dir, d.manifest);
+    if (r.status !== 200 || !v.ok) {
+      badDocs++;
+      console.log(`✗ document ${dir}: ${r.status !== 200 ? `status ${r.status}` : `${v.ok ? '' : v.reason} — not the document the release lists`}`);
+    }
+  }
+  console.log(badDocs ? `✗ ${badDocs} of ${dirs.size} navigated documents differ from the release` : `✓ all ${dirs.size} navigated documents are the release's`);
+  process.exit(bad || badDocs ? 1 : 0);
 }
 
 main().catch((err: Error) => {
