@@ -27,7 +27,9 @@
  * log that went backwards or forked, a manifest nobody logged — each is blocked.
  */
 import {
+  advanceAnchor,
   ByteBudget,
+  KeyedQueue,
   CappedFetchError,
   classifyInline,
   classifyStyle,
@@ -183,6 +185,9 @@ function notice(origin: string, reason: string, detail: string): Uint8Array {
   );
 }
 
+/** One check at a time per origin, from reading the log anchor to committing it. */
+const originChecks = new KeyedQueue();
+
 /** A refusal raised while judging, carrying its own reason (e.g. `log_too_large`). */
 class Refusal extends Error {
   constructor(
@@ -224,7 +229,7 @@ const encoder = new TextEncoder();
 
 async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
   const origin = originOf(d.url)!;
-  const site = sites.get(origin)!;
+  const siteAtStart = sites.get(origin)!;
   const tabId: number = d.tabId;
   const header = pendingHeader.get(d.requestId) ?? null;
   pendingHeader.delete(d.requestId);
@@ -251,63 +256,72 @@ async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
   } catch (err) {
     return refuse('bad_manifest_url', (err as Error).message);
   }
-  let decision;
-  try {
-    decision = await judge(site, manifestHref);
-  } catch (err) {
-    if (err instanceof Refusal) return refuse(err.reason, err.detail);
-    return refuse('unreachable', `the release's manifest or log could not be read: ${(err as Error).message}`);
-  }
-  if (!decision.ok) {
-    return refuse(decision.reason, decision.detail);
-  }
-  // The document itself must be the release's (WAICT `mode-document`, an active
-  // category). Judged on the RAW bytes as received — before decoding, before the CSP is
-  // injected, and before this page can advance the log anchor or put its manifest on
-  // the subresource accept list below.
-  const dv = documentVerdict(bytes, new URL(d.url).pathname, decision.manifest);
-  if (!dv.ok) {
-    return refuse(dv.reason, dv.reason === 'no_manifest_match' ? 'the page is not the document the release lists' : 'this page is not part of the release');
-  }
-  let html: string;
-  try {
-    html = decoder.decode(bytes);
-  } catch {
-    return refuse('bad_document', 'the page is not valid UTF-8');
-  }
-  const at = afterDoctype(html);
-  if (at < 0) {
-    return refuse('bad_document', 'the page does not start with <!DOCTYPE html>');
-  }
-  const scripts: string[] = [];
-  const styles: string[] = [];
-  for (const el of inlineElements(html)) {
-    if (el.kind === 'script' && (el.external || el.inert)) continue;
-    const v = el.kind === 'script' ? classifyInline(el.body, decision.manifest) : classifyStyle(el.body, decision.manifest);
-    if (!v.ok) {
-      return refuse(el.kind === 'script' ? 'inline_script' : 'inline_style', `an inline ${el.kind} the release does not contain: ${el.body.slice(0, 80)}`);
+  // Per-origin critical section (audit finding 2): from reading the log anchor (judge →
+  // evaluate) through committing it and the accept list. Each check then runs against the
+  // latest committed anchor, so evaluate()'s prefix check makes consistency transitive;
+  // advanceAnchor never lets the stored anchor go backwards or fork.
+  return originChecks.run(origin, async () => {
+    const site = sites.get(origin) ?? siteAtStart;
+    let decision;
+    try {
+      decision = await judge(site, manifestHref);
+    } catch (err) {
+      if (err instanceof Refusal) return refuse(err.reason, err.detail);
+      return refuse('unreachable', `the release's manifest or log could not be read: ${(err as Error).message}`);
     }
-    (el.kind === 'script' ? scripts : styles).push(v.cspHash);
-  }
-  site.state = decision.state;
-  void saveSites();
-  const list = [decision.manifest, ...(accepted.get(origin) ?? []).filter((m) => m !== decision.manifest)].slice(0, 2);
-  accepted.set(origin, list);
-  tabs.set(tabId, {
-    origin,
-    status: 'verified',
-    release: decision.leaf.release,
-    commit: decision.leaf.commit,
-    logSize: decision.state.size,
-    witnesses: decision.witnesses,
-    blocked: [],
-    manifest: decision.manifest,
-    checkedAt: Date.now(),
+    if (!decision.ok) {
+      return refuse(decision.reason, decision.detail);
+    }
+    // The document itself must be the release's (WAICT `mode-document`, an active
+    // category). Judged on the RAW bytes as received — before decoding, before the CSP is
+    // injected, and before this page can advance the log anchor or put its manifest on
+    // the subresource accept list below.
+    const dv = documentVerdict(bytes, new URL(d.url).pathname, decision.manifest);
+    if (!dv.ok) {
+      return refuse(dv.reason, dv.reason === 'no_manifest_match' ? 'the page is not the document the release lists' : 'this page is not part of the release');
+    }
+    let html: string;
+    try {
+      html = decoder.decode(bytes);
+    } catch {
+      return refuse('bad_document', 'the page is not valid UTF-8');
+    }
+    const at = afterDoctype(html);
+    if (at < 0) {
+      return refuse('bad_document', 'the page does not start with <!DOCTYPE html>');
+    }
+    const scripts: string[] = [];
+    const styles: string[] = [];
+    for (const el of inlineElements(html)) {
+      if (el.kind === 'script' && (el.external || el.inert)) continue;
+      const v = el.kind === 'script' ? classifyInline(el.body, decision.manifest) : classifyStyle(el.body, decision.manifest);
+      if (!v.ok) {
+        return refuse(el.kind === 'script' ? 'inline_script' : 'inline_style', `an inline ${el.kind} the release does not contain: ${el.body.slice(0, 80)}`);
+      }
+      (el.kind === 'script' ? scripts : styles).push(v.cspHash);
+    }
+    const step = advanceAnchor(site.state, decision.state);
+    if (!step.ok) return refuse(step.reason, step.detail);
+    site.state = step.state;
+    void saveSites();
+    const list = [decision.manifest, ...(accepted.get(origin) ?? []).filter((m) => m !== decision.manifest)].slice(0, 2);
+    accepted.set(origin, list);
+    tabs.set(tabId, {
+      origin,
+      status: 'verified',
+      release: decision.leaf.release,
+      commit: decision.leaf.commit,
+      logSize: decision.state.size,
+      witnesses: decision.witnesses,
+      blocked: [],
+      manifest: decision.manifest,
+      checkedAt: Date.now(),
+    });
+    setBadge(tabId, 'verified');
+    record({ origin, event: 'verified', release: decision.leaf.release, leaf: decision.leafIndex, size: decision.state.size });
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${verifyPolicy(scripts, styles)}">`;
+    return encoder.encode(html.slice(0, at) + meta + html.slice(at));
   });
-  setBadge(tabId, 'verified');
-  record({ origin, event: 'verified', release: decision.leaf.release, leaf: decision.leafIndex, size: decision.state.size });
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${verifyPolicy(scripts, styles)}">`;
-  return encoder.encode(html.slice(0, at) + meta + html.slice(at));
 }
 
 /** Is this response one the release lists, byte for byte? null = not judged (not code, not listed). */

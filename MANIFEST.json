@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "36f077bca3205f82f2a9fb76e18a7e0d1e4d1b2503674f995f9227b7bff2677a"
+      "sha256": "f37c4caf629aea60360bd33964fb611da01384d53d6db14a23145c4ae17b5609"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -78,7 +78,7 @@
     },
     {
       "path": "packages/core/src/waict/index.ts",
-      "sha256": "71de2c06e2de169555f2c0e0745b015b4a0d8a08c71cde726bf14809a5a5d9ee"
+      "sha256": "db91926014fae8fa42f68397bc1e41ed234218f7d3e86db2f1928eaef32f46aa"
     },
     {
       "path": "packages/core/src/waict/inline.ts",
@@ -331,6 +331,14 @@
     {
       "path": "tests/limits.test.ts",
       "sha256": "ef596cce6dc505e7b8b0ecf9e027bd9601b3b76e6bc4042ed86147ac1fa0bbae"
+    },
+    {
+      "path": "packages/core/src/waict/logAnchor.ts",
+      "sha256": "0d46fc6721b43aad41510deb3bb62dec48fe757f523f4543179da136e42a1696"
+    },
+    {
+      "path": "tests/logAnchor.test.ts",
+      "sha256": "3e231f5d1537b2629e556fbf976cd9622df961798ab19f5ef56136a6cc845155"
     }
   ]
 }
