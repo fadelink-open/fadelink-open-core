@@ -58,7 +58,7 @@
     },
     {
       "path": "packages/core/src/waict/chainProof.ts",
-      "sha256": "2172934721e7a483013a74374f86e7ce458b4d9dded25c567e7c6577a902b9eb"
+      "sha256": "37aed2ff632765fd903f32b1ea3bd16f281f51643cad6468b22e35bf54521ee2"
     },
     {
       "path": "packages/core/src/waict/checkpoint.ts",
@@ -190,7 +190,7 @@
     },
     {
       "path": "tests/waictChainProof.test.ts",
-      "sha256": "42949e862e165d3e174213c4a04624b1231dcf250a3aa1805730da08050902d7"
+      "sha256": "982eb94c7fb3a8b5a44dbf4e94b996badcb56a64a0b75b4ce9874385b688cb92"
     },
     {
       "path": "tests/waictChwpFixture.test.ts",

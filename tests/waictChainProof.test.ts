@@ -20,6 +20,7 @@ import {
   chainNodeTLS,
   chainHash,
   domainKey,
+  isCanonicalHost,
   type ChainNode,
   type WitnessKey,
 } from '@fadelink/core/waict/chainProof';
@@ -286,6 +287,16 @@ describe('WAICT ChainHeadWithProof — adversarial / security', () => {
     const chwp = assemble(head, Uint8Array.of(0, 0, 0), note);
     const r = verifyChainHeadWithProof(chwp, { ...basePolicy, lastAccepted: { tdomain: TDOMAIN, treeSize: N, root: new Uint8Array(32).fill(0x77) } });
     expect(r.status).toBe('rejected'); // NOT 'equivocation' — the conflicting root was never cosigned
+  });
+
+  it('DOMAIN: a non-canonical policy.domain is refused as bad_domain (never rewritten)', () => {
+    for (const d of ['evil@target.example', 'Target.Example', 'target.example:443', 'target.example/x', 'bücher.example', '0x7f.1', '', 'target.example ']) {
+      expect(verifyChainHeadWithProof(buildChwp(), { ...basePolicy, domain: d }), d).toMatchObject({ status: 'rejected', reason: 'bad_domain' });
+    }
+    expect(isCanonicalHost('target.example')).toBe(true);
+    expect(isCanonicalHost('xn--bcher-kva.example')).toBe(true); // the punycode form is canonical
+    expect(isCanonicalHost('127.0.0.1')).toBe(true);
+    expect(verifyChainHeadWithProof(buildChwp(), basePolicy).status).toBe('ok');
   });
 
   it('NO-DOWNGRADE (mixed enrollment): a name enrolled as 0xc6 is NOT satisfied by its bare 0x06 line', () => {

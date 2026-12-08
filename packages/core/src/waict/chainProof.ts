@@ -71,9 +71,30 @@ export function resourceHash(resource: Uint8Array): Uint8Array {
   return sha256(concatBytes(RH_PREFIX, resource));
 }
 
+/**
+ * Is `d` already the canonical host a browser origin carries (WHATWG URL host
+ * serialisation: lower-case, IDNA → punycode, IPv4 normalised)? The verifier does not
+ * REWRITE a domain — it refuses one that is not already canonical, so a hand-typed
+ * `Example.COM`, `evil@good`, `host:443`, `bücher.example` or `0x7f.1` cannot quietly
+ * key a different MPT leaf. A trailing dot is left as the parser keeps it (WG Q8).
+ */
+export function isCanonicalHost(d: string): boolean {
+  if (d.length === 0 || d.length > 253) return false;
+  let u: URL;
+  try {
+    u = new URL(`https://${d}`);
+  } catch {
+    return false;
+  }
+  return (
+    u.hostname === d && u.username === '' && u.password === '' && u.port === '' &&
+    u.pathname === '/' && u.search === '' && u.hash === ''
+  );
+}
+
 /** The 32-byte MPT key for a domain: `SHA-256("waict-kh" ‖ domain)`.
- * NOTE: WAICT does not specify domain normalisation (case/IDNA); callers pass the
- * exact domain bytes WAICT keys on. */
+ * NOTE: WAICT does not specify domain normalisation (case/IDNA); this keys on the
+ * exact bytes. `verifyChainHeadWithProof` first requires `isCanonicalHost(domain)`. */
 export function domainKey(domain: string): Uint8Array {
   return sha256(concatBytes(KH_PREFIX, utf8ToBytes(domain)));
 }
@@ -207,6 +228,8 @@ function sigLine(name: string, keyHash: Uint8Array, body: Uint8Array): string {
  * the module header, enforcing the witness trust policy.
  */
 export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy): ChwpResult {
+  // The caller's domain must already be the canonical browser host (not rewritten).
+  if (!isCanonicalHost(policy.domain)) return { status: 'rejected', reason: 'bad_domain' };
   let parsed: ParsedChwp;
   try {
     parsed = parseChainHeadWithProof(bytes);
