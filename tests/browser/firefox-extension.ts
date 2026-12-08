@@ -1,0 +1,300 @@
+#!/usr/bin/env -S node --import tsx
+/**
+ * REAL-BROWSER tests of the FadeLink Verify extension, in Firefox, over WebDriver BiDi.
+ *
+ *   npm run test:browser            (FIREFOX=/path/to/firefox to choose a binary)
+ *
+ * Opt-in (not part of `npm test`), zero dependencies (Node 22's built-in WebSocket and
+ * Firefox's own BiDi endpoint), and it SKIPS cleanly (exit 0) when no Firefox is found.
+ *
+ * It builds a real release with this project's CLIs (manifest → log → witness), logs it
+ * for the browser's own origin (http://localhost:<port>), bakes that site into a test build
+ * of the extension (`build.mjs --preset`), installs it as a temporary add-on in a fresh
+ * headless profile, then checks — by reading the DOM — what the extension actually does:
+ *
+ *   1. an honest page is verified (the extension's CSP <meta> is injected; scripts run);
+ *   2. a modified "/" is blocked            → notice `no_manifest_match`      (V1)
+ *   3. an absolute manifest URL is blocked  → notice `bad_manifest_url`       (F1)
+ *   4. a tampered script is blocked         → notice `modified_file`
+ *   5. a cross-origin iframe never loads    (`frame-src 'self'`; the other server sees 0 hits)
+ *   6. a service worker at a non-/sw.js path cannot register                   (F2)
+ *      — with a CONTROL: the same registration on a non-enrolled origin succeeds.
+ *
+ * Exit 0 only if every check passes. Run order matters: the service-worker check is last
+ * (if it ever registered, it could serve later pages).
+ */
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, extname, resolve } from 'node:path';
+import { DEFAULT_LOG_PATH, MANIFEST_PREFIX, manifestResponse, waictHeaderValue } from '../../packages/core/src/waict/index';
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const SCRIPTS = join(ROOT, 'scripts');
+
+function findFirefox(): string | null {
+  if (process.env.FIREFOX) return existsSync(process.env.FIREFOX) ? process.env.FIREFOX : null;
+  for (const name of ['firefox-esr', 'firefox']) {
+    const r = spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' });
+    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+  }
+  return null;
+}
+const FIREFOX = findFirefox();
+if (!FIREFOX) {
+  console.log('SKIP: no Firefox found (set FIREFOX=/path/to/firefox).');
+  process.exit(0);
+}
+
+const work = mkdtempSync(join(tmpdir(), 'flv-browser-'));
+const site = join(work, 'site');
+const build = join(work, 'build');
+const logDir = join(work, 'logdir');
+let ff: ChildProcess | null = null;
+const servers: Server[] = [];
+function cleanup() {
+  try { ff?.kill('SIGKILL'); } catch { /* gone */ }
+  for (const s of servers) { try { s.closeAllConnections?.(); s.close(); } catch { /* closed */ } }
+  rmSync(work, { recursive: true, force: true });
+}
+process.on('exit', cleanup);
+
+const run = (script: string, args: string[]) => {
+  const r = spawnSync('node', ['--import', 'tsx', join(SCRIPTS, script), ...args], { cwd: ROOT, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`${script} ${args[0]} failed: ${r.stderr || r.stdout}`);
+  return r.stdout;
+};
+const vkeyOf = (out: string) => out.trim().split('\n').map((l) => l.trim()).filter(Boolean).at(-1)!;
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+
+// ---- 1. Two servers: the enrolled site, and a different origin for the frame check. ----
+let docOverride: string | null = null;
+let headerOverride: string | null = null;
+const fileOverrides: Record<string, string> = {};
+let otherHits = 0;
+let siteWorkerHits = 0; // requests for /worker-sw.js that REACHED the enrolled site's server
+let controlWorkerHeader: string | undefined; // the Service-Worker header Firefox sent on the control origin
+const listen = (s: Server) => new Promise<number>((r) => s.listen(0, () => r((s.address() as AddressInfo).port)));
+
+// The other origin also hosts the SAME service-worker page as a CONTROL: it is not enrolled,
+// so the extension leaves it alone — registration there must SUCCEED, which shows the
+// enrolled-origin rejection is the extension's doing, not a profile without workers.
+const other = createServer((req, res) => {
+  const url = (req.url ?? '/').split('?')[0]!;
+  if (url === '/frame') {
+    otherHits++;
+    res.writeHead(200, { 'content-type': 'text/html' });
+    return res.end('<!doctype html><p>third-party frame</p>');
+  }
+  const local = join(site, url.replace(/^\//, ''));
+  if (url === '/worker-sw.js') controlWorkerHeader = String(req.headers['service-worker'] ?? '');
+  if (['/sw.html', '/sw-test.js', '/worker-sw.js'].includes(url) && existsSync(local)) {
+    res.writeHead(200, { 'content-type': TYPES[extname(url)] ?? 'text/plain' });
+    return res.end(readFileSync(local));
+  }
+  res.writeHead(404);
+  res.end('not found');
+});
+servers.push(other);
+
+let ORIGIN = '';
+const siteServer = createServer((req, res) => {
+  const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+  const entries = JSON.parse(readFileSync(join(logDir, 'entries.json'), 'utf8')) as string[];
+  const checkpoint = readFileSync(join(logDir, 'checkpoint'), 'utf8');
+  const manifestText = readFileSync(join(build, 'waict', 'manifest.json'), 'utf8').trim();
+  const { body, id } = manifestResponse(manifestText, entries, checkpoint, ORIGIN);
+  const send = (status: number, buf: string | Buffer, headers: Record<string, string> = {}) => {
+    res.writeHead(status, headers);
+    res.end(buf);
+  };
+  const page = (buf: string | Buffer) =>
+    send(200, buf, { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': headerOverride ?? waictHeaderValue(id) });
+  if (url === `${MANIFEST_PREFIX}${id}`) return send(200, body, { 'content-type': 'text/plain' });
+  if (url === `${DEFAULT_LOG_PATH}/checkpoint`) return send(200, checkpoint);
+  if (url === `${DEFAULT_LOG_PATH}/entries`) return send(200, readFileSync(join(logDir, 'entries.json')));
+  if (url === '/worker-sw.js') siteWorkerHits++;
+  if (url === '/') return page(docOverride ?? readFileSync(join(site, 'index.html')));
+  if (url in fileOverrides) return send(200, fileOverrides[url]!, { 'content-type': TYPES[extname(url)] ?? 'application/octet-stream' });
+  const local = join(site, url.replace(/^\//, ''));
+  if (!local.startsWith(site) || !existsSync(local)) return send(404, 'not found');
+  if (extname(url) === '.html') return page(readFileSync(local));
+  return send(200, readFileSync(local), { 'content-type': TYPES[extname(url)] ?? 'application/octet-stream' });
+});
+servers.push(siteServer);
+
+async function main() {
+  const otherPort = await listen(other);
+  const sitePort = await listen(siteServer);
+  ORIGIN = `http://localhost:${sitePort}`;
+  const OTHER = `http://127.0.0.1:${otherPort}`;
+
+  // ---- 2. The release: pages + scripts, committed, built, logged FOR THIS ORIGIN, witnessed. ----
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, 'index.html'),
+    '<!doctype html><html><head><style>body{color:#111}</style></head><body><h1>verified-page</h1>' +
+    '<script>document.body.dataset.inline="ran"</script><script src="/app.js"></script></body></html>');
+  writeFileSync(join(site, 'app.js'), 'document.body.dataset.app = "ran";\n');
+  writeFileSync(join(site, 'frame.html'),
+    `<!doctype html><html><body><h1>frame-test</h1><iframe src="${OTHER}/frame"></iframe></body></html>`);
+  writeFileSync(join(site, 'sw.html'), '<!doctype html><html><body><h1>sw-test</h1><script src="/sw-test.js"></script></body></html>');
+  writeFileSync(join(site, 'sw-test.js'),
+    '(async () => { const b = document.body; if (!("serviceWorker" in navigator)) { b.dataset.sw = "unavailable"; return; }\n' +
+    '  try { await navigator.serviceWorker.register("/worker-sw.js"); b.dataset.sw = "registered"; }\n' +
+    '  catch (e) { b.dataset.sw = "rejected:" + (e && e.name); } })();\n');
+  writeFileSync(join(site, 'worker-sw.js'), 'self.addEventListener("fetch", () => {});\n');
+  const git = (...a: string[]) => spawnSync('git', ['-C', site, ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  git('config', 'user.email', 'browser@example.test');
+  git('config', 'user.name', 'browser-test');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'browser test site');
+  run('waict-manifest.ts', ['--dir', site, '--out', build]);
+  const logVkey = vkeyOf(run('waict-log.ts', ['new-key', '--name', 'log.browser.test/releases', '--out', join(work, 'log-key'), '--alg', 'hybrid']));
+  const witnessVkey = vkeyOf(run('waict-witness.ts', ['new-key', '--name', 'witness.browser.test', '--out', join(work, 'witness-key')]));
+  run('waict-log.ts', ['append', '--key', join(work, 'log-key'), '--origin', ORIGIN, '--dist', build, '--log', logDir, '--allow-unreproducible']);
+  run('waict-witness.ts', ['cosign', '--key', join(work, 'witness-key'), '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', logDir]);
+
+  // ---- 3. A test build of the extension with this site enrolled. ----
+  const preset = join(work, 'sites.json');
+  writeFileSync(preset, JSON.stringify([{ origin: ORIGIN, logKeys: [logVkey], witnessKeys: [witnessVkey] }]));
+  const ext = join(work, 'ext');
+  const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', ext, '--preset', preset], { cwd: ROOT, encoding: 'utf8' });
+  if (b.status !== 0) throw new Error(`extension build failed: ${b.stderr}`);
+
+  // ---- 4. Headless Firefox, a fresh profile, BiDi. ----
+  const profile = join(work, 'profile');
+  mkdirSync(profile);
+  writeFileSync(join(profile, 'user.js'), [
+    'user_pref("dom.security.https_first", false);',
+    'user_pref("dom.security.https_only_mode", false);',
+    'user_pref("browser.shell.checkDefaultBrowser", false);',
+  ].join('\n'));
+  ff = spawn(FIREFOX!, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const wsUrl = await new Promise<string>((res, rej) => {
+    let buf = '';
+    const onData = (d: Buffer) => {
+      buf += d.toString();
+      const m = /WebDriver BiDi listening on (ws:\/\/\S+)/.exec(buf);
+      if (m) res(m[1]!);
+    };
+    ff!.stderr!.on('data', onData);
+    ff!.stdout!.on('data', onData);
+    ff!.on('exit', (c) => rej(new Error(`firefox exited ${c}: ${buf.slice(-300)}`)));
+  });
+  const ws = new WebSocket(`${wsUrl}/session`);
+  await new Promise<void>((r, j) => { ws.onopen = () => r(); ws.onerror = () => j(new Error('BiDi socket error')); });
+  let nextId = 0;
+  const pending = new Map<number, (m: any) => void>();
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(String(ev.data));
+    if (typeof m.id === 'number' && pending.has(m.id)) { pending.get(m.id)!(m); pending.delete(m.id); }
+  };
+  const bidi = (method: string, params: object = {}) =>
+    new Promise<any>((res, rej) => {
+      const id = ++nextId;
+      pending.set(id, (m) => (m.type === 'success' ? res(m.result) : rej(new Error(`${method}: ${m.error} ${m.message ?? ''}`))));
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+
+  await bidi('session.new', { capabilities: {} });
+  await bidi('webExtension.install', { extensionData: { type: 'path', path: ext } });
+  const tree = await bidi('browsingContext.getTree', {});
+  const context: string = tree.contexts[0].context;
+
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const STATE = `JSON.stringify({
+    blocked: document.querySelector('[data-fadelink-verify-blocked]')?.getAttribute('data-fadelink-verify-blocked') ?? null,
+    csp: [...document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map((m) => m.content).join(' | ') || null,
+    h1: document.querySelector('h1')?.textContent ?? null,
+    inline: document.body?.dataset.inline ?? null,
+    app: document.body?.dataset.app ?? null,
+    sw: document.body?.dataset.sw ?? null,
+  })`;
+  const state = async () => {
+    try {
+      const r = await bidi('script.evaluate', { expression: STATE, target: { context }, awaitPromise: false });
+      return JSON.parse(r.result.value) as Record<string, string | null>;
+    } catch {
+      return {} as Record<string, string | null>; // mid-navigation
+    }
+  };
+  const go = async (path: string) => {
+    try { await bidi('browsingContext.navigate', { context, url: `${ORIGIN}${path}`, wait: 'complete' }); } catch { /* a reload may interrupt */ }
+  };
+  const waitFor = async (pred: (s: Record<string, string | null>) => boolean, ms = 15000) => {
+    const t0 = Date.now();
+    let s = await state();
+    while (!pred(s) && Date.now() - t0 < ms) { await sleep(250); s = await state(); }
+    return s;
+  };
+  const verified = (s: Record<string, string | null>) => !s.blocked && !!s.csp && s.csp.includes("frame-src 'self'");
+
+  // Let the extension load its preset sites before the first navigation.
+  await sleep(1500);
+
+  const results: Array<{ name: string; pass: boolean; detail: string }> = [];
+  const check = (name: string, pass: boolean, detail: string) => results.push({ name, pass, detail });
+
+  // 1. honest page
+  await go('/');
+  let s = await waitFor((x) => verified(x) && x.app === 'ran');
+  check('honest page is verified and runs', verified(s) && s.h1 === 'verified-page' && s.inline === 'ran' && s.app === 'ran', JSON.stringify(s));
+
+  // 2. modified "/" (V1)
+  docOverride = '<!doctype html><html><body><form action="/collect"><input name="passphrase"></form></body></html>';
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  check('modified "/" is blocked (no_manifest_match)', s.blocked === 'no_manifest_match', JSON.stringify(s));
+  docOverride = null;
+
+  // 3. absolute manifest URL (F1)
+  headerOverride = 'max-age=300, mode-script=report, manifest="https://elsewhere.example/.well-known/waict/m/x"';
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  check('absolute manifest URL is blocked (bad_manifest_url)', s.blocked === 'bad_manifest_url', JSON.stringify(s));
+  headerOverride = null;
+
+  // 4. tampered script
+  fileOverrides['/app.js'] = 'document.body.dataset.app = "evil";\n';
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  check('tampered script is blocked (modified_file), never runs', s.blocked === 'modified_file' && s.app !== 'evil', JSON.stringify(s));
+  delete fileOverrides['/app.js'];
+
+  // 5. cross-origin frame
+  otherHits = 0;
+  await go('/frame.html');
+  s = await waitFor((x) => verified(x) && x.h1 === 'frame-test');
+  await sleep(1500);
+  check('cross-origin iframe never loads (frame-src)', verified(s) && s.h1 === 'frame-test' && otherHits === 0, `${JSON.stringify(s)} otherHits=${otherHits}`);
+
+  // 6. service worker at a non-/sw.js path (F2) — LAST
+  await go('/sw.html');
+  s = await waitFor((x) => !!x.sw);
+  // Zero hits on the server = the fetch was cancelled BEFORE it was sent, i.e. in
+  // onBeforeSendHeaders, whose only cancel condition is a visible Service-Worker header.
+  await sleep(500);
+  const swPass = verified(s) && !!s.sw && s.sw.startsWith('rejected') && siteWorkerHits === 0;
+  check('service worker at /worker-sw.js cannot register (F2), cancelled before send', swPass, `${JSON.stringify(s)} siteWorkerHits=${siteWorkerHits}`);
+
+  // 6b. CONTROL: the same page on the NON-enrolled origin registers fine.
+  try { await bidi('browsingContext.navigate', { context, url: `${OTHER}/sw.html`, wait: 'complete' }); } catch { /* ignore */ }
+  s = await waitFor((x) => !!x.sw);
+  check('control: the same worker registers on a NON-enrolled origin, with a Service-Worker header',
+    s.sw === 'registered' && !s.csp && controlWorkerHeader === 'script', `${JSON.stringify(s)} header=${JSON.stringify(controlWorkerHeader)}`);
+
+  ws.close();
+  console.log(`\nFirefox: ${FIREFOX}`);
+  for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name}\n      ${r.detail}`);
+  const failed = results.filter((r) => !r.pass).length;
+  console.log(`\n${results.length - failed}/${results.length} browser checks passed`);
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error('browser harness error:', e);
+  process.exit(2);
+});

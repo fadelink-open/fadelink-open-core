@@ -57,7 +57,7 @@ default; an operator enrols the log and witness keys they choose.
 | `extensions/fadelink-verify/` | The `Integrity-Policy-WAICT-v1` verifier (Firefox extension). **Origin- and path-generic:** it watches all sites, a release build bakes in **no** trusted sites, and each enrolled site brings its own log keys and (optionally) its own `logPath` — the default is the neutral `/.well-known/transparency/v1`; nothing vendor-specific is hard-coded. Maintained by FadeLink (hence the name), but **not** FadeLink-locked. `PROTOCOL.md` lists the remaining conformance gap (aligning the composite-signature id with the IETF LAMPS draft). |
 | `scripts/` | The **whole chain, as CLIs**: `waict-manifest.ts` (build a manifest + build stamp from *any* directory of static files — framework-agnostic), `waict-log.ts` (mint a log key, append a release, revoke one), `waict-witness.ts` (independent witness cosignatures, classical `0x04` or `--alg hybrid` post-quantum `0xc4`), `verify-release.ts` (check a live site from outside, the way the browser extension does), `check-sync.mjs` (integrity), `gen-vectors.ts` (regenerate the conformance vectors), and `independent-verifier.mjs` (a from-scratch verifier that imports **no** core code). |
 | `SPEC.md` + `vectors/` | The **normative wire-format spec** (keys, signed notes, the `0xc0` hybrid signature, checkpoints, cosignatures, the Merkle tree, the manifest, the serving contract, and the verify algorithm) and **language-neutral conformance vectors** any implementation can check itself against. |
-| `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM, log-path, **conformance-vector** and **independent-verifier** suites **and a full end-to-end test** (`waictEndToEnd.test.ts`: build → mint → log → cosign → serve → verify, plus five refusal cases) — 341 tests — with the known-good composite checkpoint fixture. |
+| `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM, log-path, **conformance-vector** and **independent-verifier** suites **and a full end-to-end test** (`waictEndToEnd.test.ts`: build → mint → log → cosign → serve → verify, plus its refusal cases) — 354 tests — with the known-good composite checkpoint fixture; and `tests/browser/` (the extension in a real Firefox, opt-in). |
 
 **Deliberately not here:** the FadeLink chat/file-transfer/calling product, the
 relay server, the business/workspace edition, monetisation, and anything that is
@@ -71,10 +71,11 @@ to be public — and it is what lets the claim be independently checked.
 ```bash
 npm ci                 # reproducible install from the pinned lockfile
 
-npm test               # 1. all suites, incl. the end-to-end chain — 74/74
+npm test               # 1. all suites, incl. the end-to-end chain — 354/354
 npm run typecheck      # 2. the core type-checks on its own
 npm run build:verify   # 3. build the verifier extension (load via about:debugging)
 npm run check-sync     # 4. release-file integrity: files match MANIFEST.json
+npm run test:browser   # 5. opt-in: the extension in a real headless Firefox (skips if none)
 ```
 
 **Or run the whole chain by hand, for any directory of static files:**

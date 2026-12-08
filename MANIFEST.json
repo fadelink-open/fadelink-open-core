@@ -343,6 +343,10 @@
     {
       "path": "scripts/bench-evaluate.ts",
       "sha256": "4108b17647f238bd6a814c74b023dccdfcac641fce303443f0591e754b69a14e"
+    },
+    {
+      "path": "tests/browser/firefox-extension.ts",
+      "sha256": "865aee0757abec2987a7b3b9ed4cbc6031ecbbbf29aeaf650c42f5163b0d9560"
     }
   ]
 }
