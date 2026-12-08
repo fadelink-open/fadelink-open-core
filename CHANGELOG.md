@@ -4,6 +4,31 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.9.0-draft
+- **Honest-gaps pass + conformance vectors for the vector-less layers.** Addressed the
+  documented gaps directly, fixing what is fixable in scope and reframing the rest
+  accurately rather than faking closure:
+  - **WAICT integrity coverage** reframed: the synthesised CSP (no `unsafe-eval`,
+    `wasm-unsafe-eval`, `unsafe-hashes`, or `unsafe-inline` in `script-src`; `object-src
+    'none'`; `base-uri 'none'`) makes eval, wasm, inline handlers, objects and
+    external/other-origin scripts **fail-closed**, and service workers *are* unregistered
+    and sub-frames *are* filtered. The gap is **compatibility** with WAICT's extra hash
+    *categories*, not a security hole. (Corrected an earlier list that wrongly called
+    SW/iframes unimplemented.)
+  - **Larger-`N` fork**: documented the witness quorum as the *designed* defence and
+    filed **Q10** (does WAICT define a cross-version consistency proof; what must a
+    witness check?).
+  - **Vectors (gap with real code leverage)**: promoted the frozen `ChainHeadWithProof`
+    and `waict-cosignature` fixtures to `vectors/waict-chwp/` and
+    `vectors/waict-cosignature/` with provenance (self-generated, NOT upstream); the
+    from-scratch `independent-verifier.mjs` (no core imports) now re-verifies the
+    `0x06`/`0xc6` cosignature vectors. Filed **Q11** requesting official vectors and
+    offering these. Honest framing: consistency evidence, not cross-implementation interop.
+  - Not fixable in scope and left documented: independent third-party audit (roadmap);
+    the own-log `0x04` witness cosignatures (closing it needs main-upstream crypto);
+    no live WAICT service.
+- **Tests 286 → 289** (independent cosignature-vector checks). check-sync 63 → 67 files.
+
 ## v0.8.0-draft
 - **Second red-team round — equivocation detection + hardening.** Advisor-guided, plus
   an adversarial pass by a **local model** (Ollama `gemma3:4b`) run on the author's own

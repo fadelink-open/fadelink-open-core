@@ -55,5 +55,23 @@ points read as cross-file staleness between `merkle-patricia-tree.md` (updated
 9. **Resource bytes.** `resource_hash = SHA-256("waict-rh" ‖ r)` (L95) does not define,
    for a web app, what `r` is — e.g. the manifest bytes (line 0 of the manifest response)?
 
+10. **Cross-version consistency and what a witness checks.** The prefix tree is a
+    snapshot keyed by domain, not an append-only log, so two roots at tree sizes `N` and
+    `N+k` have no defined relation. (a) Is there (or should there be) a **consistency
+    proof** between prefix-tree roots at different sizes, so a monitor can detect a log
+    that forks to a *larger* size on an incompatible history? (b) What MUST a **witness**
+    verify before cosigning a prefix-tree root — append-only/consistency against the root
+    it last cosigned, or only a signature over the current root? Today a client's only
+    defence against a same-size split is the witness quorum (plus monotonicity on `N`);
+    a larger-`N` fork is undetectable without (a).
+
+11. **Test vectors.** The drafts publish known-answer tests for the Merkle-Patricia tree
+    (which we pass, byte-for-byte) but none for `ChainHeadWithProof` or for
+    `waict-cosignature/v1`. Could the WG publish KATs for those two? Until then we have
+    frozen, self-generated verify-only vectors (`vectors/waict-chwp/`,
+    `vectors/waict-cosignature/`) under the reading in (1)/(2)/(5), checked by both the
+    reference and a from-scratch verifier that shares no code with it — **consistency**
+    evidence, not cross-implementation interop. They are offered as a starting point.
+
 A reference implementation of the CHWP verifier under our reading of (1), (2) and (5),
 with the first end-to-end CHWP test vector, is available if useful.

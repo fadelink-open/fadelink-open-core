@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.8.0-draft)
+# Security review — FadeLink Open Core (v0.9.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **286 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **289 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -82,18 +82,33 @@ backward-compatible; no main-upstream file was touched.
   `0x04` witness cosignatures, so its anti-split-view guarantee is **not** yet
   post-quantum. The WAICT-format path (`0xc6`) is. Making the RFC-6962 path PQ would
   touch `cosignature.ts` / `policy.ts`, which are **main-upstream** (out of scope here).
-- **WAICT integrity coverage.** `inline_js`/`eval`/`event_handler`/`wasm`/`fallback`
-  hashes, Service-Worker invalidation, same-origin iframes, the tombstone *manifest*
-  (integrity layer), and `max-age` enforcement-persistence are not implemented.
+- **WAICT integrity coverage — security is fail-closed; compatibility is partial.**
+  The CSP synthesised for a verified page is `script-src 'self' <approved-hashes>;
+  style-src 'self' <hashes>; style-src-attr 'unsafe-inline'; worker-src 'self';
+  object-src 'none'; base-uri 'none'` — with **no** `unsafe-eval`, `wasm-unsafe-eval`,
+  `unsafe-hashes`, or `unsafe-inline` in `script-src`. So `eval`/`new Function`,
+  WebAssembly compilation, inline event handlers, `<object>`/plugins, `<base>`
+  injection and external/other-origin scripts are **blocked**; same-origin script bytes
+  (including dynamic `import()`) are SHA-256-filtered against the manifest; the enrolled
+  site's **service worker is unregistered** and its caches emptied; and **sub-frames
+  are filtered**. (SW invalidation and iframes *are* implemented — an earlier draft of
+  this list wrongly said otherwise.) What is *partial* is **compatibility** with WAICT's
+  extra hash **categories** (`inline_js`/`eval`/`event_handler`/`wasm`/`fallback`): the
+  extension does not individually allowlist them, so a page that depends on them
+  **breaks (is refused) rather than running** — a feature-coverage gap, not a security
+  hole. Genuinely unimplemented: the integrity-layer tombstone *manifest* and `max-age`
+  enforcement-persistence.
 - **Domain separation of keys.** `0xc0` and `0xc6` derive their Ed25519 half from the
   same seed with the same HKDF salt. Recommend a distinct seed (or salt) per role.
 - **CHWP layer above the primitive.** `ChainNode` key-derivation transport, and the
   `asset_hosts_hash` serialization widths, rest on assumptions (filed as clarifications).
 - **Fork at a *larger* tree size.** Equivocation detection (finding #8) covers a conflict
-  at the *same* `N`. A log that forks to a *larger* `N` on an incompatible history is not
-  caught by the monotonicity anchor; detecting that needs a consistency proof between the
-  anchored head and the new one (not yet implemented). The witness quorum is the only
-  defense there today. §10's own-log `forked` reason is broader than this WAICT-path check.
+  at the *same* `N`. Catching a fork to a *larger* `N` on an incompatible history needs a
+  **consistency proof** between the anchored head and the new one — a format WAICT's
+  prefix-tree draft does not define (filed as a clarification, Q10). Absent that, the
+  **witness quorum is the designed defense**, exactly as in any witnessed transparency
+  log: a split view can only be presented if a quorum of trusted witnesses cosigned the
+  conflicting head. §10's own-log `forked` reason is broader than this WAICT-path check.
 - **Domain normalization.** `domainKey` does not canonicalize case/IDNA — it keys on
   the exact domain bytes, mirroring WAICT's own silence on normalization. A mismatch
   fails closed (inclusion fails); it is not a bypass. Flagged inline and as a
@@ -101,9 +116,15 @@ backward-compatible; no main-upstream file was touched.
 - **Supply chain.** CI action SHAs are unpinned, CI has never run (no remote), and
   commit history carries a `Claude-Session` trailer on **13 commits** — all to resolve
   before publishing.
-- **Not covered.** No live WAICT transparency service was exercised; WAICT ships no
-  upstream `ChainHeadWithProof` or cosignature test vectors, so those paths are
-  spec-text-only.
+- **No upstream CHWP/cosignature vectors; no live service.** WAICT ships KATs only for
+  the Merkle-Patricia tree (which we pass cross-implementation). For
+  `ChainHeadWithProof` and `waict-cosignature` there are none, so we publish frozen,
+  self-generated verify-only vectors (`vectors/waict-chwp/`, `vectors/waict-cosignature/`,
+  with provenance) under the documented reading. The cosignature vectors are re-verified
+  by a from-scratch verifier that shares no code with the reference
+  (`tests/independentConsumer.test.ts`) — **consistency** evidence, not interop; official
+  vectors are requested from the WG (clarifications Q11). No live WAICT transparency
+  service was exercised (none exists to test against).
 
 ## Checked and found solid
 

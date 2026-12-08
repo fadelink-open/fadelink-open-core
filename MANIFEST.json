@@ -134,7 +134,7 @@
     },
     {
       "path": "scripts/independent-verifier.mjs",
-      "sha256": "bbc0a6bd64730445d8097a91754ca51cdc9eb8bf69c17b1deb0e97dd08eacc95"
+      "sha256": "c0170167be392679825dd50cf072d087cd628fe7e6514272a081f671a3709bae"
     },
     {
       "path": "scripts/verify-release.ts",
@@ -174,7 +174,7 @@
     },
     {
       "path": "tests/independentConsumer.test.ts",
-      "sha256": "f83a6866e6e61ce144e2d1a81493cd2d1ab4bdc9d7bae36565531350bd4991a9"
+      "sha256": "958eab85c31f86b201242be4a0db92e42ff840c22a3c39ab9216b7848442f191"
     },
     {
       "path": "tests/logUrl.test.ts",
@@ -259,6 +259,22 @@
     {
       "path": "vectors/wycheproof-ed25519-strict/vectors.json",
       "sha256": "65b057c95ab43734455bdd0081bf365bc87140043f908023d8b47b942049a482"
+    },
+    {
+      "path": "vectors/waict-cosignature/PROVENANCE.md",
+      "sha256": "ea65d93cbde4a7136c63fde55508960a3272dd50da1ac13bfebe1e63ce4175e3"
+    },
+    {
+      "path": "vectors/waict-cosignature/vectors.json",
+      "sha256": "e02d76318c0fdba2f6433452d4de28bf8aa2f6932cda63b9fe7d2c42ff264788"
+    },
+    {
+      "path": "vectors/waict-chwp/PROVENANCE.md",
+      "sha256": "4f21132be77452805aa2caa15d0c30d2e032dfcbd89278816e5a2f43911ee7b9"
+    },
+    {
+      "path": "vectors/waict-chwp/vectors.json",
+      "sha256": "266664b730e67a674b245fec95093dcd4dc5428ab082d105ed3d1549c32ebe43"
     }
   ]
 }

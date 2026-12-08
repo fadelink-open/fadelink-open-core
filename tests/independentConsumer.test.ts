@@ -33,3 +33,26 @@ describe('independent verifier agrees with the reference (no core import)', () =
     expect(hx(iv.rootHash([]))).toBe(V.merkle.empty_root_hex);
   });
 });
+
+describe('independent verifier agrees on the WAICT cosignature vectors (0x06 + 0xc6)', () => {
+  const C = JSON.parse(readFileSync(new URL('../vectors/waict-cosignature/vectors.json', import.meta.url), 'utf8'));
+  const b64 = (s: string) => new Uint8Array(Buffer.from(s, 'base64'));
+  const edKey = { name: C.name, pub: b64(C.ed25519PubBase64) };
+  const hyKey = { name: C.name, pub: b64(C.hybridPubBase64) };
+
+  it('verifies the classical 0x06 line', () => {
+    expect(iv.verifyWaictCosigEd25519(C.ed25519Line, edKey, C.tdomain, C.treeSize, C.rootBase64)).toBe(true);
+  });
+
+  it('verifies the post-quantum 0xc6 hybrid line (both halves)', () => {
+    expect(iv.verifyWaictCosigHybrid(C.hybridLine, hyKey, C.tdomain, C.treeSize, C.rootBase64)).toBe(true);
+  });
+
+  it('rejects a wrong root, a wrong tree size, and the no-downgrade case', () => {
+    const otherRoot = Buffer.from(new Uint8Array(32).fill(0xcd)).toString('base64');
+    expect(iv.verifyWaictCosigEd25519(C.ed25519Line, edKey, C.tdomain, C.treeSize, otherRoot)).toBe(false);
+    expect(iv.verifyWaictCosigHybrid(C.hybridLine, hyKey, C.tdomain, C.treeSize + 1, C.rootBase64)).toBe(false);
+    // NO-DOWNGRADE: a bare 0x06 line is never accepted under the hybrid verifier.
+    expect(iv.verifyWaictCosigHybrid(C.ed25519Line, hyKey, C.tdomain, C.treeSize, C.rootBase64)).toBe(false);
+  });
+});

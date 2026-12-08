@@ -84,3 +84,49 @@ export function rootHash(leaves) {
   const k = split(leaves.length);
   return nodeHash(rootHash(leaves.slice(0, k)), rootHash(leaves.slice(k)));
 }
+
+// --- WAICT `waict-cosignature/v1` (0x06) and the post-quantum hybrid (0xc6) ---
+// Written from SPEC.md §12 / the clarifications; imports nothing from packages/core.
+const ALG_WAICT_COSIG = 0x06;
+const ALG_WAICT_COSIG_HYBRID = 0xc6;
+const MLDSA_COSIG_CTX = utf8('fadelink/waict-cosignature-hybrid/v1');
+const MLDSA65_PUB = 1952, MLDSA65_SIG = 3309;
+const mldsaExternalCosig = (m) => cat(new Uint8Array([0x00, MLDSA_COSIG_CTX.length]), MLDSA_COSIG_CTX, m);
+
+/** The exact bytes a witness cosigns. */
+export function waictCosignedMessage(timestamp, tdomain, treeSize, rootBase64) {
+  return utf8(`waict-cosignature/v1\ntime ${timestamp}\n${tdomain}/prefix-tree\n${treeSize}\n${rootBase64}\n`);
+}
+
+/** `— <name> base64(keyHash4 ‖ u64be(time) ‖ sig)` → {name, body}. */
+function parseCosignLine(line) {
+  const rest = line.replace(/\n$/, '').slice('— '.length);
+  const sp = rest.indexOf(' ');
+  if (sp < 0) return null;
+  return { name: rest.slice(0, sp), body: fromB64(rest.slice(sp + 1)) };
+}
+const readTime = (body) => Number(new DataView(body.buffer, body.byteOffset + 4, 8).getBigUint64(0, false));
+
+/** Verify a classical 0x06 cosignature line against a 32-byte Ed25519 key. */
+export function verifyWaictCosigEd25519(line, key, tdomain, treeSize, rootBase64) {
+  const p = parseCosignLine(line);
+  if (!p || p.name !== key.name || p.body.length !== 4 + 8 + ED_SIG) return false;
+  if (!eq(p.body.slice(0, 4), keyHash(key.name, ALG_WAICT_COSIG, key.pub))) return false;
+  const msg = waictCosignedMessage(readTime(p.body), tdomain, treeSize, rootBase64);
+  try { return ed25519.verify(p.body.slice(12, 12 + ED_SIG), msg, key.pub, { zip215: false }); } catch { return false; }
+}
+
+/** Verify a post-quantum 0xc6 hybrid cosignature line against the 1984-byte composite key (both halves). */
+export function verifyWaictCosigHybrid(line, key, tdomain, treeSize, rootBase64) {
+  const p = parseCosignLine(line);
+  if (!p || p.name !== key.name || p.body.length !== 4 + 8 + ED_SIG + MLDSA65_SIG) return false;
+  if (key.pub.length !== ED_PUB + MLDSA65_PUB) return false;
+  if (!eq(p.body.slice(0, 4), keyHash(key.name, ALG_WAICT_COSIG_HYBRID, key.pub))) return false;
+  const msg = waictCosignedMessage(readTime(p.body), tdomain, treeSize, rootBase64);
+  const edSig = p.body.slice(12, 12 + ED_SIG);
+  const mldsaSig = p.body.slice(12 + ED_SIG, 12 + ED_SIG + MLDSA65_SIG);
+  try {
+    return ed25519.verify(edSig, msg, key.pub.slice(0, ED_PUB), { zip215: false })
+      && ml_dsa65.verify(key.pub.slice(ED_PUB, ED_PUB + MLDSA65_PUB), mldsaExternalCosig(msg), mldsaSig);
+  } catch { return false; }
+}
