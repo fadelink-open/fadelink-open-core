@@ -1,10 +1,13 @@
 # Security review — FadeLink Open Core (v0.7.0-draft)
 
-**What this is, and is not.** This is a **self-review by the author plus one
-independent AI reviewer**, backed by the test batteries below. It is **not** the
-independent third-party cryptographic audit the project still needs (that is the
-fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). Dated 2026-12-08,
-against the `waict-wg` drafts at upstream commit `174a2d5`.
+**What this is, and is not.** This is an **advisor-guided self-review by the author**,
+backed by the test batteries below. An independent AI-reviewer pass was started in
+parallel but **did not complete** — it hit the account's 5-hour API rate limit and
+stopped mid-work; its two partial leads were checked by hand (see "Independent
+reviewer" below) and neither held. This is therefore **not** the independent
+third-party cryptographic audit the project still needs (that is the fellowship
+roadmap item in `PROTOCOL.md` / the LOI's Q4). Dated 2026-12-08, against the
+`waict-wg` drafts at upstream commit `174a2d5`.
 
 ## Threat model
 
@@ -34,7 +37,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 | # | Severity | Finding | Fix |
 |---|---|---|---|
-| 1 | **Critical** | **Tombstone kill switch.** `verifyChainHeadWithProof` returned `tombstone` *before* inclusion/cosignature checks, so a forged all-zero-resource CHWP with junk proof + junk signature disabled WAICT for a target. | Tombstone is now honoured **only after** inclusion + cosignatures + freshness all pass. Regression test added; filed as Q0 to the WG. |
+| 1 | **Critical** | **Tombstone kill switch.** `verifyChainHeadWithProof` returned `tombstone` *before* inclusion/cosignature checks, so a forged all-zero-resource CHWP with junk proof + junk signature disabled WAICT for a target. | Tombstone is now honoured **only after** inclusion + cosignatures + freshness all pass. Regression test added; prepared for **private** disclosure to Mozilla (Firefox Nightly ships a live WAICT prototype), not the public clarifications file. |
 | 2 | High | **No freshness / rollback protection.** Cosignature timestamps were ignored; `treeSize` could go backwards → old manifest + old proof replays. | `ChwpPolicy` now takes `now`, `maxCosignatureAgeSeconds`, a 600 s future slack, and optional `lastAccepted.treeSize`. |
 | 3 | Medium | **Note-text malleability.** `N` as `"07"`/`"0x7"`/`""` (`Number("")===0`) and a first line like `a/junk/prefix-tree` all parsed. | Strict parse: exactly 3 lines, `line0 === tdomain+"/prefix-tree"`, `N` matches `^(0|[1-9]\d*)$`. |
 | 4 | Medium | **Witness threshold counted distinct *names*, not keys.** One key under two names satisfied `min=2`. | Count distinct public-key bytes. |
@@ -55,15 +58,32 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   same seed with the same HKDF salt. Recommend a distinct seed (or salt) per role.
 - **CHWP layer above the primitive.** `ChainNode` key-derivation transport, and the
   `asset_hosts_hash` serialization widths, rest on assumptions (filed as clarifications).
+- **Equivocation at the same tree version.** `lastAccepted` checks only `treeSize`, so
+  a split view at the *same* `N` with a *different* root is caught only by the witness
+  quorum, not by the monotonicity anchor. Carrying `(N, root)` would tighten this.
 - **Supply chain.** CI action SHAs are unpinned, CI has never run (no remote), and
   commit history carries a `Claude-Session` trailer — all to resolve before publishing.
 - **Not covered.** No live WAICT transparency service was exercised; WAICT ships no
   upstream `ChainHeadWithProof` or cosignature test vectors, so those paths are
   spec-text-only.
 
-## Independent AI reviewer
+## Checked and found solid
 
-A separate, read-only reviewer (no access to the author's reasoning) was run over the
-same files with this threat model. Its results are folded in here once complete; any
-claim is treated as a lead and confirmed or dismissed against a test before it is
-recorded as a finding above.
+- **`fromBase64` is strict/canonical.** It rejects wrong length, the URL alphabet,
+  stray characters, missing padding, and non-canonical trailing bits (it re-encodes and
+  compares). The dead agent's "lenient base64" lead does not hold.
+- **The Verify extension enforces by blocking, not report-only.** It reads only the
+  `manifest=` URL from the header and blocks regardless of the header's `mode-*` value;
+  each script / stylesheet / object / subframe is filtered by SHA-256
+  (`filterResponseData`), the service worker is unregistered, and a synthesized CSP
+  admits exactly the manifest's inline hashes — so inline, `eval`, and other-origin
+  script cannot run. (Per-type coverage of WebAssembly and dynamically-imported modules
+  was not exhaustively enumerated; noted as follow-up.)
+
+## Independent AI reviewer (did not complete)
+
+A separate, read-only reviewer was started over the same files with this threat model.
+It **terminated early** on the account's 5-hour API limit before producing a report; its
+transcript is unreviewed and was **not** acted on. The two leads named in its final
+status line — lenient base64, and external-script enforcement — were each checked by
+hand above and did not hold. The pass can be resumed after the limit resets.

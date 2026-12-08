@@ -5,8 +5,10 @@ loosely follows Keep a Changelog. There is no public remote yet, so dates are om
 entries track the local tag trail.
 
 ## v0.7.0-draft
-- **Red-team hardening + a security review.** A self-review (plus one independent AI
-  reviewer) found and fixed real bugs in the v0.6.0 `chainProof.ts` verifier:
+- **Red-team hardening + a security review.** An advisor-guided self-review found and
+  fixed real bugs in the v0.6.0 `chainProof.ts` verifier (an independent AI-reviewer
+  pass was started in parallel but did not complete — it hit the account's 5-hour API
+  limit; its two leads were checked by hand and did not hold):
   - **CRITICAL — tombstone kill switch:** `verifyChainHeadWithProof` returned
     `tombstone` *before* inclusion/cosignature checks, so a forged all-zero CHWP
     disabled WAICT for a target. Now honoured **only after** inclusion + cosignatures
