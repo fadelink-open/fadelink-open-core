@@ -54,10 +54,10 @@ familiar, but they are not interoperable as-is.
 
 | Element | WAICT transparency draft | Open core | Verdict |
 |---|---|---|---|
-| Tree | **Merkle Patricia prefix tree keyed by domain**; per-domain `ChainNode` chain; a `signed_prefix_root` over the whole map | **RFC 6962 / 9162 binary Merkle tree** of release leaves; a `checkpoint` over `(origin, size, root)` | **differs** (the central divergence) |
+| Tree | **Merkle Patricia prefix tree keyed by domain**; per-domain `ChainNode` chain; a `signed_prefix_root` over the whole map | **RFC 6962 / 9162 binary Merkle tree** of release leaves; a `checkpoint` over `(origin, size, root)` | **differs** on the open core's *own* log — but the open core now **also implements WAICT's MPT** (`waict/mpt.ts`) and passes WAICT's own KATs (24 root + 36 inclusion + 5 adversarial), so it can verify WAICT's structure directly |
 | Inclusion proof | `ChainHeadWithProof` = latest `ChainNode` + proof in the prefix tree + `signed_prefix_root` | leaf inclusion path to the checkpoint root | **differs** |
 | Signed note | C2SP signed-note | C2SP signed-note | **same** |
-| Cosignature type | `0x06`, text `waict-cosignature/v1` (codepoint TODO from C2SP); identical to C2SP `tlog-cosignature/v1` but for text + id; key id `SHA-256(name ‖ 0x0a ‖ 0x06 ‖ ed25519_pub)[:4]` | `0x04`, text `tlog-cosignature/v1`; key id over `0x04` | **differs** (codepoint + text + what is signed: a prefix-tree root vs a checkpoint) |
+| Cosignature type | `0x06`, text `waict-cosignature/v1` (codepoint TODO from C2SP); identical to C2SP `tlog-cosignature/v1` but for text + id; key id `SHA-256(name ‖ 0x0a ‖ 0x06 ‖ ed25519_pub)[:4]` | `0x04`, text `tlog-cosignature/v1`; key id over `0x04` | **differs** — but the open core now **implements WAICT's `0x06`** *and* a post-quantum **`0xc6`** hybrid profile of it (`waict/waictCosignature.ts`) |
 | Witness role | witness verifies the service transitioned the map correctly, then signs the map root | witness cosigns the checkpoint it has seen | **same** (spirit; different subject) |
 | Client trust | client MAY choose the set of cosigner keys it trusts | trust policy: trusted log + witness keys, `minWitnesses`, `maxCosignatureAgeSeconds` | **same** (the open core's policy is a concrete instance) |
 | Log API | `/append`, `/upload-cosignature/<N>`, batched tree events, a Static-CT-style asset-host endpoint | `<logPath>/checkpoint`, `<logPath>/entries` | **differs** |
@@ -81,16 +81,21 @@ record is long-lived by definition (it exists to be checkable years later), so i
 is exactly the kind of signature a future quantum computer threatens, and exactly
 what the OMB mandate is about.
 
-The open core already has the missing piece, specified and tested:
+The open core now demonstrates the missing piece **on WAICT's own structures** —
+not as a paper proposal but as running code:
 
-- **`0xc0` — hybrid Ed25519 + ML-DSA-65 composite** (FIPS-204 external message,
-  valid iff **both** halves verify, no downgrade; `SPEC.md` §5, `tests/waictHybrid.test.ts`).
-- It applies to the signed tree head **and** could apply to the witness
-  cosignature (WAICT's witness keys are Ed25519-only too).
+- **`waict/mpt.ts`** — WAICT's Merkle Patricia tree, **passing WAICT's own KATs**
+  (24 root + 36 inclusion + 5 adversarial; `tests/waictMpt.test.ts`). This is interop
+  against WAICT's generator, not a self-check.
+- **`waict/waictCosignature.ts`** — WAICT's `0x06` cosignature *and* a post-quantum
+  **`0xc6`** hybrid profile (Ed25519 + ML-DSA-65, valid iff **both** verify,
+  no-downgrade) over the exact `waict-cosignature/v1` statement (`tests/waictCosignature.test.ts`).
+- The underlying hybrid construction is the same as the `0xc0` signed note
+  (`SPEC.md` §5, `tests/waictHybrid.test.ts`).
 
-So the single highest-leverage move is **not more code here** — it is to offer this
-as a profile to the WG. A draft of that proposal (ready to file as a `waict-wg`
-issue, posting is the owner's call) is in
+So the profile runs on WAICT's format, next to code that verifies WAICT's own test
+vectors. The remaining move is to offer it to the WG — a draft (ready to file as a
+`waict-wg` issue, posting is the owner's call) is in
 [`proposals/waict-pq-signature-profile.md`](./proposals/waict-pq-signature-profile.md).
 
 ## Honest caveats
@@ -113,6 +118,11 @@ issue, posting is the owner's call) is in
   branch and the repos' issue/PR trackers, as of 2026-12-08. The RWC 2026 slides were
   not machine-readable in this environment and were not relied on; the repos carry
   several in-progress branches other than `main`, which were not surveyed.
+- **Two tiers of evidence, stated honestly.** `mpt.ts` is verified **against WAICT's
+  own KATs** — strong, cross-implementation interop. `waictCosignature.ts` is built
+  **from WAICT's spec text only**: WAICT ships no cosignature KATs, so it is checked
+  by round-trip and adversarial tests, not against another implementation. The `0xc6`
+  hybrid is a private-use *profile*, not a registered codepoint.
 
 ## Primary sources
 

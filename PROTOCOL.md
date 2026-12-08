@@ -28,6 +28,25 @@ uses a `0x06` `waict-cosignature` over a prefix-tree root. A term-by-term map �
 same / differs / extends, against the real `waict-wg` drafts — is in
 [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
 
+## WAICT interop (this version)
+
+Two additive modules let the open core speak WAICT's *own* transparency structures,
+alongside its RFC-6962 log — so the post-quantum profile is runnable on WAICT's
+format, not just described:
+
+- **`packages/core/src/waict/mpt.ts`** — WAICT's Merkle Patricia prefix tree
+  (`merkle-patricia-tree.md`). It **passes WAICT's own known-answer tests**: 24 root,
+  36 inclusion (byte-identical proofs) and 5 adversarial negatives
+  (`tests/waictMpt.test.ts`; vectors vendored CC0 under `vectors/waict-mpt/`, pinned to
+  upstream commit `174a2d5`). This is cross-implementation interop, not a self-check.
+- **`packages/core/src/waict/waictCosignature.ts`** — WAICT's `0x06`
+  `waict-cosignature/v1`, and a post-quantum **`0xc6`** hybrid profile of it
+  (Ed25519 + ML-DSA-65, valid iff both verify, no-downgrade). WAICT ships no KATs for
+  this format, so it is validated by round-trip + adversarial tests against the spec
+  text only (`tests/waictCosignature.test.ts`), not against another implementation.
+
+Neither module changes the open core's own RFC-6962 log or `0xc0` note.
+
 ## Serving contract
 
 **Normative definition: [SPEC.md](./SPEC.md) §9.** In short, any server, on any

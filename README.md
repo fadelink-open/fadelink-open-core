@@ -15,9 +15,11 @@ be open.
 
 > **Relationship to WAICT.** This implements the **WAICT** integrity draft's header
 > and manifest closely (the `waict-wg` drafts, targeting W3C WebAppSec), and adds a
-> **post-quantum** signature the WAICT drafts do not have anywhere. For a term-by-term map (same / differs / extends)
-> against the real `waict-wg` specs — and the ready-to-file PQ profile proposal —
-> see [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
+> **post-quantum** signature the WAICT drafts do not have anywhere. It also implements
+> WAICT's transparency **Merkle Patricia tree** — and passes WAICT's own test vectors
+> — plus a post-quantum profile of WAICT's witness cosignature. For a term-by-term map
+> (same / differs / extends) against the real `waict-wg` specs — and the ready-to-file
+> PQ profile proposal — see [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
 
 ## The one idea
 

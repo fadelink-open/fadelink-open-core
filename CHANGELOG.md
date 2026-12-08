@@ -4,6 +4,26 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.5.0-draft
+- **Speaks WAICT's own transparency structures, with the post-quantum layer WAICT
+  lacks** — new, additive modules (the open core's RFC-6962 log and `0xc0` note are
+  unchanged):
+  - `packages/core/src/waict/mpt.ts` — WAICT's Merkle Patricia prefix tree. **Passes
+    WAICT's own known-answer tests**: 24 root + 36 inclusion (byte-identical proofs) +
+    5 adversarial negatives (`tests/waictMpt.test.ts`). Vectors vendored CC0 under
+    `vectors/waict-mpt/`, pinned to upstream commit `174a2d5`. Cross-implementation
+    interop, not a self-check.
+  - `packages/core/src/waict/waictCosignature.ts` — WAICT's `0x06`
+    `waict-cosignature/v1` and a private-use post-quantum **`0xc6`** hybrid profile
+    (Ed25519 + ML-DSA-65, valid iff both verify, no-downgrade). Round-trip +
+    adversarial tests (`tests/waictCosignature.test.ts`); no upstream KATs exist for
+    this format, so it is spec-text-only.
+- **MANIFEST coverage is now enforced** (`tests/manifestCoverage.test.ts`): every file
+  under `packages/`, `tests/`, `scripts/`, `extensions/`, `vectors/` must be listed, so
+  new code can't ship unprotected. MANIFEST regenerated to 52 files.
+- Docs updated (`WAICT_ALIGNMENT.md`, `PROTOCOL.md`, `SPEC.md` §12, the proposal) to
+  cite the runnable interop. 169/169, typecheck clean, check-sync 52/52. Main untouched.
+
 ## v0.4.1-draft
 - **WAICT alignment, verified against the real `waict-wg` drafts** (read 2026-12-08).
   Added `WAICT_ALIGNMENT.md`: a term-by-term map (same / differs / extends) of this

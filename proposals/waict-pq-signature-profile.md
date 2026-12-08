@@ -66,11 +66,16 @@ verifier that imports no project code and still agrees (`vectors/`,
 
 ## What exists to back this
 
-- A complete runnable implementation of the rule above (`packages/core/src/waict/note.ts`).
-- Conformance vectors incl. negative cases (stripped half, wrong key-id, downgrade)
-  and a policy that enforces no-downgrade (`vectors/vectors.json`, `tests/`).
-- Independent-verifier agreement, as evidence the construction is implementable from
-  a spec alone.
+- **WAICT's own Merkle Patricia tree, passing WAICT's own KATs** (24 root + 36
+  inclusion + 5 adversarial): `packages/core/src/waict/mpt.ts`, `tests/waictMpt.test.ts`
+  — cross-implementation interop, not a self-check.
+- **This profile, running on WAICT's cosignature format**: a `0x06`
+  `waict-cosignature/v1` and the `0xc6` hybrid, with both-must-verify, no-downgrade,
+  and stripped-half tests (`packages/core/src/waict/waictCosignature.ts`,
+  `tests/waictCosignature.test.ts`).
+- The underlying `0xc0` hybrid note with conformance vectors and a from-scratch
+  independent verifier that imports no project code (`SPEC.md` §5, `vectors/`,
+  `scripts/independent-verifier.mjs`).
 
 ## Open questions for the WG
 

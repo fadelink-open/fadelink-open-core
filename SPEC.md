@@ -139,4 +139,14 @@ deterministic outputs, frozen (verify-only) signatures with negatives, and pure
 policy decisions. `tests/vectors.test.ts` checks the reference against them;
 `tests/independentConsumer.test.ts` checks `scripts/independent-verifier.mjs` — which
 imports no code from this project — against the note, checkpoint and Merkle vectors.
+
+## 12. WAICT interop modules (non-normative)
+Sections 1–11 define this project's **own** format. Two further modules implement
+WAICT's *own* transparency structures for interoperability; they are documented in
+`WAICT_ALIGNMENT.md`, not normatively here:
+- `packages/core/src/waict/mpt.ts` — WAICT's Merkle Patricia prefix tree, verified
+  against WAICT's own known-answer tests (`vectors/waict-mpt/`, `tests/waictMpt.test.ts`).
+- `packages/core/src/waict/waictCosignature.ts` — WAICT's `0x06` `waict-cosignature/v1`
+  and a private-use post-quantum `0xc6` hybrid profile of it (built from WAICT spec
+  text; no upstream KATs exist for this format).
 Regenerate with `scripts/gen-vectors.ts`.
