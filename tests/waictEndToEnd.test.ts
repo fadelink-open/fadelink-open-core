@@ -125,6 +125,19 @@ describe('verifiable-delivery chain, end to end (open core, no product)', () => 
     expect(r.status).toBe(0);
   });
 
+  it('ACCEPTS a post-quantum (0xc4) witness cosignature (CLI mint --alg hybrid → cosign → verify)', async () => {
+    const hwKey = join(work, 'hybrid-witness-key');
+    const hnk = run('waict-witness.ts', ['new-key', '--name', 'witness.pq', '--out', hwKey, '--alg', 'hybrid']);
+    expect(hnk.status, hnk.stderr).toBe(0);
+    expect(hnk.stdout).toMatch(/hybrid/);
+    const hvkey = vkeyOf(hnk.stdout);
+    const co = run('waict-witness.ts', ['cosign', '--key', hwKey, '--log-key', logVkey, '--state', join(work, 'hwstate'), '--log', join(work, 'logdir')]);
+    expect(co.status, co.stderr).toBe(0);
+    const r = await verifyRun(['--log-key', logVkey, '--witness-key', hvkey]);
+    expect(r.output).toMatch(/all \d+ served files are the release/);
+    expect(r.status).toBe(0);
+  });
+
   it('the builder extracted the inline script + style into the manifest', () => {
     const m = JSON.parse(readFileSync(join(work, 'build', 'waict', 'manifest.json'), 'utf8'));
     expect(m.inline_js_hashes?.length ?? 0).toBeGreaterThan(0);

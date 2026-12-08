@@ -18,12 +18,12 @@
  *      with a known flaw cannot be served back to someone indefinitely.
  */
 import { parseCheckpoint } from './checkpoint';
-import { verifiedCosignatures } from './cosignature';
+import { verifiedCosignatures, type ValidCosignature } from './cosignature';
 import { bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
 import { leafHashOf, parseLeaf, type ReleaseLeaf } from './leaf';
 import { hashB64u, parseManifest, type WaictManifest } from './manifest';
 import { rootHash } from './merkle';
-import { ALG_HYBRID_ED25519_MLDSA65, parseNote, verifiedSigners, type VerifierKey } from './note';
+import { ALG_COSIGNATURE_V1, ALG_COSIGNATURE_HYBRID, ALG_HYBRID_ED25519_MLDSA65, parseNote, verifiedSigners, type VerifierKey } from './note';
 
 export interface Trust {
   /** The site, e.g. "https://fadelink.example". */
@@ -99,11 +99,33 @@ export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowS
     );
   }
 
-  // 2. Witnesses, recent.
-  const fresh = verifiedCosignatures(ev.checkpoint, trust.witnesses).filter(
+  // 2. Witnesses, recent — with no-downgrade and distinct-witness counting.
+  // No-downgrade: if a witness NAME is enrolled as the post-quantum composite (0xc4), its
+  // classical 0x04 entries are dropped, so a line stripped to its Ed25519 half cannot
+  // satisfy it — the same rule as the log key above, applied to witnesses.
+  const hybridWitnessNames = new Set(
+    trust.witnesses.filter((w) => w.alg === ALG_COSIGNATURE_HYBRID).map((w) => w.name),
+  );
+  const effectiveWitnesses = trust.witnesses.filter(
+    (w) => !(w.alg === ALG_COSIGNATURE_V1 && hybridWitnessNames.has(w.name)),
+  );
+  const fresh = verifiedCosignatures(ev.checkpoint, effectiveWitnesses).filter(
     (c) => nowSeconds - c.timestamp <= trust.maxCosignatureAgeSeconds && c.timestamp <= nowSeconds + FUTURE_SLACK_SECONDS,
   );
-  if (fresh.length < trust.minWitnesses) return refuse('witness', `${fresh.length} recent cosignature(s) from trusted witnesses; ${trust.minWitnesses} needed`);
+  // Count a cosignature only if NEITHER its witness name NOR its key has already been
+  // counted: one key under two names, or one name under two keys, counts once.
+  const seenNames = new Set<string>();
+  const seenKeys = new Set<string>();
+  const counted: ValidCosignature[] = [];
+  for (const c of fresh) {
+    if (seenNames.has(c.witness) || seenKeys.has(c.keyB64)) continue;
+    seenNames.add(c.witness);
+    seenKeys.add(c.keyB64);
+    counted.push(c);
+  }
+  if (counted.length < trust.minWitnesses) {
+    return refuse('witness', `${counted.length} distinct recent cosignature(s) from trusted witnesses; ${trust.minWitnesses} needed`);
+  }
 
   // 3. The entries are that tree.
   if (ev.entries.length !== size) return refuse('log_mismatch', `checkpoint size ${size}, ${ev.entries.length} entries`);
@@ -159,7 +181,7 @@ export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowS
     manifest,
     leaf,
     leafIndex: index,
-    witnesses: fresh.map((c) => c.witness),
+    witnesses: counted.map((c) => c.witness),
     state: { size, root: toBase64(root) },
   };
 }

@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.9.0-draft)
+# Security review — FadeLink Open Core (v0.10.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **289 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **299 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -78,10 +78,15 @@ backward-compatible; no main-upstream file was touched.
 
 ## Documented gaps — NOT fixed here (by design)
 
-- **Legacy vs post-quantum.** The open core's *own* RFC-6962 log still uses classical
-  `0x04` witness cosignatures, so its anti-split-view guarantee is **not** yet
-  post-quantum. The WAICT-format path (`0xc6`) is. Making the RFC-6962 path PQ would
-  touch `cosignature.ts` / `policy.ts`, which are **main-upstream** (out of scope here).
+- **Legacy vs post-quantum (own-log witnesses) — now closable, with caveats.** The
+  own RFC-6962 log can now take **post-quantum witness cosignatures** (`0xc4`, the hybrid
+  counterpart of `0x04`; `note.ts`/`cosignature.ts`/`policy.ts`, v0.10.0). Its
+  anti-split-view guarantee is post-quantum **only when every counted witness is enrolled
+  `0xc4`**; `0x04` is still accepted (mixed enrollment is the migration path, with a
+  witness no-downgrade + distinct-count rule). Caveats: `0xc4` is **unregistered** and has
+  **no external vectors**; and this was an **owner-authorised open-core fork** of the
+  shared crypto (2026-12-08) — main keeps Ed25519 witnesses by design, so a main→open-core
+  port must preserve `0xc4`. (The checkpoint's own signature was already `0xc0` hybrid.)
 - **WAICT integrity coverage — security is fail-closed; compatibility is partial.**
   The CSP synthesised for a verified page is `script-src 'self' <approved-hashes>;
   style-src 'self' <hashes>; style-src-attr 'unsafe-inline'; worker-src 'self';

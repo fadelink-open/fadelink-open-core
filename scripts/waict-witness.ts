@@ -22,9 +22,11 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
   ALG_COSIGNATURE_V1,
+  ALG_COSIGNATURE_HYBRID,
   addCosignatures,
   bytesEqual,
   cosignLine,
+  cosignLineHybrid,
   formatPrivateKey,
   formatVerifierKey,
   fromBase64,
@@ -54,12 +56,18 @@ function die(msg: string, code = 1): never {
 if (args[0] === 'new-key') {
   const out = opt('out');
   if (existsSync(out)) die(`${out} exists — refusing to overwrite a witness key`);
-  writeFileSync(out, `${formatPrivateKey(opt('name'), new Uint8Array(randomBytes(32)), ALG_COSIGNATURE_V1)}\n`, { mode: 0o600, flag: 'wx' });
-  console.log(`Witness PRIVATE key written to ${out} (mode 600). It is not shown here.\n`);
+  // --alg hybrid mints a post-quantum (0xc4) witness; default is classical (0x04).
+  const algName = opt('alg', 'classical');
+  if (algName !== 'classical' && algName !== 'hybrid') die('--alg must be classical or hybrid');
+  const alg = algName === 'hybrid' ? ALG_COSIGNATURE_HYBRID : ALG_COSIGNATURE_V1;
+  writeFileSync(out, `${formatPrivateKey(opt('name'), new Uint8Array(randomBytes(32)), alg)}\n`, { mode: 0o600, flag: 'wx' });
+  console.log(`Witness PRIVATE key (${algName}) written to ${out} (mode 600). It is not shown here.\n`);
   console.log(`Witness verifier key:\n  ${formatVerifierKey(parsePrivateKey(readFileSync(out, 'utf8')))}`);
 } else if (args[0] === 'cosign') {
   const witness = parsePrivateKey(readFileSync(opt('key'), 'utf8'));
-  if (witness.alg !== ALG_COSIGNATURE_V1) die('that is not a witness key (algorithm 0x04)');
+  if (witness.alg !== ALG_COSIGNATURE_V1 && witness.alg !== ALG_COSIGNATURE_HYBRID) {
+    die('that is not a witness key (algorithm 0x04 or 0xc4)');
+  }
   const logKey = parseVerifierKey(opt('log-key'));
   const dir = opt('log', join('transparency', 'log'));
   const stateFile = opt('state');
@@ -77,7 +85,8 @@ if (args[0] === 'new-key') {
     if (!bytesEqual(rootHash(hashes.slice(0, state.size)), fromBase64(state.root))) die(`FORK: the first ${state.size} entries are not the ones this witness cosigned. Not signing.`, 3);
   }
   const now = Math.floor(Date.now() / 1000);
-  writeFileSync(join(dir, 'checkpoint'), addCosignatures(note, [cosignLine(witness, text, now)]));
+  const line = witness.alg === ALG_COSIGNATURE_HYBRID ? cosignLineHybrid(witness, text, now) : cosignLine(witness, text, now);
+  writeFileSync(join(dir, 'checkpoint'), addCosignatures(note, [line]));
   writeFileSync(stateFile, `${JSON.stringify({ origin: cp.origin, size: cp.size, root: toBase64(cp.root), cosignedAt: now })}\n`);
   console.log(`cosigned ${cp.origin} at size ${cp.size} (${state ? `extends ${state.size}` : 'first checkpoint seen'}) as ${witness.name}`);
 } else {

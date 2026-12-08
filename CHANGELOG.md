@@ -4,6 +4,27 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.10.0-draft
+- **Post-quantum witness cosignatures (`0xc4`) on the own RFC-6962 log.** Owner-authorised
+  **open-core fork** of the shared crypto (`note.ts`/`cosignature.ts`/`policy.ts`), closing
+  the "own-log witnesses are classical" gap. Main keeps Ed25519 witnesses by design; a
+  main→open-core port must preserve `0xc4`.
+  - `0xc4` is the hybrid (Ed25519 + ML-DSA-65, both-must-verify) counterpart of `0x04`,
+    over the same `cosignature/v1` statement, with a **role-specific** HKDF salt
+    (`fadelink/hybrid-cosignature/v1`) and ML-DSA context (`fadelink/cosignature-hybrid/v1`)
+    — domain-separated from `0xc0`/`0xc6`. Role-separated: `0xc4` is a witness only, never
+    a log signer; `0xc0` is never a witness.
+  - **Mixed-enrollment policy:** a **witness no-downgrade** rule (a name enrolled `0xc4`
+    ignores its `0x04` entries, so a stripped-to-Ed25519 line can't satisfy it) and
+    **distinct-witness counting** (a cosignature counts only if neither its name nor its
+    key was already counted — one key under two names, or one name under two keys, counts
+    once). The anti-split-view guarantee is post-quantum only when every counted witness
+    is `0xc4`.
+  - **Runnable:** `waict-witness --alg hybrid` mints/cosigns; a hybrid-witness end-to-end
+    case (mint → cosign → verify) in `waictEndToEnd.test.ts`.
+- **Tests 289 → 299** (`tests/pqWitnessCosign.test.ts` + the e2e hybrid case). `0xc4` is
+  private-use, unregistered, with no external vectors; SPEC §4/§6/§10 updated.
+
 ## v0.9.0-draft
 - **Honest-gaps pass + conformance vectors for the vector-less layers.** Addressed the
   documented gaps directly, fixing what is fixable in scope and reframing the rest

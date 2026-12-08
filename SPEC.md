@@ -39,8 +39,9 @@ the manifest (§8).
   Base64 may contain `+`, so only the first two `+` separate fields.
 - **Private key** string (Go-note compatible):
   `"PRIVATE+KEY+<name>+<keyHash as 8 hex>+<base64(alg ‖ seed)>"`, `seed` = 32 bytes.
-- Algorithm bytes: `0x01` Ed25519, `0x04` cosignature/v1 (§6), `0xc0` hybrid (§5).
-  For `0x01`/`0x04`, `alg ‖ pub` is 33 bytes; for `0xc0`, `1 + 1984` bytes.
+- Algorithm bytes: `0x01` Ed25519, `0x04` cosignature/v1 (§6), `0xc0` hybrid (§5),
+  `0xc4` hybrid cosignature (§6, private-use). For `0x01`/`0x04`, `alg ‖ pub` is 33
+  bytes; for `0xc0`/`0xc4`, `1 + 1984` bytes.
 
 ## 4. Signed notes (C2SP signed-note)
 ```
@@ -79,6 +80,20 @@ line body      = keyHash(4) ‖ timestamp(8, big-endian) ‖ Ed25519.sign(signed
 ```
 `body` after the keyHash is exactly 72 bytes. A witness promises it cosigns a
 checkpoint only if its tree extends every tree the witness cosigned before.
+
+### 6a. Hybrid cosignature `0xc4` (post-quantum witness) — private-use extension
+The post-quantum counterpart of `0x04`, as `0xc0` is of `0x01`. The witness key is a
+`1984`-byte composite derived from a 32-byte master seed with a **role-specific** salt
+(so a `0xc4` key differs from a `0xc0` key for the same seed):
+```
+edSeed/mldsaSeed = HKDF-SHA256(seed, salt="fadelink/hybrid-cosignature/v1", info="ed25519" | "ml-dsa-65", L=32)
+line body        = keyHash(4) ‖ timestamp(8, BE) ‖ Ed25519.sign(signed message)(64) ‖ ML-DSA-65.sign(M')(3309)
+M'               = 0x00 ‖ len(ctx) ‖ ctx ‖ signed message ,  ctx = "fadelink/cosignature-hybrid/v1"
+```
+`body` after the keyHash is exactly `8 + 64 + 3309 = 3381` bytes. Valid **iff BOTH**
+halves verify (Ed25519 strict). `ctx` differs from the `0xc0` and `0xc6` contexts, so a
+note or WAICT-root signature cannot be replayed here. **Role separation (normative):**
+`0xc4` is a witness only — never a log signer — and `0xc0` is never a witness.
 
 ## 7. Merkle tree (RFC 6962 / RFC 9162)
 ```
@@ -120,7 +135,7 @@ Given trusted log keys, trusted witness keys, `minWitnesses`, `maxCosignatureAge
 the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last accepted
 `{size, root}` (or none), and `now`, **accept iff all hold** (else the named refusal):
 1. the checkpoint is a valid note signed by a trusted log key for its origin, honouring §5's no-downgrade rule — else `log_signature` (or `bad_checkpoint`);
-2. ≥ `minWitnesses` trusted witnesses cosigned it with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`;
+2. ≥ `minWitnesses` **distinct** trusted witnesses cosigned it, each with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`. A cosignature counts only if neither its witness **name** nor its **key** has already been counted (one key under two names, or one name under two keys, counts once). **Witness no-downgrade:** if a witness name is enrolled as the post-quantum `0xc4`, its classical `0x04` entries are ignored, so a line stripped to its Ed25519 half cannot satisfy it (the §5 rule, applied to witnesses). The anti-split-view guarantee is post-quantum only when every counted witness is enrolled `0xc4`;
 3. `entries` are that tree (same size and root) — else `log_mismatch`;
 4. the tree extends the last accepted one (never smaller `rolled_back`, never a different prefix `forked`);
 5. the manifest parses and a `release` leaf for this origin (or `generic`) commits to `base64url(H(manifest))` — else `bad_manifest` / `not_logged`;

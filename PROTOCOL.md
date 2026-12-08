@@ -87,9 +87,17 @@ A checkpoint is a C2SP signed note. In addition to the existing algorithm ids
   `M' = 0x00 || len(ctx) || ctx || M` with context `fadelink/hybrid-note/v1`, so a
   conforming independent ML-DSA verifier accepts it. (Validated upstream against
   NIST ACVP sigVer vectors.)
+- **`0xc4` — hybrid witness cosignature.** The post-quantum counterpart of `0x04`:
+  the same composite over the `cosignature/v1` statement, with a **role-specific** HKDF
+  salt (`fadelink/hybrid-cosignature/v1`) and ML-DSA context (`fadelink/cosignature-hybrid/v1`),
+  so it is domain-separated from `0xc0`/`0xc6`. It is a **witness only** (never a log
+  signer); `0x04` stays accepted for migration, under a witness no-downgrade +
+  distinct-count rule (`tests/pqWitnessCosign.test.ts`). The anti-split-view guarantee
+  is post-quantum only when every counted witness is enrolled `0xc4`.
 
-**`0xc0` is a private-use id, not a registered one.** It is documented here so it
-is unambiguous, not claimed as standard.
+**`0xc0`/`0xc4` are private-use ids, not registered ones.** They are documented here so
+they are unambiguous, not claimed as standard. `0xc4` is an open-core-only extension
+(owner-authorised 2026-12-08); the main product keeps Ed25519 witnesses by design.
 
 ## Reproducibility and the pinned ML-DSA dependency
 

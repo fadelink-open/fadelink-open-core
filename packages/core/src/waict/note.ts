@@ -42,6 +42,15 @@ export const ALG_COSIGNATURE_V1 = 0x04;
  * and the hybrid buys nothing. Enforced in policy.ts and the Verify extension.
  */
 export const ALG_HYBRID_ED25519_MLDSA65 = 0xc0;
+/**
+ * Private-use: a post-quantum witness cosignature — a composite Ed25519 + ML-DSA-65
+ * over the `cosignature/v1` statement, valid only if BOTH halves verify. It is the
+ * hybrid counterpart of `0x04`, as `0xc0` is of `0x01`. Witness-only: it is NOT a log
+ * signer (see `verifiedSigners`), and `0xc0` is NOT a witness (see `verifiedCosignatures`).
+ * Unregistered. Added in the open core only (owner-authorised 2026-12-08); main keeps
+ * Ed25519 witnesses by design, so this forks `note.ts`/`cosignature.ts`/`policy.ts`.
+ */
+export const ALG_COSIGNATURE_HYBRID = 0xc4;
 
 // Fixed byte lengths for the composite algorithm.
 const ED_PUB_LEN = 32;
@@ -74,7 +83,8 @@ const MAX_SIGNATURES = 100;
 export type NoteAlg =
   | typeof ALG_ED25519
   | typeof ALG_COSIGNATURE_V1
-  | typeof ALG_HYBRID_ED25519_MLDSA65;
+  | typeof ALG_HYBRID_ED25519_MLDSA65
+  | typeof ALG_COSIGNATURE_HYBRID;
 
 export interface VerifierKey {
   name: string;
@@ -113,7 +123,8 @@ export function parseVerifierKey(vkey: string): VerifierKey {
   const raw = fromBase64(k);
   const alg = raw[0];
   const okEdLike = (alg === ALG_ED25519 || alg === ALG_COSIGNATURE_V1) && raw.length === 33;
-  const okHybrid = alg === ALG_HYBRID_ED25519_MLDSA65 && raw.length === 1 + HYBRID_PUB_LEN;
+  const okHybrid =
+    (alg === ALG_HYBRID_ED25519_MLDSA65 || alg === ALG_COSIGNATURE_HYBRID) && raw.length === 1 + HYBRID_PUB_LEN;
   if (!okEdLike && !okHybrid) throw new Error('verifier key: unknown algorithm or wrong key length');
   const pub = raw.slice(1);
   const kh = keyHash(name, alg, pub);
@@ -124,6 +135,7 @@ export function parseVerifierKey(vkey: string): VerifierKey {
 /** A signer from a 32-byte seed. Ed25519/cosignature by default; 0xc0 = composite hybrid. */
 export function signerFromSeed(name: string, seed: Uint8Array, alg: NoteAlg = ALG_ED25519): Signer {
   if (alg === ALG_HYBRID_ED25519_MLDSA65) return hybridSignerFromSeed(name, seed);
+  if (alg === ALG_COSIGNATURE_HYBRID) return hybridCosignerFromSeed(name, seed);
   if (!validKeyName(name)) throw new Error('bad key name');
   if (seed.length !== 32) throw new Error('an Ed25519 seed is 32 bytes');
   const pub = ed25519.getPublicKey(seed);
@@ -144,7 +156,10 @@ export function parsePrivateKey(text: string): Signer {
   if (parts.length < 5 || parts[0] !== 'PRIVATE' || parts[1] !== 'KEY') throw new Error('private key: want PRIVATE+KEY+name+hash+key');
   const raw = fromBase64(parts.slice(4).join('+'));
   const alg = raw[0];
-  if ((alg !== ALG_ED25519 && alg !== ALG_COSIGNATURE_V1 && alg !== ALG_HYBRID_ED25519_MLDSA65) || raw.length !== 33) {
+  if (
+    (alg !== ALG_ED25519 && alg !== ALG_COSIGNATURE_V1 && alg !== ALG_HYBRID_ED25519_MLDSA65 && alg !== ALG_COSIGNATURE_HYBRID) ||
+    raw.length !== 33
+  ) {
     throw new Error('private key: not a 32-byte note seed');
   }
   const s = signerFromSeed(parts[2]!, raw.slice(1), alg as NoteAlg);
@@ -213,6 +228,64 @@ export function verifyHybrid(pub: Uint8Array, message: Uint8Array, sig: Uint8Arr
     return (
       ed25519.verify(edSig, message, edPub, { zip215: false }) &&
       ml_dsa65.verify(mldsaPub, mldsaExternalMessage(message), mldsaSig)
+    );
+  } catch {
+    return false;
+  }
+}
+
+// --- Post-quantum witness cosignature (0xc4): same composite, a distinct role ---
+// A DISTINCT ML-DSA context and a DISTINCT HKDF salt from the 0xc0 note hybrid, so a
+// 0xc0 note / 0xc6 WAICT signature can never be replayed here and the per-role key
+// separation does not regress.
+const MLDSA_COSIGN_CONTEXT = utf8ToBytes('fadelink/cosignature-hybrid/v1');
+if (
+  MLDSA_COSIGN_CONTEXT.length === MLDSA_CONTEXT.length &&
+  MLDSA_COSIGN_CONTEXT.every((b, i) => b === MLDSA_CONTEXT[i])
+) {
+  throw new Error('cosignature-hybrid context must differ from the note-hybrid context');
+}
+function mldsaExternalCosign(m: Uint8Array): Uint8Array {
+  return concatBytes(new Uint8Array([0x00, MLDSA_COSIGN_CONTEXT.length]), MLDSA_COSIGN_CONTEXT, m);
+}
+function hybridCosignSeeds(seed: Uint8Array): { edSeed: Uint8Array; mldsaSeed: Uint8Array } {
+  if (seed.length !== 32) throw new Error('a hybrid cosignature seed is 32 bytes');
+  const salt = utf8ToBytes('fadelink/hybrid-cosignature/v1');
+  return {
+    edSeed: hkdf(sha256, seed, salt, utf8ToBytes('ed25519'), 32),
+    mldsaSeed: hkdf(sha256, seed, salt, utf8ToBytes('ml-dsa-65'), 32),
+  };
+}
+
+/** The composite public key for a 0xc4 witness (role-separated from `hybridPublicKey`). */
+export function hybridCosignPublicKey(seed: Uint8Array): Uint8Array {
+  const { edSeed, mldsaSeed } = hybridCosignSeeds(seed);
+  return concatBytes(ed25519.getPublicKey(edSeed), ml_dsa65.keygen(mldsaSeed).publicKey);
+}
+
+/** A composite Ed25519 + ML-DSA-65 WITNESS signer (algorithm 0xc4) from a 32-byte seed. */
+export function hybridCosignerFromSeed(name: string, seed: Uint8Array): Signer {
+  if (!validKeyName(name)) throw new Error('bad key name');
+  const { edSeed, mldsaSeed } = hybridCosignSeeds(seed);
+  const mldsa = ml_dsa65.keygen(mldsaSeed);
+  const pub = concatBytes(ed25519.getPublicKey(edSeed), mldsa.publicKey);
+  const alg = ALG_COSIGNATURE_HYBRID;
+  return {
+    name,
+    alg,
+    pub,
+    keyHash: keyHash(name, alg, pub),
+    sign: (m) => concatBytes(ed25519.sign(m, edSeed), ml_dsa65.sign(mldsa.secretKey, mldsaExternalCosign(m))),
+  };
+}
+
+/** Verify a 0xc4 composite witness signature: Ed25519 (strict) AND ML-DSA-65 both verify. */
+export function verifyHybridCosign(pub: Uint8Array, message: Uint8Array, sig: Uint8Array): boolean {
+  try {
+    if (pub.length !== HYBRID_PUB_LEN || sig.length !== HYBRID_SIG_LEN) return false;
+    return (
+      ed25519.verify(sig.slice(0, ED_SIG_LEN), message, pub.slice(0, ED_PUB_LEN), { zip215: false }) &&
+      ml_dsa65.verify(pub.slice(ED_PUB_LEN), mldsaExternalCosign(message), sig.slice(ED_SIG_LEN))
     );
   } catch {
     return false;

@@ -172,7 +172,7 @@ describe('checkpoints and cosignatures (C2SP)', () => {
     const witness = signerFromSeed('witness.example', new Uint8Array(32).fill(2), ALG_COSIGNATURE_V1);
     const note = addCosignatures(signNote(body, [log]), [cosignLine(witness, body, 1_795_000_000)]);
     const wkey = parseVerifierKey(formatVerifierKey(witness));
-    expect(verifiedCosignatures(note, [wkey])).toEqual([{ witness: 'witness.example', timestamp: 1_795_000_000 }]);
+    expect(verifiedCosignatures(note, [wkey])).toMatchObject([{ witness: 'witness.example', timestamp: 1_795_000_000 }]);
     expect(verifiedSigners(note, [parseVerifierKey(formatVerifierKey(log))])).toHaveLength(1);
     // A cosignature is not a log signature, and the log's key is not a witness's.
     expect(verifiedSigners(note, [{ ...wkey, alg: 1 }])).toEqual([]);

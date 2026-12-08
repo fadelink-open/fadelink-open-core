@@ -66,7 +66,7 @@
     },
     {
       "path": "packages/core/src/waict/cosignature.ts",
-      "sha256": "bff2b131383fa7cedd9ffaf7b0da7cb3486c8b42757d1e8bfecd4e773960c40e"
+      "sha256": "613131f3fbea568cadf3096a4ecd4a7f583201199bd2c1ff30a9d5dc7bdb39d5"
     },
     {
       "path": "packages/core/src/waict/encoding.ts",
@@ -102,11 +102,11 @@
     },
     {
       "path": "packages/core/src/waict/note.ts",
-      "sha256": "d69ead79c9eccf10d1f438fd3cfff1ae555f89fae31f49fd7015df3b8fad6987"
+      "sha256": "97954d5ebaa3e0659b341b0d33302ec48db609b4f1c9b113a192bb027ad2d939"
     },
     {
       "path": "packages/core/src/waict/policy.ts",
-      "sha256": "4eaae1b08b95657583e488d017c65ac248257bef4c2f6d3d1d0440d2955f9b2a"
+      "sha256": "e97e80daf65e6d3b17bad32e13f4f185cd3c284172d013749352dc0d6991350d"
     },
     {
       "path": "packages/core/src/waict/trusted.ts",
@@ -150,7 +150,7 @@
     },
     {
       "path": "scripts/waict-witness.ts",
-      "sha256": "054613bfc70ac3a6e847e08a6216cedecfdb1385c5f15ad6fb2241b203bf266a"
+      "sha256": "f4d71be06e6b2d1baceeb981c92ebd98d5fc7497c1cc6333013817f584b767fa"
     },
     {
       "path": "tests/cryptoInventory.test.ts",
@@ -198,7 +198,7 @@
     },
     {
       "path": "tests/waictCore.test.ts",
-      "sha256": "c5e92147a1dc952f068a9ed28d86d91aed943d84453708616bdd4611206fb352"
+      "sha256": "5ce90bc2bcc4ea239bfb0dc78ee0ab4ce7d00a9966a5ac0301306961c64dbf84"
     },
     {
       "path": "tests/waictCosignature.test.ts",
@@ -210,7 +210,7 @@
     },
     {
       "path": "tests/waictEndToEnd.test.ts",
-      "sha256": "218942d799aab3dfa3ce7ec0dc6c972e27918ca52773276fb736908862458edc"
+      "sha256": "92c21eb68bcd77f0b16c70ae4e7e0c92813ff1c518c3a8d7d670713d9cba1318"
     },
     {
       "path": "tests/waictFuzz.test.ts",
@@ -275,6 +275,10 @@
     {
       "path": "vectors/waict-chwp/vectors.json",
       "sha256": "266664b730e67a674b245fec95093dcd4dc5428ab082d105ed3d1549c32ebe43"
+    },
+    {
+      "path": "tests/pqWitnessCosign.test.ts",
+      "sha256": "60c81421e38fcb149d774326c02129d7053e9e3e84e6ed5e5408e8193b97148b"
     }
   ]
 }
