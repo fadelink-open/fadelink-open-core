@@ -56,3 +56,14 @@ describe('independent verifier agrees on the WAICT cosignature vectors (0x06 + 0
     expect(iv.verifyWaictCosigHybrid(C.ed25519Line, hyKey, C.tdomain, C.treeSize, C.rootBase64)).toBe(false);
   });
 });
+
+describe('independent verifier agrees on the 0xc4 own-log cosignature vector', () => {
+  const H = JSON.parse(readFileSync(new URL('../vectors/cosignature-hybrid/vectors.json', import.meta.url), 'utf8'));
+  const b64 = (s: string) => new Uint8Array(Buffer.from(s, 'base64'));
+  const key = { name: H.name, pub: b64(H.compositePubBase64) };
+
+  it('verifies the frozen 0xc4 line and rejects a different checkpoint', () => {
+    expect(iv.verifyOwnLogCosigHybrid(H.line, key, H.checkpointText)).toBe(true);
+    expect(iv.verifyOwnLogCosigHybrid(H.line, key, H.checkpointText + 'x')).toBe(false);
+  });
+});

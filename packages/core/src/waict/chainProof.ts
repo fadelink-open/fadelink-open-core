@@ -25,6 +25,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { concatBytes, bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
 import { parseNote } from './note';
 import { verifyInclusion, MptMalformedError } from './mpt';
+import { distinctWitnessCount } from './witnessCount';
 import {
   verifyWaictCosignatureEd25519,
   verifyWaictCosignatureHybrid,
@@ -264,11 +265,19 @@ export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy):
   }
   if (!included) return { status: 'rejected', reason: 'not_included' };
 
-  // 5. Cosignatures: ≥ minWitnesses DISTINCT trusted keys, each FRESH; no-downgrade
-  //    (a hybrid-enrolled witness is satisfied only by a 0xc6 line).
+  // 5. Cosignatures: ≥ minWitnesses DISTINCT trusted witnesses, each FRESH, with
+  //    no-downgrade and connected-component (name↔key) counting — the same rule as
+  //    the own-log policy. No-downgrade: a name enrolled as the hybrid 0xc6 ignores its
+  //    classical 0x06 entries, so a line stripped to its Ed25519 half cannot satisfy it.
   const slack = policy.futureSlackSeconds ?? 600;
-  const seenKeys = new Set<string>();
-  for (const w of policy.witnesses) {
+  const hybridWitnessNames = new Set(
+    policy.witnesses.filter((w) => w.alg === ALG_WAICT_COSIGNATURE_HYBRID).map((w) => w.name),
+  );
+  const effectiveWitnesses = policy.witnesses.filter(
+    (w) => !(w.alg === ALG_WAICT_COSIGNATURE_V1 && hybridWitnessNames.has(w.name)),
+  );
+  const valid: Array<{ name: string; keyB64: string }> = [];
+  for (const w of effectiveWitnesses) {
     for (const s of signatures) {
       if (s.name !== w.name) continue;
       const line = sigLine(s.name, s.keyHash, s.body);
@@ -278,11 +287,12 @@ export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy):
           : verifyWaictCosignatureEd25519(line, w, tdomain, treeSize, rootBase64);
       if (ts === null) continue;
       if (policy.now - ts > policy.maxCosignatureAgeSeconds || ts > policy.now + slack) continue; // stale / future
-      seenKeys.add(toBase64(w.pub)); // distinct KEY, not name
+      valid.push({ name: w.name, keyB64: toBase64(w.pub) });
       break;
     }
   }
-  if (seenKeys.size < policy.minWitnesses) return { status: 'rejected', reason: 'insufficient_witnesses' };
+  const witnessCount = distinctWitnessCount(valid);
+  if (witnessCount < policy.minWitnesses) return { status: 'rejected', reason: 'insufficient_witnesses' };
 
   // Equivocation — a fully-verified head at a tree size we have ALREADY accepted,
   // but committing to a DIFFERENT root, is proof the log signed two conflicting views
@@ -302,5 +312,5 @@ export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy):
     return { status: 'rejected', reason: 'resource_mismatch' };
   }
 
-  return { status: 'ok', tdomain, treeSize, witnessCount: seenKeys.size, root };
+  return { status: 'ok', tdomain, treeSize, witnessCount, root };
 }

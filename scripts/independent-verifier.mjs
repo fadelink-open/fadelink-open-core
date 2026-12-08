@@ -130,3 +130,24 @@ export function verifyWaictCosigHybrid(line, key, tdomain, treeSize, rootBase64)
       && ml_dsa65.verify(key.pub.slice(ED_PUB, ED_PUB + MLDSA65_PUB), mldsaExternalCosig(msg), mldsaSig);
   } catch { return false; }
 }
+
+// --- OWN-LOG post-quantum witness cosignature (0xc4) — a DISTINCT statement + context ---
+const ALG_COSIG_HYBRID = 0xc4;
+const MLDSA_OWN_COSIGN_CTX = utf8('fadelink/cosignature-hybrid/v1');
+const mldsaExternalOwnCosign = (m) => cat(new Uint8Array([0x00, MLDSA_OWN_COSIGN_CTX.length]), MLDSA_OWN_COSIGN_CTX, m);
+const ownCosignedMessage = (timestamp, checkpointText) => utf8(`cosignature/v1\ntime ${timestamp}\n${checkpointText}`);
+
+/** Verify a 0xc4 own-log hybrid witness cosignature line against the 1984-byte composite key. */
+export function verifyOwnLogCosigHybrid(line, key, checkpointText) {
+  const p = parseCosignLine(line);
+  if (!p || p.name !== key.name || p.body.length !== 4 + 8 + ED_SIG + MLDSA65_SIG) return false;
+  if (key.pub.length !== ED_PUB + MLDSA65_PUB) return false;
+  if (!eq(p.body.slice(0, 4), keyHash(key.name, ALG_COSIG_HYBRID, key.pub))) return false;
+  const msg = ownCosignedMessage(readTime(p.body), checkpointText);
+  const edSig = p.body.slice(12, 12 + ED_SIG);
+  const mldsaSig = p.body.slice(12 + ED_SIG, 12 + ED_SIG + MLDSA65_SIG);
+  try {
+    return ed25519.verify(edSig, msg, key.pub.slice(0, ED_PUB), { zip215: false })
+      && ml_dsa65.verify(key.pub.slice(ED_PUB, ED_PUB + MLDSA65_PUB), mldsaExternalOwnCosign(msg), mldsaSig);
+  } catch { return false; }
+}

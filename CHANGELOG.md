@@ -4,6 +4,24 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.10.1-draft
+- **Mixed-enrollment witness counting — fixed on BOTH trust paths (advisor review).**
+  No-downgrade had only been enforced for a hybrid-*only* enrollment. A witness enrolled
+  as both classical and hybrid could be **downgraded** (a forged classical line counts)
+  or **double-counted** (its two keys count twice toward `minWitnesses`); the greedy count
+  was also order-dependent and over-counted `[A/K1, A/K2, B/K2]`.
+  - New `witnessCount.ts`: `distinctWitnessCount` counts **connected components** of the
+    name↔key graph (union-find) — a rotation (one name, two keys), an alias (one key, two
+    names), or a chain of both is one witness; order-independent.
+  - `policy.ts` (`0x04`/`0xc4`) and `chainProof.ts` (`0x06`/`0xc6`) both now apply the
+    no-downgrade filter (drop a name's classical entries when it has a hybrid one) and
+    count components. SPEC §10 / §12 and SECURITY_REVIEW already claimed this on the WAICT
+    path; it is now actually enforced there.
+- **Frozen `0xc4` vector** (`vectors/cosignature-hybrid/`, self-generated, verify-only) +
+  an independent check (`verifyOwnLogCosigHybrid`, no core imports) so §6a is evidenced
+  against `@noble` drift, not only by in-process round-trips.
+- **Tests 299 → 308** (`witnessCount.test.ts` + mixed-enrollment cases + the `0xc4` vector).
+
 ## v0.10.0-draft
 - **Post-quantum witness cosignatures (`0xc4`) on the own RFC-6962 log.** Owner-authorised
   **open-core fork** of the shared crypto (`note.ts`/`cosignature.ts`/`policy.ts`), closing

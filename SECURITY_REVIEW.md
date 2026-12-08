@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.10.0-draft)
+# Security review — FadeLink Open Core (v0.10.1-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **299 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **308 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -75,6 +75,19 @@ backward-compatible; no main-upstream file was touched.
 | 8 | **Gap→closed** (same-N only) | **Equivocation detection.** `ChwpPolicy.lastAccepted` now carries `{tdomain, treeSize, root?}`; a **fully-verified** head **from that same log** at a `treeSize` already accepted but committing to a **different root** returns a distinct `status: 'equivocation'`. The `ok` (and `tombstone`) result now returns the verified `root`, so a caller can fill the next anchor without re-parsing. | Closes the v0.7.0 documented gap for a split view at the *same* `N`. The check is placed **after** inclusion + cosignatures verify, so the alarm is not attacker-forgeable (same ordering lesson as the tombstone). The anchor is **bound to its `tdomain`** — an honest *different* trusted log at the same `N` is **not** flagged (regression test); and a forged conflicting root with no valid cosignature is `rejected`, not `equivocation`. **A fork at a *larger* `N` is NOT detected here** — the witness quorum is the only defense there (see Documented gaps). |
 | 9 | Hardening | **Exact composite-key length guard.** `verifyWaictCosignatureHybrid` now rejects any witness key that is not exactly `32 + 1952 = 1984` bytes before slicing. | Defense-in-depth. Not attacker-reachable (the key is caller-supplied, and a wrong-length key already failed the keyHash binding), but it makes the sub-slicing provably safe. |
 | 10 | Confirmation | **Cross-protocol replay test.** A real `0xc0` hybrid **note** signature (built via `note.ts`) is rejected by the `0xc6` cosignature verifier. | Confirms the four independent separations (body length, keyHash alg byte, signed message, ML-DSA context) actually hold end-to-end, not just by inspection. |
+
+## Found by review this session (not by the tools)
+
+Every real defect this session came from the advisor-guided **review**, not from the
+local models or CodeQL (which found 0 each). Recorded here so the story stays honest:
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| R1 | Medium | **Equivocation anchor not bound to a log.** A fresh `lastAccepted` without a `tdomain` raised a false `equivocation` against an honest *different* trusted log at the same `N`. | Anchor bound to its `tdomain`; `ok`/`tombstone` return the verified `root` (v0.9.0). |
+| R2 | Medium | **Mixed-enrollment witness counting (both trust paths).** No-downgrade was enforced only for a hybrid-*only* enrollment. A witness enrolled as both classical and hybrid could be **downgraded** (a forged classical line counts) or **double-counted** (its two keys count twice toward `minWitnesses`). The greedy count was also order-dependent and over-counted `[A/K1, A/K2, B/K2]`. | Both `policy.ts` (`0x04`/`0xc4`) and `chainProof.ts` (`0x06`/`0xc6`) now drop a name's classical entries when it has a hybrid one, and count **connected components** of the name↔key graph (`witnessCount.ts`, union-find). Tests: `witnessCount.test.ts` + mixed-enrollment cases. (v0.10.1) |
+
+So "no exploitable defect in the verifier/trust path" holds for the open core **after**
+these review fixes; the scanners corroborated but did not find them.
 
 ## Documented gaps — NOT fixed here (by design)
 

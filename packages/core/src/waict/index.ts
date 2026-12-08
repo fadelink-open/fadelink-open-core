@@ -4,6 +4,7 @@ export * from './merkle';
 export * from './note';
 export * from './checkpoint';
 export * from './cosignature';
+export * from './witnessCount';
 export * from './manifest';
 export * from './inline';
 export * from './html';

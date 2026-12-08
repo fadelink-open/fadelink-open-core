@@ -288,6 +288,48 @@ describe('WAICT ChainHeadWithProof — adversarial / security', () => {
     expect(r.status).toBe('rejected'); // NOT 'equivocation' — the conflicting root was never cosigned
   });
 
+  it('NO-DOWNGRADE (mixed enrollment): a name enrolled as 0xc6 is NOT satisfied by its bare 0x06 line', () => {
+    const r = toBase64(mptRoot(leavesFor(heads)));
+    const sEd = new Uint8Array(32).fill(0x21);
+    const sHy = new Uint8Array(32).fill(0x22);
+    // Only a classical 0x06 line is present, under a name also enrolled as 0xc6.
+    const chwp = buildChwp({ cosigLines: [waictCosignLineEd25519('w.mix', sEd, TS, TDOMAIN, N, r)] });
+    const res = verifyChainHeadWithProof(chwp, {
+      ...basePolicy,
+      witnesses: [
+        { name: 'w.mix', pub: ed25519.getPublicKey(sEd), alg: ALG_WAICT_COSIGNATURE_V1 },
+        { name: 'w.mix', pub: waictHybridWitnessPublicKey(sHy), alg: ALG_WAICT_COSIGNATURE_HYBRID },
+      ],
+      minWitnesses: 1,
+    });
+    expect(res).toMatchObject({ status: 'rejected', reason: 'insufficient_witnesses' });
+  });
+
+  it('DISTINCT COUNT (mixed enrollment): a 0x06 + a 0xc6 line from the same name count as one', () => {
+    const r = toBase64(mptRoot(leavesFor(heads)));
+    const sEd = new Uint8Array(32).fill(0x23);
+    const sHy = new Uint8Array(32).fill(0x24);
+    const chwp = buildChwp({ cosigLines: [waictCosignLineEd25519('w.mix', sEd, TS, TDOMAIN, N, r), waictCosignLineHybrid('w.mix', sHy, TS, TDOMAIN, N, r)] });
+    const witnesses = [
+      { name: 'w.mix', pub: ed25519.getPublicKey(sEd), alg: ALG_WAICT_COSIGNATURE_V1 },
+      { name: 'w.mix', pub: waictHybridWitnessPublicKey(sHy), alg: ALG_WAICT_COSIGNATURE_HYBRID },
+    ];
+    expect(verifyChainHeadWithProof(chwp, { ...basePolicy, witnesses, minWitnesses: 1 }).status).toBe('ok');
+    expect(verifyChainHeadWithProof(chwp, { ...basePolicy, witnesses, minWitnesses: 2 })).toMatchObject({ status: 'rejected', reason: 'insufficient_witnesses' });
+  });
+
+  it('DISTINCT COUNT: one 0xc6 key under two names counts as one (connected component)', () => {
+    const r = toBase64(mptRoot(leavesFor(heads)));
+    const shared = new Uint8Array(32).fill(0x25); // same seed → same composite key
+    const chwp = buildChwp({ cosigLines: [waictCosignLineHybrid('w.one', shared, TS, TDOMAIN, N, r), waictCosignLineHybrid('w.two', shared, TS, TDOMAIN, N, r)] });
+    const pub = waictHybridWitnessPublicKey(shared);
+    const witnesses = [
+      { name: 'w.one', pub, alg: ALG_WAICT_COSIGNATURE_HYBRID },
+      { name: 'w.two', pub, alg: ALG_WAICT_COSIGNATURE_HYBRID },
+    ];
+    expect(verifyChainHeadWithProof(chwp, { ...basePolicy, witnesses, minWitnesses: 2 })).toMatchObject({ status: 'rejected', reason: 'insufficient_witnesses' });
+  });
+
   it('EQUIVOCATION anchor is PER-TDOMAIN: an honest head from a DIFFERENT trusted log at the same N is NOT a false alarm', () => {
     // Anchor is for log A (TDOMAIN) with some root; the head comes from a DIFFERENT trusted
     // log B at the same N. Two independent logs are EXPECTED to differ at the same N — this

@@ -18,7 +18,8 @@
  *      with a known flaw cannot be served back to someone indefinitely.
  */
 import { parseCheckpoint } from './checkpoint';
-import { verifiedCosignatures, type ValidCosignature } from './cosignature';
+import { verifiedCosignatures } from './cosignature';
+import { distinctWitnessCount } from './witnessCount';
 import { bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
 import { leafHashOf, parseLeaf, type ReleaseLeaf } from './leaf';
 import { hashB64u, parseManifest, type WaictManifest } from './manifest';
@@ -112,20 +113,13 @@ export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowS
   const fresh = verifiedCosignatures(ev.checkpoint, effectiveWitnesses).filter(
     (c) => nowSeconds - c.timestamp <= trust.maxCosignatureAgeSeconds && c.timestamp <= nowSeconds + FUTURE_SLACK_SECONDS,
   );
-  // Count a cosignature only if NEITHER its witness name NOR its key has already been
-  // counted: one key under two names, or one name under two keys, counts once.
-  const seenNames = new Set<string>();
-  const seenKeys = new Set<string>();
-  const counted: ValidCosignature[] = [];
-  for (const c of fresh) {
-    if (seenNames.has(c.witness) || seenKeys.has(c.keyB64)) continue;
-    seenNames.add(c.witness);
-    seenKeys.add(c.keyB64);
-    counted.push(c);
+  // Distinct witnesses = connected components of the name↔key graph (one key under two
+  // names, one name under two keys, or a chain of both, is one entity). Order-independent.
+  const witnessCount = distinctWitnessCount(fresh.map((c) => ({ name: c.witness, keyB64: c.keyB64 })));
+  if (witnessCount < trust.minWitnesses) {
+    return refuse('witness', `${witnessCount} distinct recent cosignature(s) from trusted witnesses; ${trust.minWitnesses} needed`);
   }
-  if (counted.length < trust.minWitnesses) {
-    return refuse('witness', `${counted.length} distinct recent cosignature(s) from trusted witnesses; ${trust.minWitnesses} needed`);
-  }
+  const counted = fresh;
 
   // 3. The entries are that tree.
   if (ev.entries.length !== size) return refuse('log_mismatch', `checkpoint size ${size}, ${ev.entries.length} entries`);
@@ -181,7 +175,7 @@ export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowS
     manifest,
     leaf,
     leafIndex: index,
-    witnesses: counted.map((c) => c.witness),
+    witnesses: [...new Set(counted.map((c) => c.witness))],
     state: { size, root: toBase64(root) },
   };
 }
