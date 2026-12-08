@@ -339,6 +339,10 @@
     {
       "path": "tests/logAnchor.test.ts",
       "sha256": "3e231f5d1537b2629e556fbf976cd9622df961798ab19f5ef56136a6cc845155"
+    },
+    {
+      "path": "scripts/bench-evaluate.ts",
+      "sha256": "4108b17647f238bd6a814c74b023dccdfcac641fce303443f0591e754b69a14e"
     }
   ]
 }
