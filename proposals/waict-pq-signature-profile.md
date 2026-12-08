@@ -66,9 +66,9 @@ verifier that imports no project code and still agrees (`vectors/`,
 
 ## What exists to back this
 
-- **WAICT's own Merkle Patricia tree, passing WAICT's own KATs** (24 root + 36
-  inclusion + 5 adversarial): `packages/core/src/waict/mpt.ts`, `tests/waictMpt.test.ts`
-  — cross-implementation interop, not a self-check.
+- **WAICT's MPT primitive, passing WAICT's own KATs** (24 root + 36 inclusion + 5
+  adversarial): `packages/core/src/waict/mpt.ts`, `tests/waictMpt.test.ts` —
+  cross-implementation interop, not a self-check.
 - **This profile, running on WAICT's cosignature format**: a `0x06`
   `waict-cosignature/v1` and the `0xc6` hybrid, with both-must-verify, no-downgrade,
   and stripped-half tests (`packages/core/src/waict/waictCosignature.ts`,

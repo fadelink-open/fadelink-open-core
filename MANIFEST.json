@@ -157,6 +157,10 @@
       "sha256": "65ee82dcd4c8819596e8ab03d5c67c57026d4cb346acb477f72c17c37cf79e0b"
     },
     {
+      "path": "tests/fixtures/waict-cosignature.json",
+      "sha256": "e02d76318c0fdba2f6433452d4de28bf8aa2f6932cda63b9fe7d2c42ff264788"
+    },
+    {
       "path": "tests/independentConsumer.test.ts",
       "sha256": "f83a6866e6e61ce144e2d1a81493cd2d1ab4bdc9d7bae36565531350bd4991a9"
     },
@@ -179,6 +183,10 @@
     {
       "path": "tests/waictCosignature.test.ts",
       "sha256": "94ab763035127f2149974227d6a8cf97a667a4419216f2fb4aeba35f710d105d"
+    },
+    {
+      "path": "tests/waictCosignatureFixture.test.ts",
+      "sha256": "bee924d76187bc4a16fabd99822ee80598a53fc3248fa766e4c505b16c59f8ff"
     },
     {
       "path": "tests/waictEndToEnd.test.ts",

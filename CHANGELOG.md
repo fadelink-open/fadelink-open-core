@@ -5,14 +5,15 @@ loosely follows Keep a Changelog. There is no public remote yet, so dates are om
 entries track the local tag trail.
 
 ## v0.5.0-draft
-- **Speaks WAICT's own transparency structures, with the post-quantum layer WAICT
-  lacks** — new, additive modules (the open core's RFC-6962 log and `0xc0` note are
-  unchanged):
-  - `packages/core/src/waict/mpt.ts` — WAICT's Merkle Patricia prefix tree. **Passes
-    WAICT's own known-answer tests**: 24 root + 36 inclusion (byte-identical proofs) +
-    5 adversarial negatives (`tests/waictMpt.test.ts`). Vectors vendored CC0 under
-    `vectors/waict-mpt/`, pinned to upstream commit `174a2d5`. Cross-implementation
-    interop, not a self-check.
+- **Implements WAICT's MPT primitive + cosignature format, with the post-quantum
+  layer WAICT lacks** — new, additive modules (the open core's RFC-6962 log and `0xc0`
+  note are unchanged):
+  - `packages/core/src/waict/mpt.ts` — WAICT's Merkle Patricia prefix tree **primitive**
+    (root / prove / verify). **Passes WAICT's own known-answer tests**: 24 root + 36
+    inclusion (byte-identical proofs) + 5 adversarial negatives (`tests/waictMpt.test.ts`).
+    Vectors vendored CC0 under `vectors/waict-mpt/`, pinned to upstream commit `174a2d5`.
+    Cross-implementation interop, not a self-check. The `ChainNode` / key-derivation /
+    `ChainHeadWithProof` layer above the primitive is not implemented.
   - `packages/core/src/waict/waictCosignature.ts` — WAICT's `0x06`
     `waict-cosignature/v1` and a private-use post-quantum **`0xc6`** hybrid profile
     (Ed25519 + ML-DSA-65, valid iff both verify, no-downgrade). Round-trip +

@@ -144,8 +144,10 @@ imports no code from this project — against the note, checkpoint and Merkle ve
 Sections 1–11 define this project's **own** format. Two further modules implement
 WAICT's *own* transparency structures for interoperability; they are documented in
 `WAICT_ALIGNMENT.md`, not normatively here:
-- `packages/core/src/waict/mpt.ts` — WAICT's Merkle Patricia prefix tree, verified
-  against WAICT's own known-answer tests (`vectors/waict-mpt/`, `tests/waictMpt.test.ts`).
+- `packages/core/src/waict/mpt.ts` — WAICT's Merkle Patricia prefix tree **primitive**
+  (root / prove / verify), verified against WAICT's own known-answer tests
+  (`vectors/waict-mpt/`, `tests/waictMpt.test.ts`). The `ChainNode` / key-derivation /
+  `ChainHeadWithProof` layer above it is not implemented.
 - `packages/core/src/waict/waictCosignature.ts` — WAICT's `0x06` `waict-cosignature/v1`
   and a private-use post-quantum `0xc6` hybrid profile of it (built from WAICT spec
   text; no upstream KATs exist for this format).

@@ -30,15 +30,17 @@ same / differs / extends, against the real `waict-wg` drafts — is in
 
 ## WAICT interop (this version)
 
-Two additive modules let the open core speak WAICT's *own* transparency structures,
-alongside its RFC-6962 log — so the post-quantum profile is runnable on WAICT's
-format, not just described:
+Two additive modules implement WAICT's MPT **primitive** and its cosignature format,
+alongside the open core's RFC-6962 log — so the post-quantum profile is runnable on
+WAICT's format, not just described:
 
 - **`packages/core/src/waict/mpt.ts`** — WAICT's Merkle Patricia prefix tree
   (`merkle-patricia-tree.md`). It **passes WAICT's own known-answer tests**: 24 root,
   36 inclusion (byte-identical proofs) and 5 adversarial negatives
   (`tests/waictMpt.test.ts`; vectors vendored CC0 under `vectors/waict-mpt/`, pinned to
   upstream commit `174a2d5`). This is cross-implementation interop, not a self-check.
+  It implements the tree **primitive** (root / prove / verify); the layer above it —
+  domain→key derivation, `ChainNode` hashing and `ChainHeadWithProof` — is not implemented.
 - **`packages/core/src/waict/waictCosignature.ts`** — WAICT's `0x06`
   `waict-cosignature/v1`, and a post-quantum **`0xc6`** hybrid profile of it
   (Ed25519 + ML-DSA-65, valid iff both verify, no-downgrade). WAICT ships no KATs for
