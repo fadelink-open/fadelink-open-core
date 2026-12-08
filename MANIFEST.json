@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "00dd12d05be75b8291800aa667b1443454a06bc3bdc6367f8f9edfb628e7fa32"
+      "sha256": "ada5d34b521ac65fe251e92f1dfe58c923ddac18a33307d04aaedac5c99953dc"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -78,7 +78,7 @@
     },
     {
       "path": "packages/core/src/waict/index.ts",
-      "sha256": "6f35f7d60191500e552437038e681c86fe6978e361298f7e1a45ce0596ad6852"
+      "sha256": "731fce468bc99cb93946adbf116220d6e8c4febee3bd0f0b29544c0d890f6b71"
     },
     {
       "path": "packages/core/src/waict/inline.ts",
@@ -138,7 +138,7 @@
     },
     {
       "path": "scripts/verify-release.ts",
-      "sha256": "737c53d8cf667509f02426a729cfe25f643e2b02a260e9eb33e8edfe630e1cdd"
+      "sha256": "3a838154f077775586f828755a433f916910578749fd6c2fa57ea44110cf2e0d"
     },
     {
       "path": "scripts/waict-log.ts",
@@ -150,7 +150,7 @@
     },
     {
       "path": "scripts/waict-witness.ts",
-      "sha256": "f4d71be06e6b2d1baceeb981c92ebd98d5fc7497c1cc6333013817f584b767fa"
+      "sha256": "338619c1637f518da24df3b005ea3696aa4430a45e5c4dd091ecfb861019ce11"
     },
     {
       "path": "tests/cryptoInventory.test.ts",
@@ -311,6 +311,14 @@
     {
       "path": "tests/manifestUrl.test.ts",
       "sha256": "94cb0d189bfeef167a0e8a9973a964a6ac495bed2dfb619742a256d983d3d472"
+    },
+    {
+      "path": "packages/core/src/waict/keyRoles.ts",
+      "sha256": "0398acb34b35e08a7a815ecc0347095a6a39e55c6546fa3ff1334e7e1b314895"
+    },
+    {
+      "path": "tests/keyRoles.test.ts",
+      "sha256": "a1a07d395a478b695e1b3235dd718c68c2078332676166d247c5abccbcefab61"
     }
   ]
 }

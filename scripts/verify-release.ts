@@ -28,9 +28,10 @@ import {
   MAX_COSIGNATURE_AGE_SECONDS,
   MIN_WITNESSES,
   normalizeLogPath,
-  parseVerifierKey,
+  parseRoleKey,
   TRUSTED_LOG_KEYS,
   TRUSTED_WITNESS_KEYS,
+  type VerifierKey,
 } from '../packages/core/src/waict/index';
 
 const args = process.argv.slice(2);
@@ -40,8 +41,15 @@ if (!/^https?:\/\/[^/]+$/.test(origin)) {
   process.exit(2);
 }
 const many = (name: string) => args.flatMap((a, i) => (a === `--${name}` && args[i + 1] ? [args[i + 1]!] : []));
-const logs = (many('log-key').length ? many('log-key') : [...TRUSTED_LOG_KEYS]).map(parseVerifierKey);
-const witnesses = (many('witness-key').length ? many('witness-key') : [...TRUSTED_WITNESS_KEYS]).map(parseVerifierKey);
+let logs: VerifierKey[];
+let witnesses: VerifierKey[];
+try {
+  logs = (many('log-key').length ? many('log-key') : [...TRUSTED_LOG_KEYS]).map((k) => parseRoleKey(k, 'log'));
+  witnesses = (many('witness-key').length ? many('witness-key') : [...TRUSTED_WITNESS_KEYS]).map((k) => parseRoleKey(k, 'witness'));
+} catch (err) {
+  console.error(`✗ ${(err as Error).message}`);
+  process.exit(2);
+}
 const site = args.includes('--as') ? args[args.indexOf('--as') + 1]! : origin;
 const logPath = normalizeLogPath(args.includes('--log-path') ? args[args.indexOf('--log-path') + 1] : undefined);
 

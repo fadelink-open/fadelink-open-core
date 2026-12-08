@@ -34,7 +34,7 @@ import {
   parseCheckpoint,
   parseNote,
   parsePrivateKey,
-  parseVerifierKey,
+  parseRoleKey,
   rootHash,
   toBase64,
   verifiedSigners,
@@ -68,7 +68,12 @@ if (args[0] === 'new-key') {
   if (witness.alg !== ALG_COSIGNATURE_V1 && witness.alg !== ALG_COSIGNATURE_HYBRID) {
     die('that is not a witness key (algorithm 0x04 or 0xc4)');
   }
-  const logKey = parseVerifierKey(opt('log-key'));
+  let logKey;
+  try {
+    logKey = parseRoleKey(opt('log-key'), 'log');
+  } catch (err) {
+    die((err as Error).message, 2);
+  }
   const dir = opt('log', join('transparency', 'log'));
   const stateFile = opt('state');
   const note = readFileSync(join(dir, 'checkpoint'), 'utf8');

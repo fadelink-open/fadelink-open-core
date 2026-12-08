@@ -31,6 +31,7 @@ import {
   evaluate,
   MAX_COSIGNATURE_AGE_SECONDS,
   MIN_WITNESSES,
+  parseRoleKey,
   parseVerifierKey,
   servedPathOf,
   verifyPolicy,
@@ -365,7 +366,10 @@ function onHeadersReceived(d: any): object {
 }
 
 async function enrol(p: SiteProfile): Promise<void> {
-  for (const k of [...p.logKeys, ...p.witnessKeys]) parseVerifierKey(k);
+  // Roles checked here, at the edge: a witness key pasted as a log key is named now,
+  // not discovered later as a confusing refusal.
+  for (const k of p.logKeys) parseRoleKey(k, 'log');
+  for (const k of p.witnessKeys) parseRoleKey(k, 'witness');
   const origin = originOf(p.origin);
   if (!origin) throw new Error('not an http(s) origin');
   if (p.logPath !== undefined) logUrl(origin, p.logPath, 'checkpoint'); // reject cross-origin / malformed log paths at enrolment
