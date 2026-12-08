@@ -4,6 +4,40 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.13.0-draft
+Fixes from an outside review of v0.12.0-draft; each claim was checked against the code
+first. None allows code execution or key compromise. Recorded in SECURITY_REVIEW as
+A1–A6 and (a)–(c).
+- **A2 (Medium, the most serious) — one log check at a time per origin.** Two
+  overlapping navigations could evaluate against the same old anchor and commit in
+  either order, rolling the anchor back or forking it. New `logAnchor.ts`: `KeyedQueue`
+  (per-origin critical section from reading the anchor to committing it) and
+  `advanceAnchor` (never backwards: `rolled_back`; never sideways: `forked`).
+- **A3 (Medium) — every read from an enrolled origin is bounded.** New `limits.ts`:
+  `VERIFY_LIMITS` (15 s deadline; manifest 8 MiB, checkpoint 1 MiB, entries 32 MiB,
+  document 16 MiB, resource 64 MiB), `fetchCapped`, `ByteBudget`. Over a cap fails closed;
+  an oversized log refuses as `log_too_large`.
+- **A1 (Low–Medium) — cross-origin frames refused.** The verified page's CSP now carries
+  `frame-src 'self'`. **Behaviour change:** third-party iframes (players, maps, payment
+  frames) do not load on an enrolled site.
+- **A5 (compatibility) — WAICT manifest fields.** Unknown top-level fields are ignored
+  (WAICT: they MUST be), `url_hashes` may be absent, and every WAICT-defined field is
+  validated. SPEC §8.
+- **A6 — real-browser tests.** `npm run test:browser` runs the built extension in
+  headless Firefox over WebDriver BiDi (no new dependencies; skips without Firefox):
+  7 checks, including V1, F1 and A1. **F2 is now confirmed in Firefox 140.7 ESR** — the
+  `Service-Worker` header reaches `onBeforeSendHeaders` and the fetch is cancelled before
+  it is sent.
+- **A4 (design limit) — measured.** `scripts/bench-evaluate.ts`: 100k log entries =
+  28.5 MiB and ~1.6–1.9 s per check. Redesign options are recorded for the owner; no
+  protocol change.
+- **(c) — what the log proves about a build.** Docs and CLI messages now say the leaf's
+  `commit` and the stamp's `reproducible` are the builder's claims. Wording only.
+- (a) stale hashes: already false (`check-sync` 79/79). (b) a private vulnerability-report
+  channel: **still open — the owner's decision.**
+- Stale counts corrected in README and SECURITY_REVIEW. **Tests 341 → 354**, plus 7
+  browser checks.
+
 ## v0.12.0-draft
 Three more review findings in the Verify extension and the CLIs; none allows code
 execution or key compromise.
