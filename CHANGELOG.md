@@ -4,6 +4,37 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.11.0-draft
+- **Document integrity enforced (review findings V1–V4).** **Behaviour change:** the
+  navigated document must be the release's, and unlisted documents are refused.
+  - **V1 (High)** — the Verify extension never hash-checked the main document, so a
+    malicious server could change a page's HTML under a "verified" badge (not code
+    execution: the CSP still blocked unapproved scripts). **V2 (High)** —
+    `verify-release` only read the header from `/` and checked `/index.html`, so a
+    server could serve honest bytes there and different HTML at `/`. **V3 (Medium)** —
+    unlisted documents were accepted, though WAICT makes `mode-document` an active
+    category. **V4 (Low)** — `fallback_hashes` was accepted unvalidated.
+  - New `documentVerdict` (SPEC §10a), WAICT's order: `fallback_hashes` → exact
+    `url_hashes` key → (only for a path ending `/` with no exact key) `path+index.html`
+    → `missing_from_manifest`; failures named `no_manifest_match` /
+    `missing_from_manifest`. The extension runs it on the raw bytes before decoding,
+    before CSP injection, and before the log anchor or accept list can change; the CLI
+    checks `/` and every listed directory index. WAICT's tombstone-manifest step is
+    deliberately not applied. Per-request (server-rendered) HTML is now refused.
+- **`0xc6` role-specific key salt** (`fadelink/hybrid-waict-cosignature/v1`): one seed
+  now yields unrelated `0xc0`/`0xc4`/`0xc6` keys. The four frozen `0xc6` files were
+  regenerated under the pinned `@noble/post-quantum` 0.2.0 (deterministic `0x06` lines
+  came out byte-identical). Signing side only.
+- **Canonical domain or refuse:** the CHWP verifier rejects a `policy.domain` that is not
+  already the canonical WHATWG host as `bad_domain` (never rewrites it).
+- **CI pinned** to commit SHAs (`actions/checkout`, `actions/setup-node` v4.4.0) with a
+  read-only token — pinned, never executed (no remote).
+- **SPEC:** §10 step 2 now states the connected-component witness count (it still
+  described the superseded greedy rule); §8 lists and validates `fallback_hashes`;
+  §10a is the normative document rule; §12 records the `0xc6` salt and `bad_domain`.
+  WAICT_ALIGNMENT no longer says the `ChainHeadWithProof` layer is unimplemented.
+- **Tests 308 → 318.**
+
 ## v0.10.1-draft
 - **Mixed-enrollment witness counting — fixed on BOTH trust paths (advisor review).**
   No-downgrade had only been enforced for a hybrid-*only* enrollment. A witness enrolled

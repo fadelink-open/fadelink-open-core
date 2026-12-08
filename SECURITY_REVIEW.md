@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.10.1-draft)
+# Security review — FadeLink Open Core (v0.11.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **308 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **318 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -85,9 +85,15 @@ local models or CodeQL (which found 0 each). Recorded here so the story stays ho
 |---|---|---|---|
 | R1 | Medium | **Equivocation anchor not bound to a log.** A fresh `lastAccepted` without a `tdomain` raised a false `equivocation` against an honest *different* trusted log at the same `N`. | Anchor bound to its `tdomain`; `ok`/`tombstone` return the verified `root` (v0.9.0). |
 | R2 | Medium | **Mixed-enrollment witness counting (both trust paths).** No-downgrade was enforced only for a hybrid-*only* enrollment. A witness enrolled as both classical and hybrid could be **downgraded** (a forged classical line counts) or **double-counted** (its two keys count twice toward `minWitnesses`). The greedy count was also order-dependent and over-counted `[A/K1, A/K2, B/K2]`. | Both `policy.ts` (`0x04`/`0xc4`) and `chainProof.ts` (`0x06`/`0xc6`) now drop a name's classical entries when it has a hybrid one, and count **connected components** of the name↔key graph (`witnessCount.ts`, union-find). Tests: `witnessCount.test.ts` + mixed-enrollment cases. (v0.10.1) |
+| V1 | **High** | **The Verify extension never hash-checked the main document.** It verified the log/manifest and classified inline scripts, but accepted any HTML at the navigated URL. A malicious server could change the page — inject a form, a cross-origin frame, or DOM-clobbering markup against the verified app — under a "verified" badge. *Not* code execution: the synthesised CSP still blocked unapproved scripts. | `documentVerdict` (§10a) on the **raw** bytes, before decoding, before CSP injection, and before the page can advance the log anchor or the accept list. (v0.11.0) |
+| V2 | **High** | **`verify-release` never checked the bytes at `/`.** It read only the header from `/`, then checked `/index.html`. A server could serve the honest bytes at `/index.html` and different HTML at `/` — the URL users load — and the CLI printed "all served files are the release's bytes". | The CLI now checks `/` (the body already fetched) and every listed directory index with the same rule; e2e test watched failing first. (v0.11.0) |
+| V3 | Medium | **Unlisted documents were accepted.** WAICT makes `mode-document` an *active* category, but a page at any path missing from the manifest was accepted if its inline scripts classified — e.g. a phishing page at `/login-help` on a verified static site. | Refused as `missing_from_manifest`. Per-request (server-rendered) HTML is therefore refused by this verifier; an explicit opt-in may come later. (v0.11.0) |
+| V4 | Low | **`fallback_hashes` was accepted by the parser without validation.** Latent — nothing read it. | Typed, validated like every other hash list, and now enforced for documents (WAICT order). (v0.11.0) |
 
 So "no exploitable defect in the verifier/trust path" holds for the open core **after**
-these review fixes; the scanners corroborated but did not find them.
+these review fixes. Nothing found this session amounts to code execution or key
+compromise; the worst (V1/V2) let a malicious server change a page's HTML while it still
+showed "verified". The scanners corroborated but did not find any of these.
 
 ## Documented gaps — NOT fixed here (by design)
 
@@ -110,14 +116,17 @@ these review fixes; the scanners corroborated but did not find them.
   (including dynamic `import()`) are SHA-256-filtered against the manifest; the enrolled
   site's **service worker is unregistered** and its caches emptied; and **sub-frames
   are filtered**. (SW invalidation and iframes *are* implemented — an earlier draft of
-  this list wrongly said otherwise.) What is *partial* is **compatibility** with WAICT's
-  extra hash **categories** (`inline_js`/`eval`/`event_handler`/`wasm`/`fallback`): the
-  extension does not individually allowlist them, so a page that depends on them
+  this list wrongly said otherwise.) **The navigated document itself is now enforced**
+  (§10a, V1–V3) and `fallback_hashes` with it. What is still *partial* is
+  **compatibility** with WAICT's other hash **categories**
+  (`event_handler_hashes`/`eval_hashes`/`wasm_hashes`/`inline_url_hashes`/`style_attr_hashes`):
+  the extension does not individually allowlist them, so a page that depends on them
   **breaks (is refused) rather than running** — a feature-coverage gap, not a security
-  hole. Genuinely unimplemented: the integrity-layer tombstone *manifest* and `max-age`
-  enforcement-persistence.
-- **Domain separation of keys.** `0xc0` and `0xc6` derive their Ed25519 half from the
-  same seed with the same HKDF salt. Recommend a distinct seed (or salt) per role.
+  hole. Genuinely unimplemented: the integrity-layer tombstone *manifest* (left alone until
+  the private disclosure lands) and `max-age` enforcement-persistence.
+- **Domain separation of keys — closed (v0.11.0).** `0xc0`, `0xc4` and `0xc6` each derive
+  their halves with their own HKDF salt, so one seed reused across roles yields unrelated
+  keys (asserted by a test). The `0xc6` frozen vectors were regenerated accordingly.
 - **CHWP layer above the primitive.** `ChainNode` key-derivation transport, and the
   `asset_hosts_hash` serialization widths, rest on assumptions (filed as clarifications).
 - **Fork at a *larger* tree size.** Equivocation detection (finding #8) covers a conflict
@@ -127,13 +136,15 @@ these review fixes; the scanners corroborated but did not find them.
   **witness quorum is the designed defense**, exactly as in any witnessed transparency
   log: a split view can only be presented if a quorum of trusted witnesses cosigned the
   conflicting head. §10's own-log `forked` reason is broader than this WAICT-path check.
-- **Domain normalization.** `domainKey` does not canonicalize case/IDNA — it keys on
-  the exact domain bytes, mirroring WAICT's own silence on normalization. A mismatch
-  fails closed (inclusion fails); it is not a bypass. Flagged inline and as a
-  clarification question, not a verifier bug.
-- **Supply chain.** CI action SHAs are unpinned, CI has never run (no remote), and
-  commit history carries a `Claude-Session` trailer on **13 commits** — all to resolve
-  before publishing.
+- **Domain normalization — canonical-or-refuse (v0.11.0).** The CHWP verifier no
+  longer keys a hand-typed domain silently: `policy.domain` must already be the canonical
+  WHATWG host (lower-case, punycode, normalised IPv4, no userinfo/port/path), else
+  `bad_domain`. Still open: whether WAICT keys on that form, and the trailing dot (Q8).
+- **Supply chain — partly closed.** CI actions are **pinned to commit SHAs** with a
+  read-only token (v0.11.0) — pinned but **never executed**, because there is still no
+  remote. Every one of the **24 commits** carries a `Claude-Session` trailer; scrubbing it
+  rewrites history and every tag, so it waits for the owner's explicit decision before
+  publishing.
 - **No upstream CHWP/cosignature vectors; no live service.** WAICT ships KATs only for
   the Merkle-Patricia tree (which we pass cross-implementation). For
   `ChainHeadWithProof` and `waict-cosignature` there are none, so we publish frozen,

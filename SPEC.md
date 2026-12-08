@@ -110,7 +110,9 @@ and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
   then zero or more non-empty extension lines; `root` is 32 bytes.
 - **Manifest** (WAICT draft, canonical JSON): `{url_hashes:{<served path>:<base64url
   H of bytes>}, inline_js_hashes?, fadelink_inline_js_templates?, inline_css_hashes?,
-  emergency_opt_out?}`. A served path matches
+  fallback_hashes?, emergency_opt_out?}`. Every hash list entry is base64url (no
+  padding) of 32 bytes; a parser MUST reject anything else, including in
+  `fallback_hashes`. A served path matches
   `^/[A-Za-z0-9._~\-/@+\[\]()!,]*$`, no `.`/`..` segment, no `//`.
 - `manifestUrlId(body) = base64url(H(body))[:22]`.
 
@@ -135,7 +137,7 @@ Given trusted log keys, trusted witness keys, `minWitnesses`, `maxCosignatureAge
 the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last accepted
 `{size, root}` (or none), and `now`, **accept iff all hold** (else the named refusal):
 1. the checkpoint is a valid note signed by a trusted log key for its origin, honouring §5's no-downgrade rule — else `log_signature` (or `bad_checkpoint`);
-2. ≥ `minWitnesses` **distinct** trusted witnesses cosigned it, each with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`. A cosignature counts only if neither its witness **name** nor its **key** has already been counted (one key under two names, or one name under two keys, counts once). **Witness no-downgrade:** if a witness name is enrolled as the post-quantum `0xc4`, its classical `0x04` entries are ignored, so a line stripped to its Ed25519 half cannot satisfy it (the §5 rule, applied to witnesses). The anti-split-view guarantee is post-quantum only when every counted witness is enrolled `0xc4`;
+2. ≥ `minWitnesses` **distinct** trusted witnesses cosigned it, each with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`. **Distinct** means the number of **connected components** of the bipartite graph whose nodes are witness names and witness keys, with one edge per valid fresh cosignature `(name, key)`: a rotation (one name, two keys), an alias (one key, two names), or any chain of both is ONE witness. This is order-independent; a greedy "neither name nor key already counted" scan is NOT conforming (it counts `[A/K1, A/K2, B/K2]` as 2). **Witness no-downgrade:** if a witness name is enrolled as the post-quantum `0xc4`, its classical `0x04` entries are ignored, so a line stripped to its Ed25519 half cannot satisfy it (the §5 rule, applied to witnesses). The anti-split-view guarantee is post-quantum only when every counted witness is enrolled `0xc4`;
 3. `entries` are that tree (same size and root) — else `log_mismatch`;
 4. the tree extends the last accepted one (never smaller `rolled_back`, never a different prefix `forked`);
 5. the manifest parses and a `release` leaf for this origin (or `generic`) commits to `base64url(H(manifest))` — else `bad_manifest` / `not_logged`;
@@ -144,9 +146,22 @@ the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last acce
 Constants: `MIN_WITNESSES = 1`, `MAX_COSIGNATURE_AGE_SECONDS = 604800` (7 days),
 future slack `= 600`, `KEEP_RELEASES = 2`.
 
-**The document-path gotcha.** A page served at `/` is listed in `url_hashes` under
-its file path (e.g. `/index.html`); a verifier maps the served path to the manifest
-key. Independent implementers hit this first.
+### 10a. Document integrity (normative)
+After §10 accepts, the **navigated document itself** — every top-level navigation to the
+site, and in particular `/` — MUST be judged on its **raw bytes as received**, before any
+rewriting (WAICT `mode-document`, an *active* category). With `h` = base64url(H(bytes))
+and `p` = the request's served path, in this order (WAICT's, intentionally):
+1. if `fallback_hashes` is non-empty and contains `h` → accept;
+2. if `url_hashes` has the exact key `p` → accept iff it equals `h`, else refuse `no_manifest_match`;
+3. only if `p` ends in `/` and the exact key is absent: this project names a document by
+   its file, so `url_hashes[p + "index.html"]` must equal `h`, else `no_manifest_match`;
+4. otherwise refuse `missing_from_manifest` — an **unlisted document is refused**.
+
+A verifier MUST NOT accept a document because a *different* URL (e.g. `/index.html`)
+serves the listed bytes: the browser loads `/`. WAICT's "tombstone manifest → accept"
+step is deliberately not part of this rule. Per-request (server-rendered) HTML cannot be
+listed and is therefore refused by this verifier; an explicit opt-in may be specified
+later.
 
 ## 11. Conformance vectors
 `vectors/vectors.json` (TEST-ONLY keys; `@noble/post-quantum` 0.2.0) holds byte-exact
@@ -164,7 +179,10 @@ WAICT's *own* transparency structures for interoperability; they are documented 
   (`vectors/waict-mpt/`, `tests/waictMpt.test.ts`).
 - `packages/core/src/waict/waictCosignature.ts` — WAICT's `0x06` `waict-cosignature/v1`
   and a private-use post-quantum `0xc6` hybrid profile of it (built from WAICT spec
-  text; no upstream KATs exist for this format).
+  text; no upstream KATs exist for this format). The `0xc6` key is derived with its own
+  HKDF salt `fadelink/hybrid-waict-cosignature/v1` (ML-DSA context
+  `fadelink/waict-cosignature-hybrid/v1`), so one seed yields unrelated `0xc0`, `0xc4`
+  and `0xc6` keys. Signing side only: verifiers use published keys.
 - `packages/core/src/waict/chainProof.ts` — WAICT's `ChainNode` hashing/serialization
   and an end-to-end `ChainHeadWithProof` verifier (`waict-proofs.md`), under the
   self-consistent reading documented in `WAICT_ALIGNMENT.md`; open ambiguities are
@@ -176,5 +194,9 @@ WAICT's *own* transparency structures for interoperability; they are documented 
   detected here (the witness quorum is the defense there). Like `tombstone`,
   `equivocation` is only returned **after** inclusion + cosignatures verify, so it cannot
   be forged. `ok`/`tombstone` return the verified `root`, and the anchor (`lastAccepted`)
-  is bound to its `tdomain`, so independent logs are never cross-flagged.
+  is bound to its `tdomain`, so independent logs are never cross-flagged. The witness
+  rule is §10's (classical entries dropped for a hybrid-enrolled name; connected-component
+  counting). `policy.domain` must already be the canonical WHATWG host (lower-case,
+  punycode, no userinfo/port/path) or the result is `rejected: bad_domain` — the domain is
+  never rewritten; the trailing dot and WAICT's own canonical form are WG question 8.
 Regenerate with `scripts/gen-vectors.ts`.

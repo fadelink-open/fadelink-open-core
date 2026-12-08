@@ -37,7 +37,7 @@ The open core was clearly implemented from the integrity draft; the match is nea
 | Mode values | `enforce` / `warn` / `report`; active vs passive category classes | `report` | **same** (report-mode subset) |
 | Manifest URL | `/.well-known/waict/manifests/<id>`, `<id> = base64url(SHA-256(body))` truncated to **22 chars**, response MUST be immutable | `/.well-known/waict/m/<id>`, same 22-char id (`manifestUrlId`) | **same scheme** (path segment `m` vs `manifests` — cosmetic) |
 | Manifest response | content-type `application/waict-integrity-manifest`; body = `manifest ⏎ transparency_proof`; proof = `base64urlnopad(WaictInclusionProof)`; reject if < 2 newlines / bad UTF-8 / bad JSON | line 0 = manifest JSON, line 1 = base64url inclusion bundle, trailing `⏎`, ≥ 3 lines | **same shape** (field names of the proof bundle differ) |
-| Manifest hashes | `url_hashes` (dict URL→hash) + `wasm_hashes`, `fallback_hashes`, `inline_js_hashes`, `eval_hashes`, … — all **SHA-256, base64urlnopad** | `url_hashes` keyed by served path (SHA-256, base64url) | **same** (open core implements `url_hashes`; the inline/eval/wasm families are roadmap) |
+| Manifest hashes | `url_hashes` (dict URL→hash) + `wasm_hashes`, `fallback_hashes`, `inline_js_hashes`, `eval_hashes`, … — all **SHA-256, base64urlnopad** | `url_hashes` keyed by served path (SHA-256, base64url) | **same** (open core implements `url_hashes` and `fallback_hashes`, and enforces the navigated **document** as WAICT's active `mode-document` category — SPEC §10a; the inline/eval/wasm families are roadmap) |
 | Unenrol / disable | `emergency_opt_out = true` → **tombstone** manifest (unenrols the whole origin) | `revoke` leaf (revokes **one release**, not the origin) | **differs** — the open core has **no origin-level unenrol** (gap) |
 | Persistence vs algorithm no-downgrade | WAICT persists the **enforcement mode** HSTS-style (`max-age`, `preload`) so a stale client keeps checking | the open core's no-downgrade rule is about **signature algorithms** (a trusted hybrid key MUST NOT accept a bare Ed25519 line) | **differs** — different properties, not equivalent; the extension's persistence of `max-age` is not asserted here |
 
@@ -54,7 +54,7 @@ familiar, but they are not interoperable as-is.
 
 | Element | WAICT transparency draft | Open core | Verdict |
 |---|---|---|---|
-| Tree | **Merkle Patricia prefix tree keyed by domain**; per-domain `ChainNode` chain; a `signed_prefix_root` over the whole map | **RFC 6962 / 9162 binary Merkle tree** of release leaves; a `checkpoint` over `(origin, size, root)` | **differs** on the open core's *own* log — but the open core now implements WAICT's **MPT primitive** (`waict/mpt.ts`: root / prove / verify) and passes WAICT's own KATs (24 + 36 + 5). The layer **above** the primitive — domain→key derivation, `ChainNode` hashing, `ChainHeadWithProof` — is **not** implemented |
+| Tree | **Merkle Patricia prefix tree keyed by domain**; per-domain `ChainNode` chain; a `signed_prefix_root` over the whole map | **RFC 6962 / 9162 binary Merkle tree** of release leaves; a `checkpoint` over `(origin, size, root)` | **differs** on the open core's *own* log — but the open core now implements WAICT's **MPT primitive** (`waict/mpt.ts`: root / prove / verify) and passes WAICT's own KATs (24 + 36 + 5). The layer **above** the primitive — domain→key derivation, `ChainNode` hashing, an end-to-end `ChainHeadWithProof` verifier — **is** implemented in `waict/chainProof.ts` (since v0.6.0), under the self-consistent reading in `proposals/waict-proofs-clarifications.md` |
 | Inclusion proof | `ChainHeadWithProof` = latest `ChainNode` + proof in the prefix tree + `signed_prefix_root` | leaf inclusion path to the checkpoint root | **implemented** under the stated reading — `waict/chainProof.ts` parses + verifies `ChainHeadWithProof` end to end (Hash Computations + MPT inclusion + cosignatures); spec ambiguities filed in `proposals/waict-proofs-clarifications.md` |
 | Signed note | C2SP signed-note | C2SP signed-note | **same** |
 | Cosignature type | `0x06`, text `waict-cosignature/v1` (codepoint TODO from C2SP); identical to C2SP `tlog-cosignature/v1` but for text + id; key id `SHA-256(name ‖ 0x0a ‖ 0x06 ‖ ed25519_pub)[:4]` | `0x04`, text `tlog-cosignature/v1`; key id over `0x04` | **differs** — but the open core now **implements WAICT's `0x06`** *and* a post-quantum **`0xc6`** hybrid profile of it (`waict/waictCosignature.ts`) |
@@ -87,7 +87,7 @@ not as a paper proposal but as running code:
 - **`waict/mpt.ts`** — WAICT's Merkle Patricia tree **primitive** (root / prove /
   verify), **passing WAICT's own KATs** (24 root + 36 inclusion + 5 adversarial;
   `tests/waictMpt.test.ts`). Interop against WAICT's generator, not a self-check. The
-  `ChainNode` / key-derivation / `ChainHeadWithProof` layer above it is not implemented.
+  `ChainNode` / key-derivation / `ChainHeadWithProof` layer above it is `chainProof.ts` (below).
 - **`waict/waictCosignature.ts`** — WAICT's `0x06` cosignature *and* a post-quantum
   **`0xc6`** hybrid profile (Ed25519 + ML-DSA-65, valid iff **both** verify,
   no-downgrade) over the exact `waict-cosignature/v1` statement (`tests/waictCosignature.test.ts`).
