@@ -67,6 +67,10 @@ the settings page say what happened. Each browser fails closed in its own way:
   browse without it meanwhile, turn the extension off: the enrolled sites are then not
   checked at all.
 
+If what is stored is damaged rather than unreadable, trying again does not help. The person
+can then turn the extension off (its sites are not checked at all) or remove it, which
+deletes the saved sites; they have to be enrolled again.
+
 Once the sites are read, the extension starts as it would have: the tabs held back and
 the enrolled sites' tabs are loaded again. Both browsers are tested with a failure
 injected on a restart, after a real enrolment (a test build's switch; `npm run

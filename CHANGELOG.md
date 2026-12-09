@@ -5,9 +5,9 @@ loosely follows Keep a Changelog. There is no public remote yet, so dates are om
 entries track the local tag trail.
 
 ## v0.19.0-draft
-Fixes from an outside review of v0.18.0-draft (`SECURITY_REVIEW.md`, "Outside review of
-v0.18.0-draft"), each shown first to fail on v0.18.0-draft and now checked in Firefox and
-Chromium.
+Fixes from a third outside review, of v0.18.0-draft (`SECURITY_REVIEW.md`, "Third outside
+review"). Each of its four issues was first shown on v0.18.0-draft's code and is now
+checked in Firefox and Chromium.
 - **Unreadable saved sites no longer turn checking off.** If the extension cannot read its
   enrolled sites at start, it judges nothing, saves nothing and enrols nothing (before, it
   went on with an empty list: the sites ran unchecked, Chromium dropped its block rule,
@@ -41,7 +41,7 @@ Chromium.
   be told. v0.18 behaves the same (`SECURITY_REVIEW.md`).
 - **Test builds** (`build.mjs --test '<json>'`): shorter read deadlines and a switch
   that makes loading the saved sites fail, for the browser suite. A
-  release build has none of it.
+  release build never turns them on (`TEST` is null there).
 
 ## v0.18.0-draft
 Witnesses use C2SP's post-quantum cosignature, the extension runs in Chromium too, and

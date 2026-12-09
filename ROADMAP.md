@@ -5,7 +5,7 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 
 ## Done (v0.19)
 
-- **A third outside review's issues, closed**, each shown failing on v0.18 first and now
+- **A third outside review's issues, closed**, each first shown on v0.18's code and now
   checked in both browsers (`SECURITY_REVIEW.md`, "Third outside review"): unreadable
   saved sites no longer turn checking off; the popup describes only the page a tab shows
   now; responses that stop or trickle are given up at a deadline; the settings page asks

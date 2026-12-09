@@ -355,9 +355,10 @@ the bar's cancel button, and branded Chrome, Edge or Brave.
 
 A third outside report (again not a formal audit), on v0.18.0-draft, listed three issues
 and a deployment default to change, then what it still found needed for readiness. Each issue was first shown on
-v0.18.0-draft's own code, in Firefox and in Chromium, by the check that now guards it (the
-old adapters given only the test build's storage switch). The negative control's output is
-in the Evidence column. Nothing found lets a tampered file run on a page that was checked;
+v0.18.0-draft's own code, in Firefox and in Chromium, by the steps the new check runs, in a
+scratch copy that printed what happened (the old adapters given only the test build's
+storage switch); that output is in the Evidence column. Firefox answering before the sites
+were loaded (part of O1) rests on code review. Nothing found lets a tampered file run on a page that was checked;
 O1 let a site's pages run *unchecked*.
 
 | # | Found | Impact | Fix | Evidence |
@@ -365,7 +366,7 @@ O1 let a site's pages run *unchecked*.
 | O1 (high) | If reading the saved sites failed at start, the engine logged it and went on with an empty list. Firefox then passed every request; Chromium rewrote its block rule from the empty list, removing it. The next enrolment or forget saved the short list over the stored one. Separately, Firefox answered the settings page before the sites were loaded | one failed read and an enrolled site's pages ran unchecked until a restart that read storage, and any change made meanwhile lost the other sites for good | an unhealthy state: nothing judged, saved or enrolled until the sites are read (retried every 30 s and from the settings page), and the person told in the toolbar, popup and settings page. Chromium keeps the rule as the browser kept it, so the sites enrolled before stay blocked; Firefox, with no other record of them, holds every http(s) page. Firefox's messages wait for the load | a check in both browsers: a site enrolled through the settings page, then a restart with the read failing; then recovery. On v0.18.0-draft: that site's page ran (its trace reached the other server) in both, Chromium's rule no longer named it, and an enrolment during the failure left storage without it |
 | O2 (medium) | The popup asked about a tab by its id only, and the engine returned its last result for that tab; nothing reported top-level navigations | after a tab moved to another site, the popup still said the previous site was verified | the popup sends the tab's address; a result is given only for that origin, while the site is enrolled. The adapters report each navigation: another origin's result, badge and waiting notice are cleared; forgetting a site clears its results. A file withheld from another site's page no longer badges or reloads that tab | a check in both browsers (moved to another origin: no result, even asked with the old address; moved to a refused page of the same site: "tampered"); unit tests. On v0.18.0-draft: "verified" for the old site after the move, in both |
 | O3 (medium) | Neither adapter had a deadline for reading a response, which it holds whole before passing on | a response that stopped half-way held a page or file with no end and no explanation (availability; nothing passed unread) | 30 s idle and 5 min in all, then a `too_slow` notice for a page ("could not be read whole", not tampering) or the file withheld. Chromium answers a read only once it has the size asked for or the end, so it reads 64 KiB at a time and its idle limit means less than 64 KiB in 30 s | a check in both browsers with test deadlines (4 s, 10 s), Chromium reading 64 KiB at a time as released: a stalled file and page, a trickling file, each by the right deadline, and a slow file within both that still runs. On v0.18.0-draft: 13 s after a file stalled, nothing had been given up, in both |
-| O4 (deployment) | The settings form sent no minimum, so a site enrolled there needed one witness | one compromised witness could show a first-time visitor a private history | "Cosignatures required" starts at 2; 1 must be chosen. A number the witness keys could never give (counted as SPEC §10 counts witnesses) is refused. `docs/RUN_A_WITNESS.md` explains independence, out-of-band key distribution and rotation. The library default stays 1: it decides verdicts for sites already enrolled and for the vectors | a check in both browsers (2 is offered, refused with one witness key, 1 chosen enrols); unit tests |
+| O4 (deployment) | The settings form sent no minimum, so a site enrolled there needed one witness | one compromised witness could show a first-time visitor a private history | "Cosignatures required" starts at 2; 1 must be chosen. A number the witness keys could never give (counted as SPEC §10 counts witnesses) is refused. `docs/RUN_A_WITNESS.md` explains independence, out-of-band key distribution and rotation. The library default stays 1: it decides verdicts for sites already enrolled and for the vectors | a check in both browsers (2 is offered, refused with one witness key, 1 chosen enrols); unit tests. On v0.18.0-draft, in both: the form had no such field, and a site added with one witness key was stored with no minimum (so 1) |
 
 **Found by the new checks**, fixed in the same version:
 
@@ -381,8 +382,8 @@ overlap, the first can take the waiting notice and then be replaced by the secon
 is checked as usual: the file is still refused and never runs, but the page comes back
 without saying that a file was withheld. v0.18.0-draft also removed the notice on its
 first use. How often depends on how long the refused file takes to read: under load the
-crash check hit it 2 or 3 times in 6 while a test build read 4 bytes at a time (a 100-byte
-file took about 25 reads), and 0 times in 18 with the release's 64 KiB reads, as
+crash check hit it 2 times in 6 (and once in a single full run) while a test build read 4
+bytes at a time (a 100-byte file took about 25 reads), and 0 times in 18 with the release's 64 KiB reads, as
 v0.18.0-draft did (0 in 18). Because this version asks for 64 KiB per read where v0.18
 asked for 1 MiB, a refused file between 64 KiB and 1 MiB now takes several reads, which
 widens the window a little for such files. Removing the notice only once a load that was
