@@ -11,7 +11,7 @@
   "files": [
     {
       "path": "extensions/fadelink-verify/build.mjs",
-      "sha256": "d50469ab9dea3d25fb611ec8d785aed71cc2e4b92ba2132363a4416c047d31be"
+      "sha256": "c3fd345acf3596cbae2a2dd6d1c3ee75fe6efb755e2cfe60451d9015c8a59bb3"
     },
     {
       "path": "extensions/fadelink-verify/icon.svg",
@@ -31,7 +31,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "e9fc000d4c85bd5f2b2b8834d182a0912c28cc410d87cd73a220d31a3b751979"
+      "sha256": "822140666071378e089a28defb83cda918e976bf4af844bb777d38c993c532c3"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -338,10 +338,6 @@
       "sha256": "26b9767f196fcfe8375e4dd05ffd3c85a0e0d893555c3a805f021aedef046622"
     },
     {
-      "path": "tests/browser/firefox-extension.ts",
-      "sha256": "6f22bf4e38bd14ba1de1644222f9225276598d8a5935c60a6650412b3887c230"
-    },
-    {
       "path": "tests/witnessPolicy.test.ts",
       "sha256": "a0ad87fc394deb277b546f57ee812dc6d235c0d1cb265505ee66296bdc05ea15"
     },
@@ -475,7 +471,19 @@
     },
     {
       "path": "extensions/fadelink-verify/src/engine.ts",
-      "sha256": "75d7d3eeec4812a06b91bf529bdcd52d3b723b7ff476312d81ddd5ca6ab716c4"
+      "sha256": "4b088c4cd342748e01a7346b5865840216d8713858aa1452f4c0a2bbf2e04379"
+    },
+    {
+      "path": "extensions/fadelink-verify/manifest.chromium.json",
+      "sha256": "e918be78f73677f837ec14fad4e7e83f3c6c57f6e90a4fba860a7d20b5253c80"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/chromium.ts",
+      "sha256": "5a510880c23a110d8e5c05e1cf031bc60d13b899cd0a3d77e13d4f7733c441b1"
+    },
+    {
+      "path": "tests/browser/extension.ts",
+      "sha256": "3e33a141dac40d8b7c9e3a4cd88d59a5c2ea8060f1b60dcb1a5ebad6fde44789"
     }
   ]
 }

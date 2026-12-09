@@ -1,0 +1,82 @@
+# Browsers
+
+FadeLink Verify has to read every script's bytes before the page can run it, and refuse
+the wrong ones. Whether a browser lets an extension do that decides where it can work.
+The decisions themselves (`extensions/fadelink-verify/src/engine.ts`) are the same in
+every browser; only the way the bytes are read differs.
+
+| Browser | Can an extension enforce it? | Status |
+|---|---|---|
+| Firefox desktop, 128 or later | Yes. `webRequest.filterResponseData` hands an extension each response's bytes before the page gets them | Tested: Firefox 140.7.0 ESR, headless, 33 checks (`npm run test:browser`) |
+| Firefox for Android | The same API exists there | Not tested |
+| Chromium-based desktop browsers, 125 or later: Chromium, Chrome, Edge, Brave, Opera, Vivaldi | Yes, through the debugger. `chrome.debugger` with the DevTools `Fetch` domain pauses each response, and a `declarativeNetRequest` rule blocks the site wherever the debugger is not attached | Tested: Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless, 34 checks (`npm run test:browser:chromium`). Branded Chrome, Edge and the others: not tested |
+| Safari on macOS, iOS and iPadOS | No. Safari's extension APIs cannot read or replace a response body; its `declarativeNetRequest` blocks by address, not by content | Not possible as an extension |
+| Every browser on iOS and iPadOS | No. They all use WebKit, with Safari's extension model | Not possible |
+| Chrome on Android | No. It has no extensions | Not possible |
+
+Where an extension cannot enforce, only the browser itself can: that is what WAICT is for.
+
+## How the Chromium version works
+
+`extensions/fadelink-verify/src/chromium.ts`, a Manifest V3 service worker:
+
+- **Blocked first.** A persistent `declarativeNetRequest` rule blocks every request to an
+  enrolled site's host, in every tab and in none. A tab is let through only while the
+  debugger is attached to it with interception on. A request this cannot read is
+  blocked, not let through.
+- **Read in between.** In an attached tab every response is paused, in the tab's own
+  session and in each frame's and worker's session; a frame or worker stays paused until
+  its own interception is on. A response from an enrolled site is read within the
+  verifier's byte limit and replaced by what the engine decides.
+- **First navigation.** The rule blocks it; the extension attaches to the tab and loads
+  the address again, now under interception.
+- **Restart.** When its service worker starts (browser start, install or update, a crash),
+  it removes the allow rule and gives it back only to tabs it is attached to with
+  interception on. An attachment made before a crash outlives the worker and still pauses
+  every response, so it is kept, not detached: detaching would let a response paused at
+  that moment through unread. Every tab showing an enrolled site is then reloaded. Until
+  then the new worker does not know what the page was checked against, so it refuses the
+  page's files, whatever their bytes; a page that loads one in that moment shows as
+  blocked until it is loaded again. Tested by stopping the worker while a checked page is
+  open and having the page load a tampered script at once: the script is read and refused
+  and never runs, and the attachment is kept. An update is not tested: an extension loaded
+  with `--load-extension` does not come back from `chrome.runtime.reload()` in headless
+  Chrome for Testing.
+
+## What it costs, and what is not covered
+
+- **The debugging bar.** While attached, Chromium shows "started debugging this
+  browser" (not in headless mode, where the tests run). Cancelling it detaches: the site
+  is then blocked in that tab until a navigation attaches again, which shows the bar again.
+- **The `debugger` permission** is a strong one: an install warning, and review by the
+  Chrome Web Store. The extension has not been submitted.
+- **Installing it.** Branded Chrome ignores `--load-extension` since version 137, so the
+  tests use Chromium and Chrome for Testing. In Chrome itself it can be loaded unpacked
+  in developer mode.
+- **Speed.** In attached tabs the browser's cache is off and site service workers are not
+  used, and every response is paused, other sites' included (those are passed on at
+  once).
+- **Firefox empties its whole cache after a refusal.** When a file of an enrolled site is
+  refused, the site's cached copies are dropped before the page is reloaded (see below).
+  Firefox cannot drop one site's, so it empties the HTTP cache of every site; Chromium
+  drops only that site's.
+- **Tabs only.** An enrolled site embedded as a frame in another site's page is blocked
+  there, not checked.
+- **Shared workers** are checked: a tampered shared-worker script is refused (tested).
+  **Service workers** of an enrolled site never start: their script request belongs to no
+  tab, so the rule blocks it (tested, with another site's worker registering as a control).
+- **Not tested:** prerendering (requests from a context with no tab are blocked by the
+  rule); the debugging bar and its cancel button; an attach that fails (the tab stays
+  blocked); an update of the extension; tabs restored after a browser restart; Local
+  Network Access on public sites (the tests turn the check off, because their sites are
+  on loopback).
+
+## A difference worth knowing
+
+A plain `fetch()` of a script's address is passive, so neither version reads it. If the
+server answers it with tampered bytes and a long cache lifetime, the script element that
+follows could come from the cache. Neither browser runs those bytes: Firefox's response
+filter also sees cache hits and refuses the copy; Chromium has the cache off in attached
+tabs and fetches the script again. After refusing a file, both clear the cache before
+reloading, so a copy the server no longer sends cannot keep the site blocked (it did,
+before v0.18: the red team's R8).

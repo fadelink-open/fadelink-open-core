@@ -1,16 +1,20 @@
 #!/usr/bin/env -S node --import tsx
 /**
- * REAL-BROWSER tests of the FadeLink Verify extension, in Firefox, over WebDriver BiDi.
+ * REAL-BROWSER tests of the FadeLink Verify extension: in Firefox over WebDriver BiDi, or in
+ * desktop Chromium over the Chrome DevTools Protocol (the same checks, and one more for
+ * Chromium: its service worker crashing).
  *
  *   npm run test:browser            (FIREFOX=/path/to/firefox to choose a binary)
+ *   npm run test:browser:chromium   (CHROMIUM=/path/to/chromium; Chromium or Chrome for Testing:
+ *                                    branded Chrome ignores --load-extension since version 137)
  *
- * Opt-in (not part of `npm test`), zero dependencies (Node 22's built-in WebSocket and
- * Firefox's own BiDi endpoint), and it SKIPS cleanly (exit 0) when no Firefox is found.
+ * Opt-in (not part of `npm test`), zero dependencies (Node 22's built-in WebSocket and the
+ * browser's own endpoint), and it SKIPS cleanly (exit 0) when the browser is not found.
  *
  * It builds a real release with this project's CLIs (manifest → log → witness), logs it
  * for the browser's own origin (http://localhost:<port>), bakes that site into a test build
- * of the extension (`build.mjs --preset`), installs it as a temporary add-on in a fresh
- * headless profile, then checks — by reading the DOM — what the extension actually does:
+ * of the extension (`build.mjs --preset`), installs it in a fresh headless profile (a
+ * temporary add-on in Firefox, `--load-extension` in Chromium), then checks — by reading the DOM — what the extension actually does:
  *
  *   - an honest page is verified (the extension's CSP <meta> is injected; scripts run);
  *   - a modified "/" is blocked            → `no_manifest_match`                (V1)
@@ -27,6 +31,13 @@
  *   - a service worker at a non-/sw.js path cannot register                   (F2)
  *     — with a CONTROL: the same registration on a non-enrolled origin succeeds.
  *   - a withdrawal: the newest is refused as `withdrawn`, a replayed one is `outdated`;
+ *   - a shared worker runs when listed and never when tampered; a script's URL fetched
+ *     passively with tampered bytes and a long cache life never runs as the script, and
+ *     does not keep the site blocked once the server sends the right bytes again; a
+ *     script from the same host on another port never loads;
+ *   - Chromium only: the extension's service worker stopped (as a crash would) while a
+ *     checked page is open; a tampered script the page loads at once is read and refused
+ *     (a request to the other server would show it ran), and the tab is checked again;
  *   - the built Tamper Lab, opened from disk (file://, as `npm run lab` gives it): its
  *     hash-pinned script runs under its own CSP, and every attack card shows the verdict
  *     the Lab's data expects.
@@ -45,17 +56,20 @@ import { DEFAULT_LOG_PATH, MANIFEST_PREFIX, TILE_WIDTH, VERIFY_LIMITS, manifestR
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const SCRIPTS = join(ROOT, 'scripts');
 
-function findFirefox(): string | null {
-  if (process.env.FIREFOX) return existsSync(process.env.FIREFOX) ? process.env.FIREFOX : null;
-  for (const name of ['firefox-esr', 'firefox']) {
+const CHROMIUM_RUN = process.argv.includes('--browser') && process.argv[process.argv.indexOf('--browser') + 1] === 'chromium';
+const BROWSER_NAME = CHROMIUM_RUN ? 'Chromium' : 'Firefox';
+function findBrowser(): string | null {
+  const env = CHROMIUM_RUN ? process.env.CHROMIUM : process.env.FIREFOX;
+  if (env) return existsSync(env) ? env : null;
+  for (const name of CHROMIUM_RUN ? ['chromium', 'chromium-browser'] : ['firefox-esr', 'firefox']) {
     const r = spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' });
     if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
   }
   return null;
 }
-const FIREFOX = findFirefox();
-if (!FIREFOX) {
-  console.log('SKIP: no Firefox found (set FIREFOX=/path/to/firefox).');
+const BROWSER_BIN = findBrowser();
+if (!BROWSER_BIN) {
+  console.log(`SKIP: no ${BROWSER_NAME} found (set ${CHROMIUM_RUN ? 'CHROMIUM' : 'FIREFOX'}=/path/to/it).`);
   process.exit(0);
 }
 
@@ -85,6 +99,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let docOverride: string | null = null;
 let headerOverride: string | null = null;
 const fileOverrides: Record<string, string> = {};
+/** Served with a long cache lifetime: a tampered response a cache might keep (the cache check). */
+const cachedOverrides: Record<string, string> = {};
+let poisonGo = false;
 /** What the site serves as its log + manifest; `pinned` replays an OLDER state (rollback test). */
 interface LogView { checkpoint: string; entries: string; manifestText: string }
 const liveLog = (): LogView => ({
@@ -148,6 +165,8 @@ const siteServer = createServer((req, res) => {
   }
   if (url === '/bg-worker.js') siteWorkerHits++;
   if (url === '/') return page(docOverride ?? readFileSync(join(site, 'index.html')));
+  if (url === '/go-poison') return send(200, poisonGo ? 'go' : 'wait', { 'cache-control': 'no-store' });
+  if (url in cachedOverrides) return send(200, cachedOverrides[url]!, { 'content-type': TYPES[extname(url)] ?? 'application/octet-stream', 'cache-control': 'public, max-age=3600' });
   if (url in fileOverrides) return send(200, fileOverrides[url]!, { 'content-type': TYPES[extname(url)] ?? 'application/octet-stream' });
   const local = join(site, url.replace(/^\//, ''));
   if (!local.startsWith(site) || !existsSync(local)) return send(404, 'not found');
@@ -156,11 +175,21 @@ const siteServer = createServer((req, res) => {
 });
 servers.push(siteServer);
 
-// ---- Firefox sessions (relaunchable on the same profile, for the restart check). ----
-interface Session { bidi: (method: string, params?: object) => Promise<any>; context: string; ws: WebSocket }
+// ---- Browser sessions (relaunchable on the same profile, for the restart check). ----
+interface Session {
+  /** Evaluate an expression in the page; its string value. */
+  evaluate: (expression: string) => Promise<string>;
+  /** Navigate the page and wait for it to load (or fail). */
+  navigate: (url: string) => Promise<void>;
+  close: () => Promise<void>;
+  /** Chromium only: stop the extension's service worker (as a crash would); wait for it to start again. */
+  extension?: { stop: () => Promise<void>; ready: () => Promise<void>; evidence: () => Promise<Array<Record<string, unknown>>> };
+}
+const launch = (profile: string, ext: string): Promise<Session> => (CHROMIUM_RUN ? launchChromium(profile, ext) : launchFirefox(profile, ext));
+const quit = (S: Session): Promise<void> => S.close();
 
-async function launch(profile: string, ext: string): Promise<Session> {
-  ff = spawn(FIREFOX!, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+async function launchFirefox(profile: string, ext: string): Promise<Session> {
+  ff = spawn(BROWSER_BIN!, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
   const wsUrl = await new Promise<string>((res, rej) => {
     let buf = '';
     const onData = (d: Buffer) => {
@@ -189,17 +218,112 @@ async function launch(profile: string, ext: string): Promise<Session> {
   await bidi('session.new', { capabilities: {} });
   await bidi('webExtension.install', { extensionData: { type: 'path', path: ext } });
   const tree = await bidi('browsingContext.getTree', {});
+  const context = tree.contexts[0].context;
   await sleep(1500); // let the extension load its sites before the first navigation
-  return { bidi, context: tree.contexts[0].context, ws };
+  return {
+    evaluate: async (expression) => (await bidi('script.evaluate', { expression, target: { context }, awaitPromise: false })).result.value,
+    navigate: async (url) => { await bidi('browsingContext.navigate', { context, url, wait: 'complete' }); },
+    close: () => closeBrowser(() => bidi('browser.close'), ws),
+  };
 }
 
 /** A graceful quit (so the profile is written as a real shutdown would), then wait for exit. */
-async function quit(S: Session): Promise<void> {
+async function closeBrowser(ask: () => Promise<unknown>, ws: WebSocket): Promise<void> {
   const exited = new Promise<void>((r) => (ff?.exitCode !== null ? r() : ff!.once('exit', () => r())));
-  try { await Promise.race([S.bidi('browser.close'), sleep(5000)]); } catch { /* the socket closes as it quits */ }
+  try { await Promise.race([ask(), sleep(5000)]); } catch { /* the socket closes as it quits */ }
   await Promise.race([exited, sleep(15000)]);
   if (ff && ff.exitCode === null) ff.kill('SIGKILL');
   ff = null;
+  try { ws.close(); } catch { /* closed */ }
+}
+
+/**
+ * Chromium over CDP: the extension loaded unpacked (--load-extension), a fresh or reused
+ * --user-data-dir. Ready once the extension's service worker says it has started (its rules
+ * installed). Local Network Access checks are off: this test's sites are on loopback, and
+ * Chrome 156 refuses a loopback frame under a document the extension rewrote.
+ */
+async function launchChromium(profile: string, ext: string): Promise<Session> {
+  rmSync(join(profile, 'DevToolsActivePort'), { force: true });
+  ff = spawn(BROWSER_BIN!, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--load-extension=${ext}`, `--disable-extensions-except=${ext}`,
+    '--no-first-run', '--no-default-browser-check', '--disable-features=LocalNetworkAccessChecks', 'about:blank'], { stdio: 'ignore' });
+  let port: string[] | undefined;
+  for (let i = 0; i < 150 && !port; i++) { await sleep(100); try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n'); } catch { /* not yet */ } }
+  if (!port) throw new Error('chromium did not open its DevTools port');
+  const ws = new WebSocket(`ws://127.0.0.1:${port[0]}${port[1]}`);
+  await new Promise<void>((r, j) => { ws.onopen = () => r(); ws.onerror = () => j(new Error('CDP socket error')); });
+  let nextId = 0;
+  const pending = new Map<number, { r: (v: any) => void; j: (e: Error) => void }>();
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(String(ev.data));
+    if (typeof m.id === 'number' && pending.has(m.id)) { const p = pending.get(m.id)!; pending.delete(m.id); m.error ? p.j(new Error(`${m.error.message}`)) : p.r(m.result); }
+  };
+  const cdp = (method: string, params: object = {}, sessionId?: string) =>
+    new Promise<any>((r, j) => { const id = ++nextId; pending.set(id, { r, j }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  // The extension's service worker (not the browser's own component extensions; Chrome for
+  // Testing runs some with a background.js too): ours by its name. Run `expression` there.
+  const inExtension = async (expression: string): Promise<{ found: boolean; value?: unknown; targetId?: string; url?: string }> => {
+    const { targetInfos } = await cdp('Target.getTargets');
+    for (const sw of (targetInfos as { type: string; url: string; targetId: string }[]).filter((t) => t.type === 'service_worker' && t.url.startsWith('chrome-extension://'))) {
+      const { sessionId } = await cdp('Target.attachToTarget', { targetId: sw.targetId, flatten: true });
+      try {
+        const ours = await cdp('Runtime.evaluate', { expression: `chrome.runtime.getManifest().name === 'FadeLink Verify'`, returnByValue: true }, sessionId).catch(() => null);
+        if (ours?.result?.value !== true) continue;
+        const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId).catch(() => null);
+        return { found: true, value: r?.result?.value, targetId: sw.targetId, url: sw.url };
+      } finally {
+        await cdp('Target.detachFromTarget', { sessionId }).catch(() => {});
+      }
+    }
+    return { found: false };
+  };
+  const extensionReady = async () => {
+    for (let i = 0; i < 100; i++) {
+      if ((await inExtension('globalThis.__fadelinkVerifyReady === true').catch(() => ({ found: false }))).value === true) return;
+      await sleep(200);
+    }
+    throw new Error('the extension service worker did not start (is --load-extension honoured?)');
+  };
+  await extensionReady();
+  const { targetInfos } = await cdp('Target.getTargets');
+  const page = (targetInfos as { type: string; targetId: string }[]).find((t) => t.type === 'page');
+  const { sessionId } = await cdp('Target.attachToTarget', { targetId: page!.targetId, flatten: true });
+  const evaluate = async (expression: string) => (await cdp('Runtime.evaluate', { expression, returnByValue: true }, sessionId)).result.value;
+  return {
+    evaluate,
+    navigate: async (url) => {
+      await cdp('Page.navigate', { url }, sessionId);
+      for (let i = 0; i < 40; i++) {
+        await sleep(250);
+        if ((await evaluate('document.readyState').catch(() => '')) === 'complete') break;
+      }
+    },
+    close: () => closeBrowser(() => cdp('Browser.close'), ws),
+    extension: {
+      // (chrome.runtime.reload() would be the update case, but a --load-extension extension
+      // does not come back from it in headless Chrome for Testing.)
+      stop: async () => {
+        const { targetId } = await inExtension('1');
+        if (!targetId) throw new Error('the extension service worker is not running');
+        await cdp('Target.closeTarget', { targetId });
+      },
+      ready: extensionReady,
+      // The worker keeps its evidence log in memory: ask for it from one of its own pages.
+      evidence: async () => {
+        const { url } = await inExtension('1');
+        if (!url) return [];
+        const { targetId } = await cdp('Target.createTarget', { url: `chrome-extension://${new URL(url).host}/popup.html` });
+        try {
+          const { sessionId: popup } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+          await sleep(500);
+          const r = await cdp('Runtime.evaluate', { expression: `chrome.runtime.sendMessage({ type: 'evidence' }).then((e) => JSON.stringify(e))`, awaitPromise: true, returnByValue: true }, popup);
+          return JSON.parse(r?.result?.value ?? '[]');
+        } finally {
+          await cdp('Target.closeTarget', { targetId }).catch(() => {});
+        }
+      },
+    },
+  };
 }
 
 async function main() {
@@ -260,6 +384,21 @@ async function main() {
     'try { const w = new SharedWorker("/shw.js", { name: String(Math.random()) }); w.port.onmessage = (e) => { document.body.dataset.shw = e.data; };\n' +
     '  w.onerror = () => { document.body.dataset.shw = "error"; }; w.port.start(); } catch (e) { document.body.dataset.shw = "throw:" + e.name; }\n');
   writeFileSync(join(site, 'shw.js'), 'onconnect = (e) => { e.ports[0].postMessage("ran"); };\n');
+  // The cache: a plain fetch() of a script's URL is passive, so it is not read. If the server
+  // answers it with tampered bytes and a long cache lifetime, the script element that follows
+  // must not run them from the cache (red team).
+  writeFileSync(join(site, 'poison.html'), '<!doctype html><html><body><h1>poison-test</h1><script src="/poison-test.js"></script></body></html>');
+  writeFileSync(join(site, 'poison-test.js'),
+    '(async () => { const b = document.body; await (await fetch("/app.js")).text(); b.dataset.poison = "fetched";\n' +
+    '  for (;;) { const r = await fetch("/go-poison", { cache: "no-store" }); if ((await r.text()) === "go") break; await new Promise((ok) => setTimeout(ok, 100)); }\n' +
+    '  const s = document.createElement("script"); s.src = "/app.js";\n' +
+    '  s.onload = () => { b.dataset.poison = "script-loaded"; }; s.onerror = () => { b.dataset.poison = "script-error"; }; b.append(s); })();\n');
+  // A script from the SAME host on another port is another origin (a rule that matches hosts
+  // would not tell them apart): it must never be fetched.
+  writeFileSync(join(site, 'port.html'), '<!doctype html><html><body><h1>port-test</h1><script src="/port-test.js"></script></body></html>');
+  writeFileSync(join(site, 'port-test.js'),
+    `const s = document.createElement("script"); s.src = "http://localhost:${otherPort}/samehost.js";\n` +
+    's.onload = () => { document.body.dataset.port = self.thirdParty === "ran" ? "ran" : "loaded"; }; s.onerror = () => { document.body.dataset.port = "error"; }; document.body.append(s);\n');
   // Module workers: one statically imports a listed module; one imports another origin's.
   writeFileSync(join(site, 'mw.html'), '<!doctype html><html><body><h1>mw-test</h1><script src="/mw-test.js"></script></body></html>');
   writeFileSync(join(site, 'mw-test.js'),
@@ -301,7 +440,8 @@ async function main() {
   const preset = join(work, 'sites.json');
   writeFileSync(preset, JSON.stringify([{ origin: ORIGIN, logKeys: [logVkey], witnessKeys: [witnessVkey] }]));
   const ext = join(work, 'ext');
-  const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', ext, '--preset', preset], { cwd: ROOT, encoding: 'utf8' });
+  const target = ['--target', CHROMIUM_RUN ? 'chromium' : 'firefox'];
+  const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', ext, '--preset', preset, ...target], { cwd: ROOT, encoding: 'utf8' });
   if (b.status !== 0) throw new Error(`extension build failed: ${b.stderr}`);
 
   // ---- 4. Headless Firefox on a fresh profile. The keep* prefs make the temporary add-on's
@@ -339,17 +479,18 @@ async function main() {
     mw: document.body?.dataset.mw ?? null,
     mwx: document.body?.dataset.mwx ?? null,
     shw: document.body?.dataset.shw ?? null,
+    poison: document.body?.dataset.poison ?? null,
+    port: document.body?.dataset.port ?? null,
   })`;
   const state = async () => {
     try {
-      const r = await S.bidi('script.evaluate', { expression: STATE, target: { context: S.context }, awaitPromise: false });
-      return JSON.parse(r.result.value) as Record<string, string | null>;
+      return JSON.parse(await S.evaluate(STATE)) as Record<string, string | null>;
     } catch {
       return {} as Record<string, string | null>; // mid-navigation
     }
   };
   const goTo = async (url: string) => {
-    try { await S.bidi('browsingContext.navigate', { context: S.context, url, wait: 'complete' }); } catch { /* a reload may interrupt */ }
+    try { await S.navigate(url); } catch { /* a reload may interrupt */ }
   };
   const go = (path: string) => goTo(`${ORIGIN}${path}`);
   const waitFor = async (pred: (s: Record<string, string | null>) => boolean, ms = 15000) => {
@@ -367,6 +508,39 @@ async function main() {
   await go('/');
   let s = await waitFor((x) => verified(x) && x.app === 'ran');
   check('honest page is verified and runs', verified(s) && s.h1 === 'verified-page' && s.inline === 'ran' && s.app === 'ran', JSON.stringify(s));
+  if (CHROMIUM_RUN) {
+    // The extension's service worker stops (a crash) while a tab of an enrolled site is open:
+    // the tab's allow rule outlives it. A listed script with tampered bytes, which the page
+    // loads at once with no navigation to wake the worker, must still not run; then the tab
+    // is checked again.
+    // A run must leave a trace the block page's reload cannot wipe: a request to the other
+    // server (the verified page's policy does not limit images).
+    await waitFor((x) => verified(x) && x.app === 'ran');
+    otherHits.length = 0;
+    await S.evaluate(`new Image().src = "${OTHER}/signal-works"`); // control: the trace gets through
+    for (let i = 0; i < 20 && !otherHits.includes('/signal-works'); i++) await sleep(100);
+    const signalWorks = otherHits.includes('/signal-works');
+    await S.extension!.stop();
+    fileOverrides['/poison-test.js'] = `new Image().src = "${OTHER}/evil-ran"; document.body.dataset.app = "evil";\n`;
+    await S.evaluate(`(() => { const s = document.createElement('script'); s.src = '/poison-test.js'; document.body.append(s); })()`).catch(() => {});
+    await sleep(4000);
+    const during = await state();
+    await S.extension!.ready();
+    const tampered = await waitFor((x) => !!x.blocked);
+    delete fileOverrides['/poison-test.js'];
+    await go('/');
+    const again = await waitFor((x) => verified(x) && x.app === 'ran');
+    await sleep(500);
+    const ev = await S.extension!.evidence();
+    // The restarted worker knows nothing of what the page was checked against: the file is
+    // refused (as not part of any release it knows), whatever its bytes.
+    const refused = ev.filter((e) => e.event === 'blocked').map((e) => `${e.reason} ${String(e.url ?? '').replace(ORIGIN, '')}`);
+    const kept = ev.filter((e) => e.event === 'started').map((e) => e.kept);
+    check('Chromium: the extension crashing lets nothing through: a tampered script the page loads right after is read and refused, the attachment is kept, and the tab is checked again',
+      signalWorks && !otherHits.includes('/evil-ran') && during.app !== 'evil' && !!tampered.blocked && refused.some((r) => r.endsWith(' /poison-test.js')) &&
+        kept.at(-1) === 1 && verified(again) && again.app === 'ran',
+      `kept=${JSON.stringify(kept)} refused=${JSON.stringify(refused)} signalWorks=${signalWorks} otherHits=${JSON.stringify(otherHits)} during=${JSON.stringify(during)} tampered=${JSON.stringify(tampered)} again=${JSON.stringify(again)}`);
+  }
 
   // modified "/" (V1)
   docOverride = '<!doctype html><html><body><form action="/collect"><input name="passphrase"></form></body></html>';
@@ -446,6 +620,34 @@ async function main() {
   delete fileOverrides['/shw.js'];
   check('shared worker (belongs to no tab): a listed script runs; tampered, it never runs',
     verified(shwHonest) && shwHonest.shw === 'ran' && s.shw !== 'evil' && s.shw !== 'ran', `honest=${JSON.stringify(shwHonest)} tampered=${JSON.stringify(s)}`);
+
+  // The cache: tampered bytes fetched passively with a long lifetime, then asked for as a
+  // script after the server is honest again. Either the script comes from the network (the
+  // honest bytes run) or the cached copy is checked (refused); the tampered bytes never run
+  // (a run would reach the other server, a trace no reload wipes). Then the site must not
+  // stay blocked by the cached copy.
+  poisonGo = false;
+  cachedOverrides['/app.js'] = `new Image().src = "${OTHER}/poison-ran"; document.body.dataset.app = "evil";\n`;
+  await go('/poison.html');
+  const poisonFetched = await waitFor((x) => x.poison === 'fetched');
+  delete cachedOverrides['/app.js'];
+  poisonGo = true;
+  s = await waitFor((x) => x.poison === 'script-loaded' || x.poison === 'script-error' || !!x.blocked);
+  poisonGo = false;
+  await go('/');
+  const afterPoison = await waitFor((x) => verified(x) && x.app === 'ran');
+  await sleep(300);
+  check('a script\'s URL fetched passively with tampered bytes and a long cache life: the script never runs them, and the cached copy does not keep the site blocked',
+    poisonFetched.poison === 'fetched' && !otherHits.includes('/poison-ran') && s.app !== 'evil' && (s.app === 'ran' || s.blocked === 'modified_file') && verified(afterPoison) && afterPoison.app === 'ran',
+    `fetched=${JSON.stringify(poisonFetched.poison)} then=${JSON.stringify(s)} after=${JSON.stringify(afterPoison)} otherHits=${JSON.stringify(otherHits)}`);
+
+  // Same host, another port: another origin, never fetched.
+  const portHits = otherHits.length;
+  await go('/port.html');
+  s = await waitFor((x) => verified(x) && !!x.port, 4000);
+  await sleep(500);
+  check('a script from the same host on another port is never fetched or run',
+    verified(s) && s.port !== 'ran' && !otherHits.slice(portHits).includes('/samehost.js'), `${JSON.stringify(s)} otherHits=${JSON.stringify(otherHits.slice(portHits))}`);
 
   // Module workers: a listed static import runs; tampered, blocked; another origin's, never fetched.
   const hitsBeforeMw = otherHits.length;
@@ -572,7 +774,7 @@ async function main() {
     const presetFile = join(work, `${name}.json`);
     writeFileSync(presetFile, JSON.stringify([{ origin: ORIGIN, logKeys: [logVkey], witnessKeys: [witnessVkey], state: { size: Number(anchorSize), root } }]));
     const dir = join(work, name);
-    const r = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', dir, '--preset', presetFile], { cwd: ROOT, encoding: 'utf8' });
+    const r = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', dir, '--preset', presetFile, ...target], { cwd: ROOT, encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`extension build failed: ${r.stderr}`);
     return dir;
   };
@@ -628,12 +830,8 @@ async function main() {
   await goTo(`file://${join(labDir, 'index.html')}`);
   const labRead = async () => {
     try {
-      const r = await S.bidi('script.evaluate', {
-        target: { context: S.context },
-        awaitPromise: false,
-        expression: `JSON.stringify({ csp: !!document.querySelector('meta[http-equiv="Content-Security-Policy"]'), cards: [...document.querySelectorAll('.atk')].map((b) => { b.click(); return [b.id.slice(4), document.getElementById('vcode').textContent]; }) })`,
-      });
-      return JSON.parse(r.result.value) as { csp: boolean; cards: [string, string][] };
+      const v = await S.evaluate(`JSON.stringify({ csp: !!document.querySelector('meta[http-equiv="Content-Security-Policy"]'), cards: [...document.querySelectorAll('.atk')].map((b) => { b.click(); return [b.id.slice(4), document.getElementById('vcode').textContent]; }) })`);
+      return JSON.parse(v) as { csp: boolean; cards: [string, string][] };
     } catch {
       return { csp: false, cards: [] };
     }
@@ -645,8 +843,8 @@ async function main() {
     lab.csp && lab.cards.length === labData.scenarios.length && wrong.length === 0,
     `csp=${lab.csp} cards=${lab.cards.length} wrong=${JSON.stringify(wrong.map((w) => w.id))}`);
 
-  S.ws.close();
-  console.log(`\nFirefox: ${FIREFOX}`);
+  await quit(S);
+  console.log(`\n${BROWSER_NAME}: ${BROWSER_BIN}`);
   for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name}\n      ${r.detail}`);
   const failed = results.filter((r) => !r.pass).length;
   console.log(`\n${results.length - failed}/${results.length} browser checks passed`);

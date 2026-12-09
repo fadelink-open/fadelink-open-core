@@ -115,6 +115,8 @@ export interface Platform {
   reloadTab(tabId: number): void;
   /** Unregister the origin's service workers and empty its caches. */
   purgeWorkers(origin: string): Promise<void>;
+  /** Empty the browser's HTTP cache of the origin's responses (or more: Firefox cannot clear one site's). */
+  clearCache(origin: string): Promise<void>;
 }
 
 let P: Platform;
@@ -203,7 +205,12 @@ export function block(tabId: number, origin: string, reason: string, detail: str
   record({ origin, event: 'blocked', reason, detail, url });
   if (url && tabId >= 0 && !showOnReload.has(tabId)) {
     showOnReload.set(tabId, { reason, detail });
-    P.reloadTab(tabId);
+    // The refused copy may sit in the browser's cache (a plain fetch() of a script's URL is
+    // passive, so it is not read, and the server can give it a long life): empty the cache
+    // first, so the site is not kept blocked by bytes its server no longer sends.
+    void P.clearCache(origin)
+      .catch((err) => record({ origin, event: 'cache_clear_failed', err: String(err) }))
+      .finally(() => P.reloadTab(tabId));
   }
 }
 

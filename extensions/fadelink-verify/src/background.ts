@@ -43,6 +43,9 @@ const ready = E.start({
   },
   reloadTab: (tabId) => void browser.tabs.reload(tabId).catch(() => {}),
   purgeWorkers: (origin) => browser.browsingData.remove({ hostnames: [new URL(origin).hostname] }, { serviceWorkers: true, cache: true }),
+  // Firefox cannot clear one site's HTTP cache (the hostnames filter does not reach it), so a
+  // refused file clears all of it. Only then: never at start or enrolment.
+  clearCache: () => browser.browsingData.removeCache({}),
 });
 
 /** Request types that run code or carry a document. */
