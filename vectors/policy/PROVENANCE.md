@@ -34,8 +34,8 @@ later revocations; a withdrawal check that skips `fallback_hashes`; a future sla
 601 seconds.
 
 ## What writing a second implementation found
-Writing §10 again from the spec found it silent, or vaguer than the reference, on eight
-points. SPEC v0.5-draft now states each:
+Writing §10 a second time, against the spec, found it silent, or vaguer than the
+reference, on eight points. SPEC v0.5-draft now states each:
 1. **Malformed entries.** The reference refused a log with an entry that is not a valid
    leaf as `log_mismatch`, but only after the manifest parsed. Now: every entry is a valid
    leaf, checked right after steps 3–4 and before any manifest is judged (the reference
@@ -57,7 +57,8 @@ points. SPEC v0.5-draft now states each:
    unchecked. A strict decoder would have refused manifests the reference accepts, so two
    conforming verifiers would have disagreed.
 
-One person wrote both implementations, so this is evidence that the spec is complete
-enough to implement, not proof of independence. A verifier written by someone else, in
+One person wrote both implementations, and wrote the second just after reading the
+reference, so this is evidence that the spec is now complete enough to implement, not
+proof of independence. A verifier written by someone else, in
 another language, against these vectors is the test that would count. `docs/PORTING.md`
 says how.

@@ -7,9 +7,11 @@
  * It covers the crypto layers (verifier keys, signed notes, the hybrid 0xc0 signature,
  * checkpoints, the Merkle tree, cosignatures), §10a document integrity, §9/§10b entry
  * bundles and frontiers, and, since v0.17, the WHOLE §10 trust-policy decision
- * (`evaluatePolicy`), checked against the decision vectors in vectors/policy/. Writing
- * §10 this way found SPEC silent on several points the reference decided; SPEC v0.5 now
- * states them (see vectors/policy/PROVENANCE.md).
+ * (`evaluatePolicy`), held to the hand-written decision vectors in vectors/policy/. The
+ * §10 part was written against SPEC.md by the author of the reference, who had just
+ * read it: a second implementation, not an independent one. Writing it found SPEC silent
+ * on several points the reference decided; SPEC v0.5 now states them (see
+ * vectors/policy/PROVENANCE.md).
  */
 import { ed25519 } from '@noble/curves/ed25519';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
@@ -247,7 +249,7 @@ export function frontierRoot(frontier) {
   return frontier.slice(0, -1).reduceRight((acc, h) => nodeHash(h, acc), frontier[frontier.length - 1]);
 }
 
-// --- SPEC §10: the whole trust-policy decision, written from SPEC.md (§1–§8, §10) ---
+// --- SPEC §10: the whole trust-policy decision, against SPEC.md (§1–§8, §10) ---
 // Strict parsers of its own: the lax helpers above (parseNote, parseCheckpoint) are for
 // the crypto-layer vectors and are not used here.
 const B64_STD = /^[A-Za-z0-9+/]*={0,2}$/;

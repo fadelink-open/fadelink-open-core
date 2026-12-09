@@ -147,8 +147,8 @@ What the tests actually prove, among other things:
   signature once a composite key is trusted for an origin (`tests/waictPolicy.test.ts`);
 - the C2SP note / checkpoint / cosignature round-trips and strict-Ed25519
   (zip215:false) rejections hold (`tests/waictCore.test.ts`);
-- a second implementation of the whole §10 decision, written from the spec, gives the
-  same answer as the reference on 71 cases whose outcomes were written by hand
+- a second implementation of the whole §10 decision, which imports no core code, gives
+  the same answer as the reference on 71 cases whose outcomes were written by hand
   (`tests/policyVectors.test.ts`, `vectors/policy/`);
 - a withdrawal is honoured only after every other check, only as the site's newest
   release, and never runs a page (`tests/withdrawal.test.ts`);
