@@ -52,12 +52,13 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   See the two triage sections below.
 - **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo: 6 results,
   **0 real defects** after triage (see "CodeQL"). 
-- **Real-browser harness** (`npm run test:browser`, v0.13.0; 22 checks since v0.15.0): the
+- **Real-browser harness** (`npm run test:browser`, v0.13.0; 26 checks since v0.16.0): the
   built extension in headless Firefox 140.7 ESR, repeated runs; one-off negative controls
   for F2 (header cancel disabled → the worker registers), for B3 (the v0.13.0 extension
   fails the three new frame/worker checks), for the log-scaling checks (the v0.14.0
   extension fails all three) and for WebAssembly / dynamic `import()` / module workers
-  (each fails with its guard disabled); and an in-harness fresh-profile control for B2.
+  (each fails with its guard disabled), for the far-behind cap and the v0.14 anchor
+  upgrade (each fails with its guard disabled); and an in-harness fresh-profile control for B2.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
   since v0.15.0) — see *Log scaling*.
 - **Clean-container CI run** (`npm run ci:local`, v0.15.0): the workflow's five `run:`
@@ -273,12 +274,15 @@ per-origin map); CI on GitHub; an independent review; external interoperability 
   before v0.15) answers 404; the extension then reads the whole list, which is §10 itself
   (a fourth Firefox check; without that fallback, every return visit to such a log was
   refused as `unreachable`, which the advisor's review caught before the tag). A malformed
-  bundle or a redirect is still refused. Upgrading a stored v0.14 `{size, root}` anchor to
-  a view is exercised at unit level only (`viewProblem`), not in Firefox. **Still O(N):** first contact (and a
-  verifier more than 32 bundles, 8,192 entries, behind), capped at 32 MiB (`log_too_large`).
-  A bounded first contact needs a verifiable per-origin map (WAICT's prefix tree;
-  `chainProof.ts` verifies it but is not wired into the extension). The fallback for a
-  verifier that far behind is code review only (the harness does not build an 8k log).
+  bundle or a redirect is still refused. Since v0.16, two more Firefox checks: a stored
+  v0.14 `{size, root}` anchor upgrades to a view (whole list once, checked against the old
+  anchor, then bundles only), and a v0.14 anchor that disagrees with the log is still
+  refused (`forked`); and a visitor more than 32 bundles behind (the harness appends 8,392
+  other-site entries) reads the whole list once, then is back on bundles. With the cap
+  lifted, or the old anchor ignored, exactly those checks fail. **Still O(N):** first
+  contact (and a verifier more than 32 bundles, 8,192 entries, behind), capped at 32 MiB
+  (`log_too_large`). A bounded first contact needs a verifiable per-origin map (WAICT's
+  prefix tree; `chainProof.ts` verifies it but is not wired into the extension).
 - **No upstream CHWP/cosignature vectors; no live service.** WAICT ships KATs only for
   the Merkle-Patricia tree (which we pass cross-implementation). For
   `ChainHeadWithProof` and `waict-cosignature` there are none, so we publish frozen,

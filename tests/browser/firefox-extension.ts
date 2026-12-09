@@ -36,7 +36,7 @@ import type { AddressInfo } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, extname, resolve } from 'node:path';
-import { DEFAULT_LOG_PATH, MANIFEST_PREFIX, manifestResponse, waictHeaderValue } from '../../packages/core/src/waict/index';
+import { DEFAULT_LOG_PATH, MANIFEST_PREFIX, TILE_WIDTH, VERIFY_LIMITS, manifestResponse, serializeLeaf, waictHeaderValue } from '../../packages/core/src/waict/index';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const SCRIPTS = join(ROOT, 'scripts');
@@ -276,6 +276,14 @@ async function main() {
   };
   release();
   const firstLog = liveLog(); // the log at size 1, replayed later as a rollback
+  /** A new release of the site: change a file, commit, rebuild the manifest, log it, cosign. */
+  const newRelease = (label: string) => {
+    writeFileSync(join(site, `${label}.txt`), `${label}\n`);
+    git('add', '-A');
+    git('commit', '-q', '-m', label);
+    run('waict-manifest.ts', ['--dir', site, '--out', build]);
+    release();
+  };
 
   // ---- 3. A test build of the extension with this site enrolled. ----
   const preset = join(work, 'sites.json');
@@ -481,11 +489,7 @@ async function main() {
 
   // A third release, from a log that serves NO bundles (one written before v0.15): the
   // returning visitor falls back to the whole list (that is §10) and still verifies.
-  writeFileSync(join(site, 'v3.txt'), 'release three\n');
-  git('add', '-A');
-  git('commit', '-q', '-m', 'release three');
-  run('waict-manifest.ts', ['--dir', site, '--out', build]);
-  release();
+  newRelease('release-three');
   bundlesMissing = true;
   const entriesHitsBeforeFallback = entriesHits;
   await go('/');
@@ -494,7 +498,33 @@ async function main() {
   check('a log that serves no bundles: a returning visitor reads the whole list instead, and verifies',
     verified(s) && s.app === 'ran' && entriesHits === entriesHitsBeforeFallback + 1, `${JSON.stringify(s)} entriesHits ${entriesHitsBeforeFallback}→${entriesHits}`);
 
-  // service worker at a non-/sw.js path (F2) — LAST
+  // Far behind: OTHER sites' releases push the log more than maxEntryBundles bundles past
+  // this visitor's view. It reads the whole list once (so a returning visitor's request
+  // count stays bounded), then is back on bundles. The filler is appended the way a crash
+  // leaves a log (entries written, checkpoint not), and `recover` signs it with the log key.
+  const filler = VERIFY_LIMITS.maxEntryBundles * TILE_WIDTH + 200;
+  const logged = JSON.parse(readFileSync(join(logDir, 'entries.json'), 'utf8')) as string[];
+  for (let i = 0; i < filler; i++) {
+    logged.push(serializeLeaf({ v: 1, kind: 'release', origin: 'https://another-site.example', release: `other${i}`, buildId: 'other', commit: 'c'.repeat(40), manifest: 'B'.repeat(43), time: 1_700_000_000 + i }));
+  }
+  writeFileSync(join(logDir, 'entries.json'), JSON.stringify(logged));
+  run('waict-log.ts', ['recover', '--key', logKey, '--log', logDir]);
+  newRelease('release-four');
+  const farFrom = { entries: entriesHits, bundles: bundleHits.length };
+  await go('/');
+  s = await waitFor((x) => verified(x) && x.app === 'ran');
+  check(`far behind (${filler + 1} new entries, over ${VERIFY_LIMITS.maxEntryBundles} bundles): the whole list is read once, no bundles`,
+    verified(s) && s.app === 'ran' && entriesHits === farFrom.entries + 1 && bundleHits.length === farFrom.bundles,
+    `${JSON.stringify(s)} entriesHits ${farFrom.entries}→${entriesHits} bundles ${farFrom.bundles}→${bundleHits.length}`);
+  newRelease('release-five');
+  const nearFrom = { entries: entriesHits, bundles: bundleHits.length };
+  await go('/');
+  s = await waitFor((x) => verified(x) && x.app === 'ran');
+  check('after reading the whole list, the next visit is back on bundles',
+    verified(s) && entriesHits === nearFrom.entries && bundleHits.length > nearFrom.bundles,
+    `entriesHits ${nearFrom.entries}→${entriesHits} bundles ${nearFrom.bundles}→${bundleHits.length}`);
+
+  // service worker at a non-/sw.js path (F2)
   await go('/sw.html');
   s = await waitFor((x) => !!x.sw);
   // Zero hits on the server = the fetch was cancelled BEFORE it was sent, i.e. in
@@ -508,6 +538,39 @@ async function main() {
   s = await waitFor((x) => !!x.sw);
   check('control: the same worker registers on a NON-enrolled origin, with a Service-Worker header',
     s.sw === 'registered' && !s.csp && controlWorkerHeader === 'script', `${JSON.stringify(s)} header=${JSON.stringify(controlWorkerHeader)}`);
+
+  // Upgrade from v0.14, which stored only { size, root } for a site. Seeded through the build
+  // preset (loadSites treats a preset's state exactly as a stored one), on fresh profiles.
+  // (a) An honest v0.14 anchor: the first visit reads the whole list, checks it against the
+  // old anchor, and stores a view; the next visit reads bundles only.
+  const [, anchorSize, anchorRoot] = readFileSync(join(logDir, 'checkpoint'), 'utf8').split('\n');
+  const v014Build = (name: string, root: string) => {
+    const presetFile = join(work, `${name}.json`);
+    writeFileSync(presetFile, JSON.stringify([{ origin: ORIGIN, logKeys: [logVkey], witnessKeys: [witnessVkey], state: { size: Number(anchorSize), root } }]));
+    const dir = join(work, name);
+    const r = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', dir, '--preset', presetFile], { cwd: ROOT, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`extension build failed: ${r.stderr}`);
+    return dir;
+  };
+  await quit(S);
+  S = await launch(newProfile('profile-v014'), v014Build('ext-v014', anchorRoot!));
+  const upFrom = { entries: entriesHits, bundles: bundleHits.length };
+  await go('/');
+  s = await waitFor((x) => verified(x) && x.app === 'ran');
+  newRelease('release-six');
+  const upNext = { entries: entriesHits, bundles: bundleHits.length };
+  await go('/');
+  const s2 = await waitFor((x) => verified(x) && x.app === 'ran');
+  check('a v0.14 anchor upgrades: the whole list once (checked against the old anchor), then bundles only',
+    verified(s) && verified(s2) && upNext.entries === upFrom.entries + 1 && entriesHits === upNext.entries && bundleHits.length > upNext.bundles,
+    `${JSON.stringify(s2)} entriesHits ${upFrom.entries}→${upNext.entries}→${entriesHits} bundles ${upNext.bundles}→${bundleHits.length}`);
+  // (b) CONTROL: a v0.14 anchor whose root is NOT this log's: the upgrade still enforces it.
+  const wrongRoot = Buffer.alloc(32, 7).toString('base64');
+  await quit(S);
+  S = await launch(newProfile('profile-v014-forked'), v014Build('ext-v014-forked', wrongRoot));
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  check('control: a v0.14 anchor that disagrees with the log is still enforced (forked)', s.blocked === 'forked', JSON.stringify(s));
 
   S.ws.close();
   console.log(`\nFirefox: ${FIREFOX}`);

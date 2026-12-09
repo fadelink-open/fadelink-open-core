@@ -4,6 +4,12 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.16.0-draft (in progress)
+- **Browser checks 22 → 26:** a visitor more than 32 bundles behind reads the whole list
+  once and is then back on bundles; a stored v0.14 `{size, root}` anchor upgrades to a
+  view, and one that disagrees with the log is still refused (`forked`). Each fails with
+  its guard removed.
+
 ## v0.15.0-draft
 Closes what was still open in the open core after the second outside review.
 - **Log scaling (A4): a returning verifier reads only what is new.** The extension
