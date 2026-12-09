@@ -89,6 +89,7 @@ const liveLog = (): LogView => ({
   manifestText: readFileSync(join(build, 'waict', 'manifest.json'), 'utf8').trim(),
 });
 let pinned: LogView | null = null;
+let manifestTextOverride: string | null = null; // serve this manifest with the LIVE log (a replayed withdrawal)
 let entriesHits = 0; // reads of the WHOLE entry list (first contact)
 const bundleHits: string[] = []; // entry bundles read (a returning visitor, SPEC §10b)
 const bundleOverrides: Record<string, Buffer> = {};
@@ -119,7 +120,7 @@ let ORIGIN = '';
 const siteServer = createServer((req, res) => {
   const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
   const L = pinned ?? liveLog();
-  const { body, id } = manifestResponse(L.manifestText, JSON.parse(L.entries) as string[], L.checkpoint, ORIGIN);
+  const { body, id } = manifestResponse(manifestTextOverride ?? L.manifestText, JSON.parse(L.entries) as string[], L.checkpoint, ORIGIN);
   const send = (status: number, buf: string | Buffer, headers: Record<string, string> = {}) => {
     res.writeHead(status, headers);
     res.end(buf);
@@ -571,6 +572,29 @@ async function main() {
   await go('/');
   s = await waitFor((x) => !!x.blocked);
   check('control: a v0.14 anchor that disagrees with the log is still enforced (forked)', s.blocked === 'forked', JSON.stringify(s));
+
+  // Withdrawal (SPEC §10 step 8, WAICT's tombstone), on a fresh profile. The site logs a
+  // withdrawal as its newest release and serves it: the page is refused as `withdrawn`, with
+  // its own notice, and nothing runs. Then the site comes back (a newer release) and the
+  // server replays the old withdrawal: `outdated`, not `withdrawn`. The new release runs.
+  await quit(S);
+  S = await launch(newProfile('profile-withdrawal'), ext);
+  run('waict-log.ts', ['withdraw', '--key', logKey, '--origin', ORIGIN, '--dist', build, '--log', logDir]);
+  run('waict-witness.ts', ['cosign', '--key', witnessKey, '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', logDir]);
+  const withdrawalText = readFileSync(join(build, 'waict', 'manifest.json'), 'utf8').trim();
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  check('a logged, newest withdrawal: refused as withdrawn, with its own notice, and nothing runs',
+    s.blocked === 'withdrawn' && s.h1 === 'This site withdrew from verification' && s.app !== 'ran' && s.inline !== 'ran', JSON.stringify(s));
+  newRelease('release-back');
+  manifestTextOverride = withdrawalText;
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  manifestTextOverride = null;
+  check('the old withdrawal, replayed after the site came back: outdated, never withdrawn', s.blocked === 'outdated', JSON.stringify(s));
+  await go('/');
+  s = await waitFor((x) => verified(x) && x.app === 'ran');
+  check('the release that replaced the withdrawal verifies and runs', verified(s) && s.app === 'ran', JSON.stringify(s));
 
   S.ws.close();
   console.log(`\nFirefox: ${FIREFOX}`);

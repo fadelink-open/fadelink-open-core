@@ -30,7 +30,14 @@ export interface WaictManifest {
   style_attr_hashes?: string[];
   inline_url_hashes?: string[];
   resource_delimiter?: string;
+  /**
+   * WAICT's tombstone flag. Here it marks a WITHDRAWAL: the site publicly stops offering
+   * releases to check. Decided only by the trust policy (SPEC §10 step 8), after every other
+   * check, and only as the site's newest release; it never makes a page acceptable.
+   */
   emergency_opt_out?: boolean;
+  /** FadeLink's own, on a withdrawal only: "<origin> <unix seconds>", so each withdrawal's manifest (and hash) is unique. */
+  fadelink_withdrawal?: string;
 }
 
 /** SHA-256, base64url without padding (43 characters). */
@@ -79,7 +86,9 @@ const own = (o: Record<string, string>, k: string): string | undefined =>
  *      names a document by its file, so `url_hashes[path + "index.html"]` must match,
  *      else `no_manifest_match`;
  *   4. otherwise `missing_from_manifest` — an unlisted document is REFUSED.
- * WAICT's "tombstone manifest → success" step is deliberately NOT applied here.
+ * WAICT's "tombstone manifest → success" step is deliberately NOT applied here: a
+ * withdrawal is decided by the trust policy (SPEC §10 step 8) and never makes any document
+ * acceptable.
  */
 export function documentVerdict(
   bytes: Uint8Array,
@@ -115,6 +124,31 @@ export function buildManifest(input: { files: Iterable<[string, Uint8Array]>; in
     inline_css_hashes: sortedUnique(input.inlineStyles?.map((s) => hashB64u(utf8ToBytes(s)))),
     emergency_opt_out: false,
   };
+}
+
+/**
+ * A withdrawal (WAICT's tombstone manifest): no code at all, `emergency_opt_out`, and a
+ * field that makes this withdrawal's bytes unique to its origin and time. A site that
+ * withdraws logs this as its newest release and serves it as its manifest.
+ */
+export function withdrawalManifest(origin: string, time: number): WaictManifest {
+  if (!/^https?:\/\/\S+$/.test(origin) || /\s/.test(origin)) throw new Error('withdrawal: origin is http(s)://<host>');
+  if (!Number.isSafeInteger(time) || time < 0) throw new Error('withdrawal: time is whole Unix seconds');
+  return {
+    url_hashes: {},
+    inline_js_hashes: [],
+    fadelink_inline_js_templates: [],
+    inline_css_hashes: [],
+    emergency_opt_out: true,
+    fadelink_withdrawal: `${origin} ${time}`,
+  };
+}
+
+/** Does this manifest permit any code or document at all (a path, or any hash list entry)? */
+export function listsCode(m: WaictManifest): boolean {
+  if (Object.keys(m.url_hashes).length > 0) return true;
+  const r = m as unknown as Record<string, unknown>;
+  return HASH_LISTS.some((k) => Array.isArray(r[k]) && (r[k] as unknown[]).length > 0);
 }
 
 /** Canonical JSON: sorted keys, no whitespace — the bytes the log commits to. */
@@ -157,6 +191,9 @@ export function parseManifest(text: string): WaictManifest {
   }
   if (m.resource_delimiter !== undefined && typeof m.resource_delimiter !== 'string') throw new Error('manifest: resource_delimiter');
   if (m.emergency_opt_out !== undefined && typeof m.emergency_opt_out !== 'boolean') throw new Error('manifest: emergency_opt_out');
+  if (m.fadelink_withdrawal !== undefined && (typeof m.fadelink_withdrawal !== 'string' || m.fadelink_withdrawal.length === 0 || m.fadelink_withdrawal.length > 300)) {
+    throw new Error('manifest: fadelink_withdrawal');
+  }
   return { ...m, url_hashes: urls } as unknown as WaictManifest;
 }
 

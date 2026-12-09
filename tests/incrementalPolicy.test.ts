@@ -27,6 +27,7 @@ import {
   signerFromSeed,
   utf8ToBytes,
   viewProblem,
+  withdrawalManifest,
   type LogView,
   type ReleaseLeaf,
   type Trust,
@@ -47,8 +48,18 @@ const trust: Trust = {
   maxCosignatureAgeSeconds: 7 * 86400,
 };
 const manifests = new Map<number, string>();
+/** Numbers from here up are WITHDRAWALS (SPEC §10 step 8): no code, `emergency_opt_out`, unique bytes. */
+const WITHDRAWAL = 1_000_000;
+let withdrawals = 0;
 const manifestText = (n: number): string => {
-  if (!manifests.has(n)) manifests.set(n, serializeManifest(buildManifest({ files: [[`/app-${n}.js`, enc(`build ${n}`)]] })));
+  if (!manifests.has(n)) {
+    manifests.set(
+      n,
+      n >= WITHDRAWAL
+        ? serializeManifest(withdrawalManifest(SITE, NOW - 5000 + (n - WITHDRAWAL)))
+        : serializeManifest(buildManifest({ files: [[`/app-${n}.js`, enc(`build ${n}`)]] })),
+    );
+  }
   return manifests.get(n)!;
 };
 const hashes = new Map<number, string>();
@@ -83,9 +94,10 @@ function rng(seed: number) {
 }
 
 /**
- * A random multi-site log: releases (sometimes re-releasing a manifest), revokes (of the
- * newest release, of an old one, or of one never released), "generic" leaves, other
- * sites' leaves, and — in some runs — malformed entries.
+ * A random multi-site log: releases (sometimes re-releasing a manifest), withdrawals (as the
+ * site's or, wrongly, as "generic"), revokes (of the newest release, of an old one, or of
+ * one never released), "generic" leaves, other sites' leaves, and — in some runs —
+ * malformed entries.
  */
 class RandomLog {
   readonly entries: string[] = [];
@@ -120,10 +132,21 @@ class RandomLog {
     if (kind === 'release' && forSite) this.siteReleases.push(n);
     this.entries.push(leaf(n, { kind, origin, release: `r${n}.${i}`, time: NOW - 5000 + i }));
   }
+  private lastWithdrawal: number | null = null;
+  /** A withdrawal, logged by the site (or, wrongly, as "generic"); it is then the newest release. */
+  withdraw(origin: string): void {
+    const n = WITHDRAWAL + withdrawals++;
+    const i = this.entries.length;
+    this.siteReleases.push(n);
+    this.lastWithdrawal = n;
+    this.entries.push(leaf(n, { origin, release: `w${n}.${i}`, time: NOW - 5000 + i }));
+  }
   /** Mostly a recent release (so checks can pass), sometimes anything (not_logged, outdated, revoked). */
   served(): string {
     const { r } = this;
     const recent = this.siteReleases.slice(-2);
+    // The latest withdrawal: still the newest (withdrawn), superseded (outdated), revoked, or "generic" (bad_manifest).
+    if (this.lastWithdrawal !== null && r() < 0.2) return manifestText(this.lastWithdrawal);
     const x = r();
     if (x < 0.75 && recent.length) return manifestText(recent[Math.floor(r() * recent.length)]!);
     return manifestText(Math.floor(r() * (this.next + 2)));
@@ -142,6 +165,7 @@ describe('incremental verification decides exactly as the whole log does', () =>
         const jumps = log.entries.length < 700 ? [0, 1, 2, 3, 255, 256, 257, 40] : [0, 1, 2, 3, 7];
         const grow = jumps[Math.floor(r() * jumps.length)]!;
         for (let k = 0; k < grow; k++) log.push();
+        if (r() < 0.15) log.withdraw(r() < 0.75 ? SITE : 'generic');
         if (log.entries.length === 0) continue;
         const checkpoint = checkpointFor(log.entries);
         const manifest = log.served();
@@ -166,7 +190,7 @@ describe('incremental verification decides exactly as the whole log does', () =>
     // The generator must reach every outcome steps 5–7 can give, or the comparison proves little.
     expect(tally.compared).toBeGreaterThan(120);
     expect(tally.accepted).toBeGreaterThan(50);
-    for (const reason of ['not_logged', 'revoked', 'outdated', 'log_mismatch']) {
+    for (const reason of ['not_logged', 'revoked', 'outdated', 'log_mismatch', 'withdrawn', 'bad_manifest']) {
       expect(tally.refused.get(reason) ?? 0, `${reason}: ${JSON.stringify([...tally.refused])}`).toBeGreaterThan(0);
     }
   });

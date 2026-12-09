@@ -37,7 +37,7 @@ import type { LabData, LabScenario, Served } from './scenarios';
       t.textContent = s.title;
       const tag = document.createElement('span');
       tag.className = 'tag';
-      tag.textContent = s.expect === 'runs' ? 'runs' : 'refused';
+      tag.textContent = s.expect === 'runs' ? 'runs' : s.expect === 'withdrawn' ? 'withdrawn' : 'refused';
       b.append(t, tag);
       b.addEventListener('click', () => {
         history.replaceState(null, '', `#${s.id}`);
@@ -80,7 +80,7 @@ import type { LabData, LabScenario, Served } from './scenarios';
 
     const runs = r.outcome === 'runs';
     $('verdict').className = `verdict ${runs ? 'runs' : 'refused'}`;
-    $('vword').textContent = runs ? 'Runs' : 'Refused';
+    $('vword').textContent = runs ? 'Runs' : r.outcome === 'withdrawn' ? 'Withdrawn' : 'Refused';
     $('vcode').textContent = r.outcome;
     $('vstory').textContent = story;
     $('vdetail').textContent = `The verifier: ${r.detail}.`;

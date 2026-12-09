@@ -26,7 +26,16 @@ describe('Tamper Lab scenarios get the verdict their card promises', () => {
   });
 
   it('covers every group, and the only accepted cards are the honest one and the stated first-visit limit', () => {
-    expect(new Set(data.scenarios.map((s) => s.group)).size).toBe(4);
+    expect([...new Set(data.scenarios.map((s) => s.group))]).toEqual(['The page', 'The release', 'The signatures', "Your browser's memory", 'Withdrawal']);
     expect(data.scenarios.filter((s) => s.expect === 'runs').map((s) => s.id)).toEqual(['honest', 'fork-first']);
+  });
+
+  it('withdrawal: a fake one is not logged, a replayed one is outdated, and even a real one never runs', () => {
+    const byId = new Map(data.scenarios.map((s) => [s.id, s]));
+    const real = judge(data, byId.get('withdrawn')!.served, null, data.generated);
+    expect(real).toMatchObject({ outcome: 'withdrawn', station: 'current' });
+    expect(real.detail).toMatch(/publicly withdrew/);
+    expect(judge(data, byId.get('withdraw-replay')!.served, null, data.generated)).toMatchObject({ outcome: 'outdated', detail: expect.stringMatching(/is a withdrawal/) });
+    expect(judge(data, byId.get('withdraw-fake')!.served, null, data.generated).outcome).toBe('not_logged');
   });
 });

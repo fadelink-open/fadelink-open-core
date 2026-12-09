@@ -198,6 +198,18 @@ function block(tabId: number, origin: string, reason: string, detail: string, ur
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** What a blocked tab shows instead of the site: our own page, which runs nothing. */
 function notice(origin: string, reason: string, detail: string): Uint8Array {
+  if (reason === 'withdrawn') {
+    // A verified withdrawal (SPEC §10 step 8): not an attack, but still no release to check
+    // the page against, so nothing runs. Turning checking off is the person's own act.
+    return encoder.encode(
+      `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
+        `<title>Withdrawn from verification</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#92400e}</style>` +
+        `<main data-fadelink-verify-blocked="withdrawn"><h1>This site withdrew from verification</h1>` +
+        `<p>${escapeHtml(origin)} has publicly withdrawn: its newest entry in its transparency log, signed and recently cosigned, says it no longer offers releases to check. So there is nothing to check this page against, and nothing it sent was run.</p>` +
+        `<p><strong>withdrawn</strong>: ${escapeHtml(detail)}</p>` +
+        `<p>To use the site without checks, open FadeLink Verify from the toolbar and choose <em>Stop checking this site</em>. Only do that if you expected the site to withdraw.</p></main>`,
+    );
+  }
   return encoder.encode(
     `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
       `<title>Blocked by FadeLink Verify</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#b91c1c}</style>` +

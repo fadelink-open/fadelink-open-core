@@ -42,6 +42,7 @@ const STATION_OF: Record<Refusal, StationId> = {
   not_logged: 'logged',
   revoked: 'current',
   outdated: 'current',
+  withdrawn: 'current',
 };
 
 export interface LabResult {

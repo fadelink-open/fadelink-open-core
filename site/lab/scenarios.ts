@@ -30,6 +30,7 @@ import {
   signerFromSeed,
   toBase64,
   utf8ToBytes,
+  withdrawalManifest,
   type LogState,
   type Refusal,
   type Signer,
@@ -54,7 +55,7 @@ export interface Served {
 
 export interface LabScenario {
   id: string;
-  group: 'The page' | 'The release' | 'The signatures' | "Your browser's memory";
+  group: 'The page' | 'The release' | 'The signatures' | "Your browser's memory" | 'Withdrawal';
   title: string;
   /** What the attacker (or the honest server) does, in a sentence. */
   story: string;
@@ -216,6 +217,19 @@ export function buildLab(opts: { now: number; random: (n: number) => Uint8Array 
   const classical = signerFromSeed(log.name, edSeed, ALG_ED25519);
   const cpClassical = addCosignatures(signNote(cpHonestText, [classical]), [cosignLineHybrid(witness, cpHonestText, T - 3600)]);
 
+  // Withdrawal (WAICT's tombstone): yesterday the clinic publicly stopped offering releases.
+  const withdrawnAt = T - DAY;
+  const mWithdrawal = serializeManifest(withdrawalManifest(LAB_ORIGIN, withdrawnAt));
+  const withdrawnLog = [...honest, leaf('release', LAB_ORIGIN, 'withdrawn', mWithdrawal, withdrawnAt, 7)];
+  const cpWithdrawn = sign(checkpointText(log, withdrawnLog), T - 1800);
+  // ...and three hours ago it came back with v4.
+  const APP_V4 = APP_V3.replace('v3: confirms', 'v4: confirms');
+  const m4 = manifestFor(INDEX_HTML, APP_V4);
+  const cameBack = [...withdrawnLog, leaf('release', LAB_ORIGIN, 'v4', m4, T - 3 * 3600, 8)];
+  const cpCameBack = sign(checkpointText(log, cameBack), T - 1200);
+  // A withdrawal nobody logged.
+  const mFakeWithdrawal = serializeManifest(withdrawalManifest(LAB_ORIGIN, T - 600));
+
   const scenarios: LabScenario[] = [
     {
       id: 'honest', group: 'The page', title: 'Honest server', expect: 'runs',
@@ -294,6 +308,24 @@ export function buildLab(opts: { now: number; random: (n: number) => Uint8Array 
       story: 'The same private history, shown to someone who has never visited before.',
       lesson: 'The honest limit: with one compromised witness, a first-time visitor cannot tell. That is why a site should require two or more independent witnesses.',
       served: served({ appJs: backdoored, manifest: mBackdoor, checkpoint: cpForked, entries: forked }), last: null, clockOffset: 0,
+    },
+    {
+      id: 'withdraw-fake', group: 'Withdrawal', title: 'Fake a withdrawal', expect: 'not_logged',
+      story: 'The server claims the clinic has withdrawn from verification, hoping you will switch checking off for it.',
+      lesson: 'A withdrawal is a release like any other: it counts only if the public log contains it. This one was never logged.',
+      served: served({ manifest: mFakeWithdrawal }), last: null, clockOffset: 0,
+    },
+    {
+      id: 'withdraw-replay', group: 'Withdrawal', title: 'Replay an old withdrawal', expect: 'outdated',
+      story: 'The clinic withdrew yesterday, then came back with v4 three hours ago. The server shows you yesterday’s withdrawal instead.',
+      lesson: 'A withdrawal counts only while it is the site’s newest release. Once the site logs a newer one, the old withdrawal is just an outdated release.',
+      served: served({ manifest: mWithdrawal, checkpoint: cpCameBack, entries: cameBack }), last: null, clockOffset: 0,
+    },
+    {
+      id: 'withdrawn', group: 'Withdrawal', title: 'The site really withdrew', expect: 'withdrawn',
+      story: 'Yesterday the clinic publicly withdrew from verification: a logged, cosigned withdrawal is its newest release.',
+      lesson: 'Even a genuine withdrawal does not let the page run. The extension explains it, and only you can turn checking off for this site, so a withdrawal can never act as a remote off-switch.',
+      served: served({ manifest: mWithdrawal, checkpoint: cpWithdrawn, entries: withdrawnLog }), last: null, clockOffset: 0,
     },
   ];
 

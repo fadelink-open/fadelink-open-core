@@ -240,4 +240,18 @@ describe('verifiable-delivery chain, end to end (open core, no product)', () => 
     expect(r.status).not.toBe(0);
     expect(r.output).toMatch(/revoked/);
   });
+
+  it('a WITHDRAWAL (CLI withdraw → cosign → serve): refused as `withdrawn`, never accepted; "generic" cannot withdraw', async () => {
+    const g = run('waict-log.ts', ['withdraw', '--key', join(work, 'log-key'), '--origin', 'generic', '--dist', join(work, 'build'), '--log', join(work, 'logdir')]);
+    expect(g.status).not.toBe(0);
+    const w = run('waict-log.ts', ['withdraw', '--key', join(work, 'log-key'), '--origin', SITE_ORIGIN, '--dist', join(work, 'build'), '--log', join(work, 'logdir')]);
+    expect(w.status, w.stderr).toBe(0);
+    const served = JSON.parse(readFileSync(join(work, 'build', 'waict', 'manifest.json'), 'utf8'));
+    expect(served).toMatchObject({ emergency_opt_out: true, url_hashes: {} });
+    const co = run('waict-witness.ts', ['cosign', '--key', join(work, 'witness-key'), '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', join(work, 'logdir')]);
+    expect(co.status, co.stderr).toBe(0);
+    const r = await verifyRun(bothKeys());
+    expect(r.status).not.toBe(0);
+    expect(r.output).toMatch(/withdrawn — the site publicly withdrew/);
+  });
 });

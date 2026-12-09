@@ -26,11 +26,11 @@
     },
     {
       "path": "extensions/fadelink-verify/popup.html",
-      "sha256": "cee267a1dda121442b8fced23dad62a40f67fb3310aae16b66c129ec795c71cc"
+      "sha256": "7fde87f7176691513c9d4f3fd436a6fa21a6e2ccb37182cd98e0f97ae0eeb56a"
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "23e69c9c9c84c03756fdc3268cb6c89eb326da3fc7bf2722dc572081bfb2b4b7"
+      "sha256": "11f6c50ccf43db70b15f02b513adfa01f330d11a8e68975160f2c623f28a899f"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -38,7 +38,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/popup.ts",
-      "sha256": "57a8ca335115ca94bbd1db616741ce63d92008414adadb6b936eaeadd9cd30d1"
+      "sha256": "8d103e15ee97290c190806e49cb84e9a6b69a9f1f8bab66dfe619e23f756f98c"
     },
     {
       "path": "extensions/fadelink-verify/src/sites.ts",
@@ -90,7 +90,7 @@
     },
     {
       "path": "packages/core/src/waict/manifest.ts",
-      "sha256": "47317c939bd9be5b330d6bfa72dd03400ba0d7522e4846e8926794fbb9e3eee5"
+      "sha256": "f82765f46d10413c9d8a2a95ad71e34711416386a6af94ee05813b3633654fe8"
     },
     {
       "path": "packages/core/src/waict/merkle.ts",
@@ -106,7 +106,7 @@
     },
     {
       "path": "packages/core/src/waict/policy.ts",
-      "sha256": "8f57bb34c0721c50aec0e26ab20ecdb9c7657b90d8f3e65f15f2128090c0a1ff"
+      "sha256": "82ba8d3be6d6e7b044ef148b545ef236d910b6948bf5fd352eb62172317f811b"
     },
     {
       "path": "packages/core/src/waict/trusted.ts",
@@ -142,7 +142,7 @@
     },
     {
       "path": "scripts/waict-log.ts",
-      "sha256": "94830d0439ed4cc3de31aaff716c11d31f3c5b3ca165b3c81267dbb73099edfb"
+      "sha256": "7d3dd4de8b534686241bcaf9dc355dca83dad9fe24c31ae393b45bffae1dcc07"
     },
     {
       "path": "scripts/waict-manifest.ts",
@@ -210,7 +210,7 @@
     },
     {
       "path": "tests/waictEndToEnd.test.ts",
-      "sha256": "ff9a5cd97e8fe598681df5a8d59d3bb49b3f7c99d0e530e47fcf314c80cc61db"
+      "sha256": "396204e5201c072f12dbd3bfd781ec09a7934416898d0359708e9ce85bf91a1b"
     },
     {
       "path": "tests/waictFuzz.test.ts",
@@ -346,7 +346,7 @@
     },
     {
       "path": "tests/browser/firefox-extension.ts",
-      "sha256": "6d383618072ebf22cc60b891d5a75341e8873f2924eecbd0c2c796deeb90e4af"
+      "sha256": "9ce0f3f68b6a652ed0be7449a54c73075d27bea2f3434c36519a91841d372d23"
     },
     {
       "path": "tests/witnessPolicy.test.ts",
@@ -378,7 +378,7 @@
     },
     {
       "path": "tests/incrementalPolicy.test.ts",
-      "sha256": "35aa01a0b6b3132c33531642630a9b4c4fd5513caed820007b1acedb03c20ebc"
+      "sha256": "69ec6475e61dfb0b88d65a0300a9105af33e8ccb5c30eeaf0186b46b9163fd82"
     },
     {
       "path": "tests/tileVectors.test.ts",
@@ -394,19 +394,19 @@
     },
     {
       "path": "site/lab/scenarios.ts",
-      "sha256": "c5d627b7af1a31523b6d757444ab63dc0f0fdbd6303470a180419792e9fe0e1a"
+      "sha256": "6a2037234ca080af65aee2dd3776e5a2c25a4a92446efbb091cd7ea2a9d97307"
     },
     {
       "path": "site/lab/judge.ts",
-      "sha256": "e151d7dd85f66b2f086681ea9e744127d0770f0661b798f877b254011054d4ed"
+      "sha256": "d3731a7c909271bad672efae751f81a79241aa57a7cde0722acbe220e1b5d9bf"
     },
     {
       "path": "site/lab/page.ts",
-      "sha256": "8e2cbd83d7435925f2a8ab7c08483ed0f33138aa734691e4231245389008e5ff"
+      "sha256": "972bdbb0a6f0a7c054e16746ade682d2d26b2c9e8cdfe3780313c0589f37d98c"
     },
     {
       "path": "site/lab/template.html",
-      "sha256": "09a7dbefaa38a30542d0b7a3b9e50c58488e024797023cc56d8039bfabde8846"
+      "sha256": "183ae8c0f1094b1efdd1daff55264fd3dd0db6663a2cb6b6ed0b025383ebb693"
     },
     {
       "path": "scripts/build-lab.ts",
@@ -414,11 +414,19 @@
     },
     {
       "path": "tests/tamperLab.test.ts",
-      "sha256": "c1cd123e8f265b1cf7febbecec4a7fffca4318290c632b80903c49a336e6c41a"
+      "sha256": "f1cae012bfd6c09261e60a938be896c1f6498c71d336d6c47a3714f003f7197d"
     },
     {
       "path": "scripts/publish-preflight.mjs",
       "sha256": "b4ef06dd8e566b0ba245bc5583cd975e19e8b687ff684cd0afc92ef16c2650d0"
+    },
+    {
+      "path": "tests/withdrawal.test.ts",
+      "sha256": "848acb54b2f23d07b7fd69df3656d295ea4695a44501fb4f7aef0d69a62374a1"
+    },
+    {
+      "path": "SPEC.md",
+      "sha256": "3487f62ac80f34b3b30354b8c27883a4a243eb890ec640f2907cfb0211206241"
     }
   ]
 }

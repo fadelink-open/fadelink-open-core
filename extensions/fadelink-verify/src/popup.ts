@@ -16,6 +16,21 @@ void (async () => {
     el('state').textContent = 'Verified — this is a release the public log vouches for.';
     el('state').className = 'ok';
     el('detail').textContent = `Release ${t.release} (commit ${String(t.commit).slice(0, 12)}), log size ${t.logSize}, witnessed by ${t.witnesses.join(', ')}.`;
+  } else if (t.status === 'tampered' && t.reason === 'withdrawn') {
+    // A verified withdrawal: the site publicly stopped offering releases. The verifier never
+    // stops checking by itself; the person decides, here.
+    el('state').textContent = 'This site has publicly withdrawn from verification.';
+    el('state').className = 'none';
+    el('detail').textContent = `${t.detail} Its pages are blocked until you choose to stop checking it.`;
+    const stop = el('stop') as HTMLButtonElement;
+    stop.hidden = false;
+    stop.onclick = async () => {
+      await browser.runtime.sendMessage({ type: 'forget', origin: t.origin });
+      el('state').textContent = `No longer checking ${t.origin}.`;
+      el('detail').textContent = 'You can add it again from the settings page.';
+      stop.hidden = true;
+      if (tab) browser.tabs.reload(tab.id).catch(() => {});
+    };
   } else if (t.status === 'tampered') {
     el('state').textContent = 'Blocked — this site sent code that is not a logged release.';
     el('state').className = 'bad';

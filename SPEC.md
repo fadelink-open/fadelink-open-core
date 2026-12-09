@@ -1,4 +1,4 @@
-# Verifiable-delivery format — specification (v0.4-draft)
+# Verifiable-delivery format — specification (v0.5-draft)
 
 This is the normative wire-format specification for the mechanism this project
 implements: a browser (or an auditor) checks that the code a site serves is a
@@ -12,8 +12,11 @@ is exactly that, and it is checked against the committed conformance vectors
 existing drafts — C2SP signed notes / tlog-checkpoint / tlog-cosignature (and the
 entry-bundle layout of tlog-tiles), the RFC 6962 / RFC 9162 Merkle tree, and the WAICT
 integrity-manifest draft — with one **private-use** post-quantum extension (algorithm
-`0xc0`, §5). v0.4-draft adds entry bundles (§9 item 4) and incremental verification
-(§10b); a v0.3 verifier still works against a v0.4 log (it reads the whole list). `0xc0` claims **no**
+`0xc0`, §5). v0.4-draft added entry bundles (§9 item 4) and incremental verification
+(§10b); a v0.3 verifier still works against a v0.4 log (it reads the whole list).
+v0.5-draft adds the **withdrawal** (§8, §10 step 8: WAICT's tombstone, decided only after
+every other check, and never an acceptance); a v0.4 verifier refuses a withdrawal too,
+under another reason (`missing_from_manifest`). `0xc0` claims **no**
 IETF-LAMPS-composite compatibility; aligning or registering it is roadmap.
 
 Notation: `‖` is concatenation; `H` is SHA-256; byte values are hex. "base64" is
@@ -130,6 +133,13 @@ and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
   here MUST be origin-relative served paths; WAICT also allows absolute-URL keys, which
   this verifier rejects (a known compatibility limit). A served path matches
   `^/[A-Za-z0-9._~\-/@+\[\]()!,]*$`, no `.`/`..` segment, no `//`.
+- **Withdrawal** (WAICT's tombstone manifest): a manifest with `emergency_opt_out: true`
+  that lists no code (empty `url_hashes`, every hash list empty or absent), logged as a
+  `release` leaf for one origin. The reference writes
+  `{"emergency_opt_out":true,"fadelink_inline_js_templates":[],"fadelink_withdrawal":"<origin> <unix seconds>","inline_css_hashes":[],"inline_js_hashes":[],"url_hashes":{}}`;
+  `fadelink_withdrawal` (a non-empty string of at most 300 characters; ignored by WAICT
+  verifiers) makes each withdrawal's bytes, and so its hash, unique. Its leaf names the
+  all-zero commit (it has no code).
 - `manifestUrlId(body) = base64url(H(body))[:22]`.
 
 ## 9. Serving contract (normative)
@@ -180,7 +190,16 @@ the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last acce
 4. the tree extends the last accepted one (never smaller `rolled_back`, never a different prefix `forked`);
 5. the manifest parses and a `release` leaf for this origin (or `generic`) commits to `base64url(H(manifest))` — else `bad_manifest` / `not_logged`;
 6. no later `revoke` leaf for it — else `revoked`;
-7. it is within the newest `KEEP_RELEASES = 2` releases for the origin — else `outdated`.
+7. it is within the newest `KEEP_RELEASES = 2` releases for the origin — else `outdated`;
+8. it is not a **withdrawal** (§8). Only once 0–7 have all passed, a manifest with
+   `emergency_opt_out: true` is judged as one: if its leaf's origin is `generic`, or it
+   lists any code, refuse `bad_manifest`; if it is not the **newest** non-revoked release
+   for the origin (the same releases step 7 counts), refuse `outdated` — so a withdrawal
+   replayed after the site logged a newer release cannot even produce the withdrawal
+   message; otherwise refuse **`withdrawn`**. A withdrawal is never an acceptance: no
+   document or script is accepted under it (§10a), and a verifier MUST NOT stop checking
+   the origin on its own account. Stopping is the user's decision; a verifier MAY offer it
+   on a `withdrawn` refusal. A withdrawal does not revoke the releases before it.
 Constants: `MIN_WITNESSES = 1`, `MAX_COSIGNATURE_AGE_SECONDS = 604800` (7 days),
 future slack `= 600`, `KEEP_RELEASES = 2`. `MIN_WITNESSES = 1` is a **floor**, not a
 recommendation: one witness that colludes with the log can present a split view unseen.
@@ -201,7 +220,8 @@ and `p` = the request's served path, in this order (WAICT's, intentionally):
 
 A verifier MUST NOT accept a document because a *different* URL (e.g. `/index.html`)
 serves the listed bytes: the browser loads `/`. WAICT's "tombstone manifest → accept"
-step is deliberately not part of this rule. Per-request (server-rendered) HTML cannot be
+step is deliberately not part of this rule: a withdrawal is decided by §10 step 8, and is
+never an acceptance. Per-request (server-rendered) HTML cannot be
 listed and is therefore refused by this verifier; an explicit opt-in may be specified
 later.
 

@@ -128,7 +128,7 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
         <li id="lg-witness"><b>Cosigned by a witness.</b> An independent witness vouches, within the last 7 days, that it has seen only this history.</li>
         <li id="lg-memory"><b>Same history as before.</b> If this browser visited before, the log must extend the one it saw then.</li>
         <li id="lg-logged"><b>Release is in the log.</b> A log entry for this site commits to the exact manifest the site serves.</li>
-        <li id="lg-current"><b>Latest, not revoked.</b> The release is one of the site's two newest, and the site has not revoked it.</li>
+        <li id="lg-current"><b>Latest, not revoked.</b> The release is one of the site's two newest, and the site has not revoked it. A withdrawal counts only as the newest, and even then the page does not run.</li>
         <li id="lg-files"><b>Every file matches.</b> The page and each script hash to exactly what that release lists.</li>
       </ol>
     </section>
@@ -186,7 +186,7 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
     </div>
     <div>
       <pre id="cmds">npm ci
-npm test               # every suite, incl. these 13 attacks
+npm test               # every suite, incl. these 16 attacks
 npm run build:verify   # the Firefox extension
 npm run build:lab      # this page</pre>
       <button class="btn alt copy" id="copy" type="button">Copy</button>

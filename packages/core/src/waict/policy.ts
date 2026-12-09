@@ -15,14 +15,20 @@
  *   6. no later leaf revoked that release;
  *   7. it is the newest release for this site, or the one before it — so a
  *      rolling deploy, two releases serving one origin, passes, and an old release
- *      with a known flaw cannot be served back to someone indefinitely.
+ *      with a known flaw cannot be served back to someone indefinitely;
+ *   8. it is not a WITHDRAWAL (WAICT's tombstone, `emergency_opt_out`). A withdrawal that
+ *      passed 1–7 and is the site's own NEWEST release is refused as `withdrawn`: the site
+ *      has publicly stopped offering releases, and the page still does not run. Turning
+ *      checking off for the site is the user's act, never the verifier's. One that is not
+ *      the newest is refused as `outdated`, so an old withdrawal replayed after the site
+ *      came back cannot even produce the `withdrawn` message.
  */
 import { parseCheckpoint } from './checkpoint';
 import { verifiedCosignatures } from './cosignature';
 import { distinctWitnessCount, witnessPolicyProblem } from './witnessCount';
 import { bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
 import { leafHashOf, parseLeaf, type ReleaseLeaf } from './leaf';
-import { hashB64u, parseManifest, type WaictManifest } from './manifest';
+import { hashB64u, listsCode, parseManifest, type WaictManifest } from './manifest';
 import { frontierLength, frontierOf, frontierPush, frontierRoot, leafHash, rootHash } from './merkle';
 import { entriesFromBundles, entryText } from './tiles';
 import { ALG_COSIGNATURE_V1, ALG_COSIGNATURE_HYBRID, ALG_HYBRID_ED25519_MLDSA65, parseNote, verifiedSigners, type VerifierKey } from './note';
@@ -85,7 +91,8 @@ export type Refusal =
   | 'bad_manifest'
   | 'not_logged'
   | 'revoked'
-  | 'outdated';
+  | 'outdated'
+  | 'withdrawn';
 
 export type Decision =
   | { ok: true; manifest: WaictManifest; leaf: ReleaseLeaf; leafIndex: number; witnesses: string[]; state: LogState }
@@ -209,6 +216,16 @@ function decide(cp: Extract<CheckedCheckpoint, { ok: true }>, manifestText: stri
   const current = leaves.filter(({ leaf: l }) => l.kind === 'release' && !revoked.has(l.manifest));
   const newest = current.slice(-KEEP_RELEASES).map(({ i }) => i);
   if (!newest.includes(index)) return refuse('outdated', `release ${leaf.release} is older than the newest ${KEEP_RELEASES} for this site`);
+
+  // 8. A withdrawal — only now, after 1–7 have all passed — and still never a page that runs.
+  if (manifest.emergency_opt_out === true) {
+    if (leaf.origin === 'generic') return refuse('bad_manifest', 'a withdrawal must be logged for this site, not as a generic release');
+    if (listsCode(manifest)) return refuse('bad_manifest', 'a withdrawal lists code');
+    if (current[current.length - 1]!.i !== index) {
+      return refuse('outdated', `release ${leaf.release} is a withdrawal, and the site has logged a newer release since (log entry ${current[current.length - 1]!.i})`);
+    }
+    return refuse('withdrawn', `the site publicly withdrew from verification: log entry ${index} (${leaf.release}), in a tree of ${cp.size} cosigned by ${cp.witnesses.join(', ')}`);
+  }
 
   return { ok: true, manifest, leaf, leafIndex: index, witnesses: cp.witnesses, state: { size: cp.size, root: toBase64(cp.root) } };
 }

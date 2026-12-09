@@ -15,6 +15,12 @@
  *   node --import tsx scripts/waict-log.ts revoke --key <file> --origin <…> --manifest <manifest.json>
  *       A release with a known flaw: a revocation leaf, after which Verify refuses it.
  *
+ *   node --import tsx scripts/waict-log.ts withdraw --key <file> --origin <https://site> [--dist build] [--log transparency/log]
+ *       The site stops offering releases (WAICT's tombstone): logs a withdrawal manifest as
+ *       the site's newest release and writes it to <dist>/waict/manifest.json, which the site
+ *       then serves like any manifest. Verifiers still refuse the pages (`withdrawn`); a
+ *       person can then choose to stop checking the site. A newer `append` undoes it.
+ *
  *   node --import tsx scripts/waict-log.ts recover --key <file> [--log transparency/log]
  *       After a crash between the writes of an append: re-sign the checkpoint so it
  *       covers every entry again (an append does the same automatically); also rewrites
@@ -63,6 +69,8 @@ import {
   serializeLeaf,
   signNote,
   utf8ToBytes,
+  serializeManifest,
+  withdrawalManifest,
   type ReleaseLeaf,
 } from '../packages/core/src/waict/index';
 
@@ -221,6 +229,35 @@ if (cmd === 'new-key') {
     if (err instanceof CliFailure) die(err.message);
     throw err;
   }
+} else if (cmd === 'withdraw') {
+  const dir = opt('log', join('transparency', 'log'));
+  const dist = opt('dist', 'build');
+  const origin = opt('origin');
+  if (origin === 'generic') die('a withdrawal is for one site: --origin https://<host>');
+  const time = Math.floor(Date.now() / 1000);
+  const manifest = serializeManifest(withdrawalManifest(origin, time));
+  // No code, so no commit: the leaf names the all-zero commit.
+  const leaf = leafFor('release', manifest, { release: 'withdrawn', buildId: 'withdrawn', commit: '0'.repeat(40) }, origin);
+  const keyFile = opt('key');
+  mkdirSync(dir, { recursive: true });
+  try {
+    const size = withLock(join(dir, '.lock'), () => {
+      const entries = readLog(dir);
+      const { status, signedSize } = checkLog(dir, entries);
+      if (status === 'behind') console.log(`recovering: ${entries.length} entries, but the checkpoint covers ${signedSize}; this checkpoint covers them all.`);
+      if (entries.includes(leaf)) throw new CliFailure('this withdrawal is already logged');
+      entries.push(leaf);
+      writeLog(dir, keyFile, entries, signedSize);
+      return entries.length;
+    });
+    mkdirSync(join(dist, 'waict'), { recursive: true });
+    writeAtomic(join(dist, 'waict', 'manifest.json'), manifest); // as waict-manifest writes it: no trailing newline
+    console.log(`withdrawn: leaf ${size - 1} for ${origin}, manifest ${hashB64u(utf8ToBytes(manifest))} → ${join(dist, 'waict', 'manifest.json')}`);
+    console.log(`checkpoint: size ${size} → ${join(dir, 'checkpoint')} — now have the witnesses cosign it, and serve the new manifest.`);
+  } catch (err) {
+    if (err instanceof CliFailure) die(err.message);
+    throw err;
+  }
 } else if (cmd === 'recover') {
   const dir = opt('log', join('transparency', 'log'));
   const keyFile = opt('key');
@@ -241,5 +278,5 @@ if (cmd === 'new-key') {
     throw err;
   }
 } else {
-  die('usage: waict-log.ts new-key | append | revoke | recover (see the header of this file)');
+  die('usage: waict-log.ts new-key | append | revoke | withdraw | recover (see the header of this file)');
 }
