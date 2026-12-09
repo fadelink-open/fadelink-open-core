@@ -16,8 +16,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
-  DEFAULT_LOG_PATH, MANIFEST_PREFIX, waictHeaderValue, manifestResponse,
-  hashB64u, utf8ToBytes,
+  DEFAULT_LOG_PATH,
+  MANIFEST_PREFIX,
+  waictHeaderValue,
+  manifestResponse,
+  hashB64u,
+  utf8ToBytes,
+  bundlesFor,
+  entriesFromBundles,
+  parseCheckpoint,
+  parseNote,
 } from '@fadelink/core/waict';
 
 const SCRIPTS = join(__dirname, '..', 'scripts');
@@ -96,6 +104,12 @@ beforeAll(async () => {
     if (url === `${MANIFEST_PREFIX}${id}`) return send(200, body, { 'content-type': 'text/plain' });
     if (url === `${LOG_PATH}/checkpoint`) return send(200, checkpoint);
     if (url === `${LOG_PATH}/entries`) return send(200, readFileSync(join(ld, 'entries.json')));
+    if (url.startsWith(`${LOG_PATH}/tile/entries/`)) {
+      // Entry bundles (SPEC §9 item 4): the log directory's tile/ tree, under the log path.
+      const f = join(ld, url.slice(LOG_PATH.length + 1));
+      if (!f.startsWith(join(ld, 'tile'))) return send(404, 'not found');
+      try { return send(200, readFileSync(f)); } catch { return send(404, 'not found'); }
+    }
     if (url in fileOverrides) return send(200, fileOverrides[url]!);
     const local = join(siteDir, url.replace(/^\//, ''));
     try { return send(200, readFileSync(local)); } catch { return send(404, 'not found'); }
@@ -121,6 +135,19 @@ function verifyRun(keyArgs: string[]): Promise<{ status: number; output: string 
 const bothKeys = () => ['--log-key', logVkey, '--witness-key', witnessVkey];
 
 describe('verifiable-delivery chain, end to end (open core, no product)', () => {
+  it('the reference server serves the entry bundles (SPEC §9 item 4), and they hold exactly the log', async () => {
+    const get = async (path: string) => {
+      const r = await fetch(`http://localhost:${port}${LOG_PATH}/${path}`);
+      expect(r.status, path).toBe(200);
+      return new Uint8Array(await r.arrayBuffer());
+    };
+    const size = parseCheckpoint(parseNote(new TextDecoder().decode(await get('checkpoint'))).text).size;
+    const entries = JSON.parse(new TextDecoder().decode(await get('entries'))) as string[];
+    const bundles = await Promise.all(bundlesFor(0, size).map((b) => get(b.path)));
+    expect(entriesFromBundles(0, size, bundles).map((e) => new TextDecoder().decode(e))).toEqual(entries);
+    expect((await fetch(`http://localhost:${port}${LOG_PATH}/tile/../.lock`)).status).not.toBe(200);
+  });
+
   it('ACCEPTS a correctly built, logged, cosigned, honestly served release', async () => {
     const r = await verifyRun(bothKeys());
     expect(r.output).toMatch(/all \d+ served files are the release/);

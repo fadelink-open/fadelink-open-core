@@ -15,15 +15,19 @@ Closes what was still open in the open core after the second outside review.
   writes and prunes the bundles crash-safely; `recover` repairs them. **SPEC v0.4-draft**
   (§9 item 4, §10b); new vectors under `vectors/tiles/`, reproduced by the independent
   verifier. New core API: `checkCheckpoint`, `evaluateFull`, `evaluateIncremental`,
-  `viewProblem`, the frontier and bundle helpers; `evaluate()` is unchanged.
+  `viewProblem`, the frontier and bundle helpers; `evaluate()` is unchanged. A log that
+  serves no bundles yet (written before v0.15): the extension reads the whole list
+  instead. **Operators:** run `waict-log.ts recover` once on an existing log to write
+  its bundles; serve `entries.json` *as* `<logPath>/entries`, `checkpoint` and `tile/…`
+  as they are, and nothing else from the log directory.
 - **Report channel:** GitHub private vulnerability reporting (also for conduct reports);
   no address published. `GOVERNANCE.md` gains a *Before publishing* checklist.
 - **`npm run ci:local`:** the CI workflow's steps in a clean, digest-pinned container.
-- **Browser checks 18 → 21:** WebAssembly does not compile; a tampered `import()` module
+- **Browser checks 18 → 22:** a log with no bundles falls back to the whole list; WebAssembly does not compile; a tampered `import()` module
   and a tampered module-worker import are blocked; a module worker's other-origin import
   is never fetched. (Plus 3 log-scaling checks: 15 → 18.)
 - The options page warns on a site that needs only one witness.
-- **Tests 377 → 406.**
+- **Tests 377 → 407.**
 
 ## v0.14.0-draft
 Fixes from a second outside review (B1–B7 in SECURITY_REVIEW). B1, B3, B4, B5 and B6 were

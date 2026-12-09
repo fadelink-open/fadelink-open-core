@@ -92,6 +92,7 @@ let pinned: LogView | null = null;
 let entriesHits = 0; // reads of the WHOLE entry list (first contact)
 const bundleHits: string[] = []; // entry bundles read (a returning visitor, SPEC §10b)
 const bundleOverrides: Record<string, Buffer> = {};
+let bundlesMissing = false; // a log written before v0.15: no bundles at all
 const otherHits: string[] = [];
 let siteWorkerHits = 0; // requests for /bg-worker.js that REACHED the enrolled site's server
 let controlWorkerHeader: string | undefined; // the Service-Worker header Firefox sent on the control origin
@@ -134,6 +135,7 @@ const siteServer = createServer((req, res) => {
   if (url.startsWith(`${DEFAULT_LOG_PATH}/tile/entries/`)) {
     const rel = url.slice(DEFAULT_LOG_PATH.length + 1);
     bundleHits.push(rel);
+    if (bundlesMissing) return send(404, 'not found');
     if (rel in bundleOverrides) return send(200, bundleOverrides[rel]!);
     const f = join(logDir, rel);
     if (!f.startsWith(logDir) || !existsSync(f)) return send(404, 'not found');
@@ -476,6 +478,21 @@ async function main() {
   check('after the restart the current log verifies', verified(s) && s.app === 'ran', JSON.stringify(s));
   check('the stored view survived the restart: the whole log was not read again',
     verified(s) && entriesHits === entriesHitsAtReturn, `entriesHits ${entriesHitsAtReturn}→${entriesHits}`);
+
+  // A third release, from a log that serves NO bundles (one written before v0.15): the
+  // returning visitor falls back to the whole list (that is §10) and still verifies.
+  writeFileSync(join(site, 'v3.txt'), 'release three\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'release three');
+  run('waict-manifest.ts', ['--dir', site, '--out', build]);
+  release();
+  bundlesMissing = true;
+  const entriesHitsBeforeFallback = entriesHits;
+  await go('/');
+  s = await waitFor((x) => verified(x) && x.app === 'ran');
+  bundlesMissing = false;
+  check('a log that serves no bundles: a returning visitor reads the whole list instead, and verifies',
+    verified(s) && s.app === 'ran' && entriesHits === entriesHitsBeforeFallback + 1, `${JSON.stringify(s)} entriesHits ${entriesHitsBeforeFallback}→${entriesHits}`);
 
   // service worker at a non-/sw.js path (F2) — LAST
   await go('/sw.html');

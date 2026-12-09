@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "916669458a95bb08fa0b9a9e839437cdf82949e0dbe8dadbb0cf2cf7666c9afd"
+      "sha256": "23e69c9c9c84c03756fdc3268cb6c89eb326da3fc7bf2722dc572081bfb2b4b7"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -142,7 +142,7 @@
     },
     {
       "path": "scripts/waict-log.ts",
-      "sha256": "0ae473a26e40408365ec3a086206c876c7fa007219ca4da78f63abcc6de2d3db"
+      "sha256": "94830d0439ed4cc3de31aaff716c11d31f3c5b3ca165b3c81267dbb73099edfb"
     },
     {
       "path": "scripts/waict-manifest.ts",
@@ -210,7 +210,7 @@
     },
     {
       "path": "tests/waictEndToEnd.test.ts",
-      "sha256": "8f9787f0b4e3d40a73f14fdb01084b84e70edce023b86de8e8f2c1aa63f2be32"
+      "sha256": "ff9a5cd97e8fe598681df5a8d59d3bb49b3f7c99d0e530e47fcf314c80cc61db"
     },
     {
       "path": "tests/waictFuzz.test.ts",
@@ -346,7 +346,7 @@
     },
     {
       "path": "tests/browser/firefox-extension.ts",
-      "sha256": "b28655a43f28fae3d95b023fddc72a93bd1eef9a30394d4d70e7d77e475d42dc"
+      "sha256": "b6ca867fff08b830c10868a0fa48dc71fb0e1cdb83e266d38607d8f66c89da33"
     },
     {
       "path": "tests/witnessPolicy.test.ts",
@@ -390,7 +390,7 @@
     },
     {
       "path": "scripts/ci-local.mjs",
-      "sha256": "ee7335c6f0004bb34fd0bb267788b8b6ea3eb6aeb40b1b2bd259c7d8843023f3"
+      "sha256": "277ece0c748e1cbc3d18da3cc765ffd4fd39a66a3d202048880a1bb1cf22c324"
     }
   ]
 }

@@ -23,7 +23,10 @@
  * The log directory holds `entries.json` (every leaf, in order), `checkpoint` (the latest
  * signed checkpoint, with whatever cosignatures it has gathered), and `tile/entries/…`:
  * the same entries as ENTRY BUNDLES in the C2SP tlog-tiles layout (SPEC §9 item 4), so a
- * returning verifier reads only what is new. Serve the directory as-is at the log path.
+ * returning verifier reads only what is new. Serve, under the log path: `entries.json` AS
+ * `<logPath>/entries`, `checkpoint` as `<logPath>/checkpoint`, and `tile/…` as
+ * `<logPath>/tile/…` — and nothing else from this directory (it also holds `.lock` and
+ * temporary files).
  * Appending replaces the checkpoint: cosignatures are for one tree only.
  *
  * Every write holds the log directory's lock (`.lock`; witnesses take it too), and each

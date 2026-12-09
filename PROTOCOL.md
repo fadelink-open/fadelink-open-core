@@ -71,7 +71,11 @@ core's `manifestResponse()`); and the transparency log at
 `<origin><logPath>/checkpoint|entries` (origin-relative, neutral default), plus the same
 entries as entry bundles in the C2SP tlog-tiles layout at
 `<logPath>/tile/entries/…`, so a returning verifier reads only what is new (§9 item 4,
-§10b). The log CLI writes all of these into one directory: serve it as-is.
+§10b). The log CLI writes them into one directory; serve its `entries.json` **as**
+`<logPath>/entries`, its `checkpoint` and `tile/…` under `<logPath>/` as they are, and
+nothing else from it (it also holds a lock file and temporary files). A log written
+before v0.15 has no bundles until its next append or `waict-log.ts recover`; until then
+the extension reads the whole list, as it does on first contact.
 `waict-manifest.ts` produces the manifest, `waict-log.ts`/`waict-witness.ts` the
 log, and `verify-release.ts` + the Verify extension consume all three. The
 reference server in the end-to-end test is ~40 lines.

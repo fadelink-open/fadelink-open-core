@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **406 tests**, including: an equivalence property test of incremental vs whole-log
+- **407 tests**, including: an equivalence property test of incremental vs whole-log
   verification, entry-bundle/frontier vectors that the independent verifier reproduces;
   WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
@@ -52,7 +52,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   See the two triage sections below.
 - **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo: 6 results,
   **0 real defects** after triage (see "CodeQL"). 
-- **Real-browser harness** (`npm run test:browser`, v0.13.0; 21 checks since v0.15.0): the
+- **Real-browser harness** (`npm run test:browser`, v0.13.0; 22 checks since v0.15.0): the
   built extension in headless Firefox 140.7 ESR, repeated runs; one-off negative controls
   for F2 (header cancel disabled → the worker registers), for B3 (the v0.13.0 extension
   fails the three new frame/worker checks), for the log-scaling checks (the v0.14.0
@@ -61,8 +61,9 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
   since v0.15.0) — see *Log scaling*.
 - **Clean-container CI run** (`npm run ci:local`, v0.15.0): the workflow's five `run:`
-  steps, read from `ci.yml`, pass in `node:22-bookworm` (pinned by digest) as a non-root
-  user on a fresh clone — 406/406, 0 skipped. That is not "CI green": the workflow itself
+  steps, read from the `ci.yml` of the commit under test, pass in `node:22-bookworm`
+  (pinned by digest) as a non-root user on a fresh clone — 407/407, 0 skipped. Shown to
+  fail too: a throwaway commit whose `ci.yml` adds `run: "false"` stops there, exit 1. That is not "CI green": the workflow itself
   has never run on GitHub.
 - **Full clone-verify** from a clean clone (`npm ci`, typecheck, check-sync, tests,
   extension build).
@@ -268,7 +269,12 @@ per-origin map); CI on GitHub; an independent review; external interoperability 
   The one difference, by name only: a log that rewrote the past and grew is refused as
   `log_mismatch` rather than `forked`. In Firefox, a returning visitor read one bundle and
   never the whole list; a tampered bundle was refused; and the view survived a restart.
-  The v0.14 extension fails all three checks. **Still O(N):** first contact (and a
+  The v0.14 extension fails all three checks. A log that serves no bundles (one written
+  before v0.15) answers 404; the extension then reads the whole list, which is §10 itself
+  (a fourth Firefox check; without that fallback, every return visit to such a log was
+  refused as `unreachable`, which the advisor's review caught before the tag). A malformed
+  bundle or a redirect is still refused. Upgrading a stored v0.14 `{size, root}` anchor to
+  a view is exercised at unit level only (`viewProblem`), not in Firefox. **Still O(N):** first contact (and a
   verifier more than 32 bundles, 8,192 entries, behind), capped at 32 MiB (`log_too_large`).
   A bounded first contact needs a verifiable per-origin map (WAICT's prefix tree;
   `chainProof.ts` verifies it but is not wired into the extension). The fallback for a

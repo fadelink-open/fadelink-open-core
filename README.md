@@ -71,7 +71,7 @@ to be public — and it is what lets the claim be independently checked.
 ```bash
 npm ci                 # reproducible install from the pinned lockfile
 
-npm test               # 1. all suites, incl. the end-to-end chain — 406/406
+npm test               # 1. all suites, incl. the end-to-end chain — 407/407
 npm run typecheck      # 2. the core type-checks on its own
 npm run build:verify   # 3. build the verifier extension (load via about:debugging)
 npm run check-sync     # 4. release-file integrity: files match MANIFEST.json
@@ -87,7 +87,8 @@ node --import tsx scripts/waict-log.ts     new-key --name log.example/releases -
 node --import tsx scripts/waict-witness.ts new-key --name witness.example       --out witness-key
 node --import tsx scripts/waict-log.ts     append --key log-key --origin https://my-site.example --dist build --log logdir --allow-unreproducible
 node --import tsx scripts/waict-witness.ts cosign --key witness-key --log-key <log vkey> --state wstate --log logdir
-# serve ./my-site + the manifest + logdir per PROTOCOL.md, then:
+# serve ./my-site, the manifest, and the log: logdir/entries.json AS <logPath>/entries,
+# checkpoint and tile/ as they are, nothing else from logdir (PROTOCOL.md). Then:
 node --import tsx scripts/verify-release.ts https://my-site.example --log-key <log vkey> --witness-key <witness vkey>
 ```
 

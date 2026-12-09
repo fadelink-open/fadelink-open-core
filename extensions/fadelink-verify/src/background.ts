@@ -251,7 +251,10 @@ async function limited<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T
  * The checkpoint is checked first (steps 0–2): its size says which entries are new. A
  * browser that has checked this site before reads only the entry bundles appended since
  * (SPEC §10b — the same decision, from its remembered view); on first contact, after a
- * v0.14 anchor, or when further behind than `maxEntryBundles`, it reads the whole list.
+ * v0.14 anchor, when further behind than `maxEntryBundles`, or when the log answers a
+ * bundle with an HTTP error (a log written before v0.15 serves none), it reads the whole
+ * list. That fallback IS §10, so it weakens nothing: a hostile server could already make
+ * a first-time visitor read the whole list. A malformed bundle is still `log_mismatch`.
  */
 async function judge(site: SiteRecord, manifestHref: string): Promise<ViewDecision> {
   const trust = trustFor(site);
@@ -267,12 +270,20 @@ async function judge(site: SiteRecord, manifestHref: string): Promise<ViewDecisi
     const view = site.state as LogView;
     const wanted = cp.size > view.size ? bundlesFor(view.size, cp.size) : [];
     if (wanted.length <= VERIFY_LIMITS.maxEntryBundles) {
-      const bundles = await limited(
-        wanted.map((b) => () => fetchRaw(logBundleUrl(site.origin, site.logPath, b.path), VERIFY_LIMITS.entryBundleBytes)),
-        6,
-      );
-      record({ origin: site.origin, event: 'log_read', from: view.size, to: cp.size, bundles: wanted.length });
-      return evaluateIncremental(trust, { manifest, checkpoint, bundles }, view, at);
+      let bundles: Uint8Array[] | null = null;
+      try {
+        bundles = await limited(
+          wanted.map((b) => () => fetchRaw(logBundleUrl(site.origin, site.logPath, b.path), VERIFY_LIMITS.entryBundleBytes)),
+          6,
+        );
+      } catch (err) {
+        if (!(err instanceof CappedFetchError && err.kind === 'status')) throw err;
+        record({ origin: site.origin, event: 'bundles_unavailable', detail: err.message });
+      }
+      if (bundles) {
+        record({ origin: site.origin, event: 'log_read', from: view.size, to: cp.size, bundles: wanted.length });
+        return evaluateIncremental(trust, { manifest, checkpoint, bundles }, view, at);
+      }
     }
   }
   const entriesText = await fetchBounded(logUrl(site.origin, site.logPath, 'entries'), VERIFY_LIMITS.entriesBytes).catch((e: unknown) => {
