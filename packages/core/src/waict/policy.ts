@@ -149,8 +149,10 @@ export function checkCheckpoint(trust: Trust, checkpoint: string, nowSeconds: nu
   // A witness NAME enrolled with an ML-DSA-44 (0x06) key counts only if its 0x06 line
   // verified, and its 0x04 line too when it also has an Ed25519 key enrolled: stripping
   // either line removes the witness — the same rule as the log key above.
-  const fresh = verifiedCosignatures(checkpoint, trust.witnesses).filter(
-    (c) => nowSeconds - c.timestamp <= trust.maxCosignatureAgeSeconds && c.timestamp <= nowSeconds + FUTURE_SLACK_SECONDS,
+  const fresh = verifiedCosignatures(
+    checkpoint,
+    trust.witnesses,
+    (t) => nowSeconds - t <= trust.maxCosignatureAgeSeconds && t <= nowSeconds + FUTURE_SLACK_SECONDS,
   );
   const counted = countableCosignatures(fresh, trust.witnesses);
   // Distinct witnesses = connected components of the name↔key graph (one key under two

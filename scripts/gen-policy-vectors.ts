@@ -172,6 +172,15 @@ add('witness: a paired witness whose ML-DSA-44 line is stale', no('witness'), on
   { trust: { witnesses: [vk(WPQ), vk(WPQclassical)] }, noteOpts: { cosigners: [[WPQ, NOW - MAX_AGE - 1], [WPQclassical, NOW - 50]] } });
 add('witness: a paired witness is ONE witness, minWitnesses 2', no('witness'), one, M.v1,
   { trust: { witnesses: [vk(WPQ), vk(WPQclassical)], minWitnesses: 2 }, noteOpts: { cosigners: [[WPQ, NOW - 50], [WPQclassical, NOW - 50]] } });
+// A key with two lines: it counts when SOME line verifies and is fresh, whichever comes first.
+add('accept: one key, a stale line BEFORE a fresh one', ok, one, M.v1,
+  { noteOpts: { cosigners: [[W1, NOW - MAX_AGE - 1], [W1, NOW - 50]] } });
+add('accept: one key, a line too far in the future BEFORE a fresh one', ok, one, M.v1,
+  { noteOpts: { cosigners: [[W1, NOW + 601], [W1, NOW - 50]] } });
+add('witness: one key, two lines, both stale', no('witness'), one, M.v1,
+  { noteOpts: { cosigners: [[W1, NOW - MAX_AGE - 1], [W1, NOW - MAX_AGE - 2]] } });
+add('accept: a paired witness whose ML-DSA-44 key has a stale line, then a fresh one', ok, one, M.v1,
+  { trust: { witnesses: [vk(WPQ), vk(WPQclassical)] }, noteOpts: { cosigners: [[WPQ, NOW - MAX_AGE - 1], [WPQclassical, NOW - 50], [WPQ, NOW - 50]] } });
 add('accept: the same classical line when the name is enrolled only classically (control)', ok, one, M.v1,
   { trust: { witnesses: [vk(WPQclassical)] }, noteOpts: { cosigners: [[WPQclassical, NOW - 50]] } });
 

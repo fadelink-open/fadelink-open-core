@@ -67,7 +67,7 @@
     },
     {
       "path": "packages/core/src/waict/cosignature.ts",
-      "sha256": "83266f662766446afbf48573287cb70c9d0c124223d3c65d5695c3b24ad75945"
+      "sha256": "cade02843023d15876933fe16bc0d3f5b99fc3ba445458496b861727721d88c3"
     },
     {
       "path": "packages/core/src/waict/encoding.ts",
@@ -107,7 +107,7 @@
     },
     {
       "path": "packages/core/src/waict/policy.ts",
-      "sha256": "1948d274a990482a6ae61e3f5920cc7d5980e8bec26c1044316898f594ad1574"
+      "sha256": "3f07f95a47340c0e7349d3cb85c1678dfce73a42229357b9303f4025450e2035"
     },
     {
       "path": "packages/core/src/waict/trusted.ts",
@@ -427,7 +427,7 @@
     },
     {
       "path": "scripts/gen-policy-vectors.ts",
-      "sha256": "18bbfa181a258e2dacb28308c6b9363ffe46d6d7ba7475bce23604147266ff6c"
+      "sha256": "1bab661249c0f2ec393c435d94ac993bd29b49c4677909163aa575bf7e8df52d"
     },
     {
       "path": "tests/policyVectors.test.ts",
@@ -439,7 +439,7 @@
     },
     {
       "path": "vectors/policy/vectors.json",
-      "sha256": "f993f619bdb17e0a81f491e62980b6beb33c1446d3edf4eabaeb0da8ba11c133"
+      "sha256": "1d047cdbc8a91e6a8bde3b9c3704abebbcd3b2119dfdaac39524e3d037543407"
     },
     {
       "path": "scripts/check-openssl-mldsa44.ts",

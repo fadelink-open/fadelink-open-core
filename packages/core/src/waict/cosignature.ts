@@ -119,8 +119,16 @@ export interface ValidCosignature {
  * stated (one entry per key at most). Handles `0x04` and `0x06`; a log key (`0x01`,
  * `0xc0`) is NOT a witness and is skipped. Pairing a name's two keys, no-downgrade and
  * distinct-witness counting are the caller's (see `policy.ts`), which has the trust list.
+ *
+ * `acceptTime`, if given, skips a valid line whose timestamp it refuses and keeps
+ * looking: a key counts when SOME line of it verifies with an acceptable time (SPEC §10
+ * step 2), so a stale line before a fresh one from the same key does not hide it.
  */
-export function verifiedCosignatures(note: string, witnesses: readonly VerifierKey[]): ValidCosignature[] {
+export function verifiedCosignatures(
+  note: string,
+  witnesses: readonly VerifierKey[],
+  acceptTime: (timestamp: number) => boolean = () => true,
+): ValidCosignature[] {
   const { text, signatures } = parseNote(note);
   const out: ValidCosignature[] = [];
   for (const w of witnesses) {
@@ -130,7 +138,7 @@ export function verifiedCosignatures(note: string, witnesses: readonly VerifierK
     for (const s of signatures) {
       if (s.name !== w.name || !bytesEqual(s.keyHash, w.keyHash) || s.body.length !== bodyLen) continue;
       const timestamp = Number(new DataView(s.body.buffer, s.body.byteOffset, 8).getBigUint64(0, false));
-      if (!Number.isSafeInteger(timestamp)) continue;
+      if (!Number.isSafeInteger(timestamp) || !acceptTime(timestamp)) continue;
       const msg = messageFor(w.alg, w.name, timestamp, text);
       if (!msg) continue;
       const ok = pq ? verifyMlDsa44(w.pub, msg, s.body.slice(8)) : verifyEd25519(w.pub, msg, s.body.slice(8));
