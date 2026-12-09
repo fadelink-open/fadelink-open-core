@@ -1,11 +1,13 @@
-# Security review — FadeLink Open Core (v0.17.0-draft)
+# Security review — FadeLink Open Core (v0.18.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
 the author's own machine — Ollama `gemma3:4b` (digest `68ceab7e468a`) and the larger
 **uncensored Qwen3.6-35B-A3B** (abliterated, IQ3_XXS) via `llama.cpp` — and a
-**CodeQL** security-extended analysis. All of it produced **zero confirmed
-findings** (every lead reproduced-or-refuted by hand; see the triage sections). An
+**CodeQL** security-extended analysis. Those passes produced **zero confirmed
+findings** (every lead reproduced-or-refuted by hand; see the triage sections). The v0.18
+red team by the author, with a second AI model reviewing, found eight problems and
+fixed them (*Red team (v0.18)*); it is not an audit either. An
 earlier independent *cloud* AI-reviewer pass was started but **did not complete** (it
 hit the account's 5-hour API limit); this round, per the owner's instruction, **no
 cloud subagent was launched** — the local models stood in for it. None of this is the
@@ -13,7 +15,7 @@ independent third-party cryptographic audit the project still needs (that is the
 fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). Local models and a SAST tool
 are a cheap extra sweep, **not** an audit, and "ran a local red-team" must never become
 "passed a red-team" in the README or LOI. First dated 2026-12-08; updated 2026-12-09
-for v0.17.0. Against the `waict-wg` drafts at upstream commit `174a2d5` (still the latest
+for v0.17.0 and v0.18.0. Against the `waict-wg` drafts at upstream commit `174a2d5` (still the latest
 on 2026-12-09).
 
 ## Threat model

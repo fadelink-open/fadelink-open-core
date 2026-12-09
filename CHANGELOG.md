@@ -4,8 +4,9 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
-## Unreleased (v0.18.0-draft in progress)
-Witnesses use C2SP's post-quantum cosignature.
+## v0.18.0-draft
+Witnesses use C2SP's post-quantum cosignature, the extension runs in Chromium too, and
+the whole open core had a red team.
 - **ML-DSA-44 witness cosignatures** (C2SP tlog-cosignature, registry byte `0x06`;
   SPEC v0.6-draft §6a). FIPS 204 ML-DSA-44, pure with an empty context, over the
   `CosignedSubtree` bytes: label, cosigner name, timestamp, origin, `0`, tree size, root.
