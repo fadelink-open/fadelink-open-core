@@ -34,7 +34,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
-      "sha256": "9b8fcacbc7e45fc763429c9cfa12b05e2cfabaf325f3d85438c123da3eda1698"
+      "sha256": "edaf6eda6291aff3c4a1fb7f5968326001a34f140eca94a060cd5254e3c277fc"
     },
     {
       "path": "extensions/fadelink-verify/src/popup.ts",
