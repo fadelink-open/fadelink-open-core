@@ -99,7 +99,7 @@ export interface Signer extends VerifierKey {
 
 /** A key name: non-empty, no "+", no whitespace (C2SP). */
 export function validKeyName(name: string): boolean {
-  return name.length > 0 && name.length <= 256 && !/[+\s]/.test(name) && !/[\u0000-\u001f\u007f]/.test(name);
+  return name.length > 0 && utf8ToBytes(name).length <= 256 && !/[+\s]/.test(name) && !/[\u0000-\u001f\u007f]/.test(name);
 }
 
 export function keyHash(name: string, alg: number, pub: Uint8Array): Uint8Array {

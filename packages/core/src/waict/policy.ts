@@ -193,14 +193,16 @@ function collect(origin: string, texts: Iterable<string | Error>, firstIndex: nu
  * leaves they look at. `malformed`: the first entry anywhere in the log that did not parse.
  */
 function decide(cp: Extract<CheckedCheckpoint, { ok: true }>, manifestText: string, leaves: readonly SiteLeaf[], malformed: string | null): Accepted | Extract<Decision, { ok: false }> {
-  // 5. The manifest, and the leaf that commits to it.
+  // 4 (end). Every entry is a valid leaf: the log is malformed before any manifest is judged.
+  if (malformed !== null) return refuse('log_mismatch', `an entry is malformed: ${malformed}`);
+  // 5. The manifest, and the FIRST leaf that commits to it. First, so that a manifest once
+  // revoked stays revoked: logging it again cannot revive it (step 6 looks after the first).
   let manifest: WaictManifest;
   try {
     manifest = parseManifest(manifestText);
   } catch (e) {
     return refuse('bad_manifest', (e as Error).message);
   }
-  if (malformed !== null) return refuse('log_mismatch', `an entry is malformed: ${malformed}`);
   const want = hashB64u(utf8ToBytes(manifestText));
   const found = leaves.find(({ leaf: l }) => l.kind === 'release' && l.manifest === want);
   if (!found) return refuse('not_logged', 'no release for this site commits to the manifest it serves');
@@ -211,7 +213,7 @@ function decide(cp: Extract<CheckedCheckpoint, { ok: true }>, manifestText: stri
     return refuse('revoked', `release ${leaf.release} was revoked`);
   }
 
-  // 7. Recent enough.
+  // 7. Recent enough: among the releases whose manifest no revoke leaf names (anywhere in the log).
   const revoked = new Set(leaves.filter(({ leaf: l }) => l.kind === 'revoke').map(({ leaf: l }) => l.manifest));
   const current = leaves.filter(({ leaf: l }) => l.kind === 'release' && !revoked.has(l.manifest));
   const newest = current.slice(-KEEP_RELEASES).map(({ i }) => i);

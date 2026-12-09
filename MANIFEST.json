@@ -102,11 +102,11 @@
     },
     {
       "path": "packages/core/src/waict/note.ts",
-      "sha256": "b691fa62ad66116db8bb3637d0ef6fa27ed85526b4fe841289099dbe8f3eca6b"
+      "sha256": "c4f1c2f255ca34dc0dbf5da751da0f01a27230dea78765a46458fa7d92a642f5"
     },
     {
       "path": "packages/core/src/waict/policy.ts",
-      "sha256": "82ba8d3be6d6e7b044ef148b545ef236d910b6948bf5fd352eb62172317f811b"
+      "sha256": "3ba500f784cee3f37cf26f5511b31c63686d80bc8516c9342d362d680ef91f1f"
     },
     {
       "path": "packages/core/src/waict/trusted.ts",
@@ -134,7 +134,7 @@
     },
     {
       "path": "scripts/independent-verifier.mjs",
-      "sha256": "53d5f2fde98a0d659e07217a40e99f0e248186ba0d3d773eff860d1c0747bf72"
+      "sha256": "4805254a13b4bfd69e40e9ca151248de354d81e13e5f4a1f6ef43f4fbf1e0a84"
     },
     {
       "path": "scripts/verify-release.ts",
@@ -431,6 +431,22 @@
     {
       "path": "tests/witnessProtocol.test.ts",
       "sha256": "8826de0504c0e711a99078d425d8a4ed065d97f89cf5f1c34e6493d4dccac56e"
+    },
+    {
+      "path": "scripts/gen-policy-vectors.ts",
+      "sha256": "a05f3c1d3fc24767cc14ba946fbbe588d0e5de45ad21e2cc1bddb3914dc2bc12"
+    },
+    {
+      "path": "tests/policyVectors.test.ts",
+      "sha256": "4bab3221e95331a7d90495b01227898163c35c9b6c8f2e0ecaff1aece3df8236"
+    },
+    {
+      "path": "vectors/policy/PROVENANCE.md",
+      "sha256": "2d084aac339de130d065df4e9deae15f477b6968ca29e55c6ae7fd971ba620dc"
+    },
+    {
+      "path": "vectors/policy/vectors.json",
+      "sha256": "1dac121b3be689694ede904285da986dc9621e189b1b4fd5bc9835c4ef12b91c"
     }
   ]
 }

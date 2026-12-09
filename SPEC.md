@@ -20,7 +20,9 @@ under another reason (`missing_from_manifest`). `0xc0` claims **no**
 IETF-LAMPS-composite compatibility; aligning or registering it is roadmap.
 
 Notation: `‖` is concatenation; `H` is SHA-256; byte values are hex. "base64" is
-standard base64 (with `+/` and `=` padding); "base64url" is URL-safe, unpadded.
+standard base64 (with `+/` and `=` padding); "base64url" is URL-safe, unpadded. A
+base64 decoder MUST reject a non-canonical encoding (missing padding, characters outside
+the alphabet, or bits set under the padding): it must re-encode to the same text.
 
 ## 1. Primitives
 - **H** = SHA-256 (FIPS 180-4).
@@ -30,7 +32,8 @@ standard base64 (with `+/` and `=` padding); "base64url" is URL-safe, unpadded.
 - **HKDF**-SHA256 (SP 800-56C).
 
 ## 2. Canonical JSON
-A value is serialized with object keys sorted at every depth, `undefined` members
+A value is serialized with object keys sorted at every depth (by UTF-16 code unit, as
+JavaScript's default sort; the keys this format uses are ASCII), `undefined` members
 omitted, and non-finite numbers refused. Scalars use the platform's JSON string/
 number encoding. **This is not RFC 8785/JCS**; an implementation must reproduce the
 exact escaping and number forms in the §11 `canonical_json` vectors (which include
@@ -40,7 +43,8 @@ the manifest (§8).
 ## 3. Verifier keys and private keys
 - `keyHash(name, alg, pub) = H(utf8(name) ‖ 0x0A ‖ alg ‖ pub)[:4]`.
 - **Verifier key** string: `"<name>+<keyHash as 8 hex>+<base64(alg ‖ pub)>"`.
-  A name is non-empty, ≤256 bytes, with no `+`, whitespace or control characters.
+  A name is non-empty, at most 256 bytes of UTF-8, with no `+`, no white space (Unicode
+  White_Space or U+FEFF: what JavaScript's `\s` matches) and no C0 control character or DEL.
   Base64 may contain `+`, so only the first two `+` separate fields.
 - **Private key** string (Go-note compatible):
   `"PRIVATE+KEY+<name>+<keyHash as 8 hex>+<base64(alg ‖ seed)>"`, `seed` = 32 bytes.
@@ -54,7 +58,9 @@ the manifest (§8).
 "\n"
 ("— " <name> " " <base64(keyHash(4) ‖ body)> "\n")+        ; 1..100 lines
 ```
-`"— "` is U+2014 U+0020. A verifier recomputes `H(text)` and, for each signature
+`"— "` is U+2014 U+0020. `<name>` is a key name (§3); the line's base64 decodes to at
+least 5 bytes. A note that does not have this shape is malformed (§10: `bad_checkpoint`).
+A verifier recomputes `H(text)` and, for each signature
 line whose name and 4-byte keyHash match a trusted key, checks `body` per the key's
 algorithm. `0x01`: `body` is a 64-byte Ed25519 signature over `utf8(text)`.
 
@@ -110,7 +116,14 @@ and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
 
 ## 8. Release leaves, checkpoints, manifests
 - **Leaf** (canonical JSON): `{v:1, kind:"release"|"revoke", origin, release, buildId,
-  commit (40 hex), manifest (base64url H of the manifest JSON), time (unix)}`. `commit` is
+  commit (40 hex), manifest (base64url H of the manifest JSON), time (unix)}`. An entry
+  is a **valid leaf** iff it parses as a JSON object with `v` = 1; `kind` one of the two;
+  `origin`, `release` and `buildId` non-empty strings of at most 200, 64 and 64 UTF-16
+  code units; `commit` 40 lowercase hex digits; `manifest` 43 characters of the base64url
+  alphabet; `time` an integer within ±(2^53 − 1); **and** the canonical JSON (§2) of the
+  parsed object is the entry text, byte for byte (so key order, whitespace, number form and
+  duplicate keys are all fixed). Other members are allowed and carry no meaning; the leaf
+  hash covers them. `commit` is
   the **builder's claim**: a logged leaf binds the served bytes (via the manifest hash) to
   that claim; it does not prove the bytes were built from that commit.
   Anyone can TEST the claim by rebuilding that commit and running the reference builder
@@ -118,13 +131,18 @@ and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
   manifest. The reference builder refuses `--reproducible` unless its source checkout
   is clean and at exactly that commit; even then it is an attestation until rebuilt.
 - **Checkpoint text** (C2SP tlog-checkpoint): `"<origin>\n<size>\n<base64(root)>\n"`
-  then zero or more non-empty extension lines; `root` is 32 bytes.
+  then zero or more non-empty extension lines; `origin` is non-empty; `size` is decimal
+  with no leading zero (`0` itself is allowed), at most 16 digits and at most 2^53 − 1;
+  `root` is the canonical base64 of 32 bytes. Any other text is malformed (`bad_checkpoint`).
 - **Manifest** (WAICT draft, canonical JSON): `{url_hashes:{<served path>:<base64url
   H of bytes>}, inline_js_hashes?, fadelink_inline_js_templates?, inline_css_hashes?,
   fallback_hashes?, emergency_opt_out?}`, plus the other WAICT fields (`wasm_hashes`,
   `wildcard_hashes`, `event_handler_hashes`, `eval_hashes`, `style_attr_hashes`,
-  `inline_url_hashes`, `resource_delimiter`). Every hash-list entry is base64url (no
-  padding) of 32 bytes and `resource_delimiter` is a string; a parser MUST reject a
+  `inline_url_hashes`, `resource_delimiter`). Every hash-list entry (and every
+  `url_hashes` value) is 43 characters of the base64url alphabet, the unpadded encoding
+  of 32 bytes; its trailing bits are not checked (a non-canonical entry can never equal a
+  computed hash). `resource_delimiter` is a string, `emergency_opt_out` a boolean, and
+  `fadelink_withdrawal` a non-empty string of at most 300 UTF-16 code units; a parser MUST reject a
   known field of the wrong shape. Per WAICT, a top-level field it does not define MUST
   be **ignored**, not rejected, and `url_hashes` is optional (absent = empty). This is
   safe because every WAICT field is an allowlist: a verifier that does not act on one
@@ -184,17 +202,34 @@ the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last acce
 0. the policy cannot fail open: `minWitnesses` is a whole number ≥ 1, and
    `maxCosignatureAgeSeconds` and `now` are finite (the age > 0) — else `bad_policy`, before
    any evidence is read (a `minWitnesses` of 0 or NaN would accept an unwitnessed checkpoint);
-1. the checkpoint is a valid note signed by a trusted log key for its origin, honouring §5's no-downgrade rule — else `log_signature` (or `bad_checkpoint`);
-2. ≥ `minWitnesses` **distinct** trusted witnesses cosigned it, each with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`. **Distinct** means the number of **connected components** of the bipartite graph whose nodes are witness names and witness keys, with one edge per valid fresh cosignature `(name, key)`: a rotation (one name, two keys), an alias (one key, two names), or any chain of both is ONE witness. This is order-independent; a greedy "neither name nor key already counted" scan is NOT conforming (it counts `[A/K1, A/K2, B/K2]` as 2). **Witness no-downgrade:** if a witness name is enrolled as the post-quantum `0xc4`, its classical `0x04` entries are ignored, so a line stripped to its Ed25519 half cannot satisfy it (the §5 rule, applied to witnesses). The anti-split-view guarantee is post-quantum only when every counted witness is enrolled `0xc4`;
+1. the checkpoint is a well-formed note (§4) whose text is a checkpoint (§8) — else
+   `bad_checkpoint`; and a trusted log key **named exactly the checkpoint's origin**, of
+   algorithm `0x01` or `0xc0` (never a witness algorithm, §6a), validly signs it,
+   honouring §5's no-downgrade rule (if any trusted log key with that name is `0xc0`, only
+   a valid `0xc0` signature counts) — else `log_signature`;
+2. ≥ `minWitnesses` **distinct** trusted witnesses cosigned it (a cosignature counts when
+   its line's name and keyHash match a trusted witness key of algorithm `0x04` or `0xc4`
+   and it verifies per §6 / §6a, `t` being its 8-byte timestamp), each with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`. **Distinct** means the number of **connected components** of the bipartite graph whose nodes are witness names and witness keys, with one edge per valid fresh cosignature `(name, key)`: a rotation (one name, two keys), an alias (one key, two names), or any chain of both is ONE witness. This is order-independent; a greedy "neither name nor key already counted" scan is NOT conforming (it counts `[A/K1, A/K2, B/K2]` as 2). **Witness no-downgrade:** if a witness name is enrolled as the post-quantum `0xc4`, its classical `0x04` entries are ignored, so a line stripped to its Ed25519 half cannot satisfy it (the §5 rule, applied to witnesses). The anti-split-view guarantee is post-quantum only when every counted witness is enrolled `0xc4`;
 3. `entries` are that tree (same size and root) — else `log_mismatch`;
-4. the tree extends the last accepted one (never smaller `rolled_back`, never a different prefix `forked`);
-5. the manifest parses and a `release` leaf for this origin (or `generic`) commits to `base64url(H(manifest))` — else `bad_manifest` / `not_logged`;
-6. no later `revoke` leaf for it — else `revoked`;
-7. it is within the newest `KEEP_RELEASES = 2` releases for the origin — else `outdated`;
+4. the tree extends the last accepted one (never smaller `rolled_back`, never a different
+   prefix `forked`: the root of its first `last.size` entries is `last.root`); then every
+   entry is a valid leaf (§8) — else `log_mismatch`, before any manifest is judged;
+5. the manifest parses (§8) — else `bad_manifest`. With `h = base64url(H(manifest bytes))`,
+   let **L** be the **first** leaf in log order with `kind` `release`, `manifest` = `h`, and
+   `origin` exactly the site's origin string or `generic` — else `not_logged`. ("A leaf for
+   the origin" below always means: origin exactly the site's, or `generic`.)
+6. no `revoke` leaf for the origin with `manifest` = `h` comes after **L** — else `revoked`.
+   Because **L** is the first, a manifest once revoked stays revoked: logging it again
+   cannot revive it;
+7. let **C** be the `release` leaves for the origin whose `manifest` no `revoke` leaf for the
+   origin names (anywhere in the log), in log order, one per leaf: **L** is one of the last
+   `KEEP_RELEASES = 2` of **C** — else `outdated` (so a release revoked *before* it was
+   logged is `outdated`, not `revoked`);
 8. it is not a **withdrawal** (§8). Only once 0–7 have all passed, a manifest with
    `emergency_opt_out: true` is judged as one: if its leaf's origin is `generic`, or it
-   lists any code, refuse `bad_manifest`; if it is not the **newest** non-revoked release
-   for the origin (the same releases step 7 counts), refuse `outdated` — so a withdrawal
+   lists any code (a non-empty `url_hashes`, or any hash list of §8 non-empty, including
+   `fallback_hashes`), refuse `bad_manifest`; if **L** is not the last of **C**, refuse
+   `outdated` — so a withdrawal
    replayed after the site logged a newer release cannot even produce the withdrawal
    message; otherwise refuse **`withdrawn`**. A withdrawal is never an acceptance: no
    document or script is accepted under it (§10a), and a verifier MUST NOT stop checking
@@ -256,14 +291,18 @@ has) and keeps O(log N) hashes plus its site's leaves.
 deterministic outputs, frozen (verify-only) signatures with negatives, and pure
 policy decisions. `tests/vectors.test.ts` checks the reference against them;
 `tests/independentConsumer.test.ts` checks `scripts/independent-verifier.mjs` — which
-imports no code from this project — against the note, checkpoint and Merkle vectors.
+imports no code from this project — against the note, checkpoint and Merkle vectors
+(and `tests/policyVectors.test.ts` against these policy decisions).
 `vectors/tiles/vectors.json` (deterministic; bundle paths — including C2SP tlog-tiles'
 own `1234067` example — bundle bytes, malformed bundles, and frontiers up to 1000
 leaves) pins §9 item 4 and §10b; both the reference and the independent verifier
 reproduce it, and its generator must reproduce the committed file.
 `vectors/document/vectors.json` (13 deterministic SHA-256 cases, outcomes written from
 §10a) pins the document-integrity rule; both the reference and the independent verifier
-must reproduce every expected verdict. Further self-generated, verify-only vectors for the
+must reproduce every expected verdict. `vectors/policy/vectors.json` (71 cases, outcomes
+written by hand from §10, frozen signatures) pins the whole §10 decision, including the
+witness count, both no-downgrade rules, the withdrawal and precedence; both the reference
+and the independent verifier must give every expected decision. Further self-generated, verify-only vectors for the
 WAICT-path and `0xc4` formats live under `vectors/` with their provenance.
 
 ## 12. WAICT interop modules (non-normative)

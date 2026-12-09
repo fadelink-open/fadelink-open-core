@@ -4,9 +4,12 @@
  * from-scratch reimplementation agrees with the reference on the committed
  * vectors, the wire format is implementable by someone who only has the spec.
  *
- * It covers the interop-critical crypto layers: verifier keys, signed notes, the
- * hybrid (0xc0) signature, checkpoints and the Merkle tree. (The trust-policy
- * layer stays reference-only for now.)
+ * It covers the crypto layers (verifier keys, signed notes, the hybrid 0xc0 signature,
+ * checkpoints, the Merkle tree, cosignatures), §10a document integrity, §9/§10b entry
+ * bundles and frontiers, and, since v0.17, the WHOLE §10 trust-policy decision
+ * (`evaluatePolicy`), checked against the decision vectors in vectors/policy/. Writing
+ * §10 this way found SPEC silent on several points the reference decided; SPEC v0.5 now
+ * states them (see vectors/policy/PROVENANCE.md).
  */
 import { ed25519 } from '@noble/curves/ed25519';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
@@ -242,4 +245,204 @@ export function frontierOf(leafHashes) {
 export function frontierRoot(frontier) {
   if (frontier.length === 0) return sha256(new Uint8Array(0));
   return frontier.slice(0, -1).reduceRight((acc, h) => nodeHash(h, acc), frontier[frontier.length - 1]);
+}
+
+// --- SPEC §10: the whole trust-policy decision, written from SPEC.md (§1–§8, §10) ---
+// Strict parsers of its own: the lax helpers above (parseNote, parseCheckpoint) are for
+// the crypto-layer vectors and are not used here.
+const B64_STD = /^[A-Za-z0-9+/]*={0,2}$/;
+const HASH43 = /^[A-Za-z0-9_-]{43}$/;
+const KEEP_RELEASES = 2;
+const FUTURE_SLACK_SECONDS = 600;
+const MAX_NOTE_SIGNATURES = 100;
+const HASH_LIST_FIELDS = ['inline_js_hashes', 'fadelink_inline_js_templates', 'inline_css_hashes', 'fallback_hashes', 'wasm_hashes', 'wildcard_hashes', 'event_handler_hashes', 'eval_hashes', 'style_attr_hashes', 'inline_url_hashes'];
+
+/** §1: standard base64, canonical (re-encodes to the same text). */
+function b64Strict(s) {
+  if (typeof s !== 'string' || s.length % 4 !== 0 || !B64_STD.test(s)) throw new Error('not base64');
+  const b = Buffer.from(s, 'base64');
+  if (b.toString('base64') !== s) throw new Error('non-canonical base64');
+  return new Uint8Array(b);
+}
+
+/** §3 key name. */
+function keyNameOk(name) {
+  return name.length > 0 && utf8(name).length <= 256 && !/[+\s]/.test(name) && !/[\u0000-\u001f\u007f]/.test(name);
+}
+
+/** §4: a well-formed note, or throw. */
+function noteStrict(note) {
+  if (typeof note !== 'string' || !note.endsWith('\n')) throw new Error('note: no final newline');
+  const cut = note.lastIndexOf('\n\n');
+  if (cut < 0) throw new Error('note: no signature block');
+  const text = note.slice(0, cut + 1);
+  if (text.includes('\n\n') || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(text)) throw new Error('note: bad text');
+  const lines = note.slice(cut + 2, -1).split('\n');
+  if (lines.length > MAX_NOTE_SIGNATURES) throw new Error('note: too many signatures');
+  const signatures = lines.map((line) => {
+    if (!line.startsWith('— ')) throw new Error('note: bad signature line');
+    const rest = line.slice(2);
+    const sp = rest.lastIndexOf(' ');
+    const name = rest.slice(0, sp);
+    if (sp <= 0 || !keyNameOk(name)) throw new Error('note: bad key name');
+    const raw = b64Strict(rest.slice(sp + 1));
+    if (raw.length < 5) throw new Error('note: signature too short');
+    return { name, keyHash: raw.slice(0, 4), body: raw.slice(4) };
+  });
+  return { text, signatures };
+}
+
+/** §8 checkpoint text, or throw. */
+function checkpointStrict(text) {
+  const lines = text.slice(0, -1).split('\n');
+  if (lines.length < 3) throw new Error('checkpoint: too short');
+  const [origin, size, root, ...ext] = lines;
+  if (!origin || !/^(0|[1-9][0-9]{0,15})$/.test(size) || !Number.isSafeInteger(Number(size))) throw new Error('checkpoint: origin or size');
+  const r = b64Strict(root);
+  if (r.length !== 32) throw new Error('checkpoint: root');
+  if (ext.some((e) => e === '')) throw new Error('checkpoint: empty extension line');
+  return { origin, size: Number(size), root: r };
+}
+
+/** §2 canonical JSON. */
+function canonical(v) {
+  if (v === null || typeof v !== 'object') {
+    if (typeof v === 'number' && !Number.isFinite(v)) throw new Error('canonical: non-finite');
+    return JSON.stringify(v);
+  }
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
+  const keys = Object.keys(v).filter((k) => v[k] !== undefined).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
+}
+
+/** §8 valid leaf, or throw. */
+function leafStrict(text) {
+  const l = JSON.parse(text);
+  const str = (x, max) => typeof x === 'string' && x.length > 0 && x.length <= max;
+  if (!l || typeof l !== 'object' || Array.isArray(l) || l.v !== 1 || (l.kind !== 'release' && l.kind !== 'revoke')
+    || !str(l.origin, 200) || !str(l.release, 64) || !str(l.buildId, 64)
+    || typeof l.commit !== 'string' || !/^[0-9a-f]{40}$/.test(l.commit)
+    || typeof l.manifest !== 'string' || !HASH43.test(l.manifest)
+    || !Number.isSafeInteger(l.time) || canonical(l) !== text) throw new Error('leaf: not valid');
+  return l;
+}
+
+/** §8 manifest, or throw. Unknown top-level fields are ignored. */
+function manifestStrict(text) {
+  const m = JSON.parse(text);
+  if (!m || typeof m !== 'object' || Array.isArray(m)) throw new Error('manifest: not an object');
+  const urls = m.url_hashes === undefined ? {} : m.url_hashes;
+  if (!urls || typeof urls !== 'object' || Array.isArray(urls)) throw new Error('manifest: url_hashes');
+  for (const [p, h] of Object.entries(urls)) {
+    const pathOk = SERVED_PATH.test(p) && !p.includes('//') && !p.split('/').some((seg) => seg === '.' || seg === '..');
+    if (!pathOk || typeof h !== 'string' || !HASH43.test(h)) throw new Error('manifest: url_hashes entry');
+  }
+  for (const k of HASH_LIST_FIELDS) {
+    if (m[k] !== undefined && (!Array.isArray(m[k]) || m[k].some((h) => typeof h !== 'string' || !HASH43.test(h)))) throw new Error(`manifest: ${k}`);
+  }
+  if (m.resource_delimiter !== undefined && typeof m.resource_delimiter !== 'string') throw new Error('manifest: resource_delimiter');
+  if (m.emergency_opt_out !== undefined && typeof m.emergency_opt_out !== 'boolean') throw new Error('manifest: emergency_opt_out');
+  if (m.fadelink_withdrawal !== undefined && (typeof m.fadelink_withdrawal !== 'string' || m.fadelink_withdrawal.length === 0 || m.fadelink_withdrawal.length > 300)) throw new Error('manifest: fadelink_withdrawal');
+  return { ...m, url_hashes: urls };
+}
+
+const listsAnyCode = (m) => Object.keys(m.url_hashes).length > 0 || HASH_LIST_FIELDS.some((k) => Array.isArray(m[k]) && m[k].length > 0);
+
+/** A log signature body under a log key (§4 0x01, §5 0xc0); any other algorithm never verifies. */
+function logSigOk(key, text, body) {
+  if (key.alg === ALG_ED25519) { try { return body.length === ED_SIG && ed25519.verify(body, utf8(text), key.pub, { zip215: false }); } catch { return false; } }
+  if (key.alg === ALG_HYBRID) return verifyHybrid(key.pub, utf8(text), body);
+  return false;
+}
+
+/** A cosignature body (after the keyHash) under a witness key (§6 0x04, §6a 0xc4): its time, or null. */
+function cosigTime(key, text, body) {
+  const want = key.alg === 0x04 ? 8 + ED_SIG : key.alg === ALG_COSIG_HYBRID ? 8 + ED_SIG + MLDSA65_SIG : -1;
+  if (body.length !== want) return null;
+  const t = Number(new DataView(body.buffer, body.byteOffset, 8).getBigUint64(0, false));
+  const msg = ownCosignedMessage(t, text);
+  try {
+    if (key.alg === 0x04) return ed25519.verify(body.slice(8), msg, key.pub, { zip215: false }) ? t : null;
+    if (key.pub.length !== ED_PUB + MLDSA65_PUB) return null;
+    return ed25519.verify(body.slice(8, 8 + ED_SIG), msg, key.pub.slice(0, ED_PUB), { zip215: false })
+      && ml_dsa65.verify(key.pub.slice(ED_PUB), mldsaExternalOwnCosign(msg), body.slice(8 + ED_SIG)) ? t : null;
+  } catch { return null; }
+}
+
+/**
+ * SPEC §10: `{ok:true}` or `{ok:false, reason}`. `trust` = {origin, logs, witnesses (verifier
+ * key strings), minWitnesses, maxCosignatureAgeSeconds}; `evidence` = {manifest, checkpoint,
+ * entries}; `last` = {size, root} or null; `now` in Unix seconds.
+ */
+export function evaluatePolicy(trust, evidence, last, now) {
+  const no = (reason) => ({ ok: false, reason });
+  // 0.
+  if (!Number.isSafeInteger(trust.minWitnesses) || trust.minWitnesses < 1) return no('bad_policy');
+  if (typeof trust.maxCosignatureAgeSeconds !== 'number' || !Number.isFinite(trust.maxCosignatureAgeSeconds) || trust.maxCosignatureAgeSeconds <= 0) return no('bad_policy');
+  if (typeof now !== 'number' || !Number.isFinite(now)) return no('bad_policy');
+  // 1.
+  let note, cp;
+  try { note = noteStrict(evidence.checkpoint); cp = checkpointStrict(note.text); } catch { return no('bad_checkpoint'); }
+  const logKeys = trust.logs.map(parseVerifierKey).filter((k) => k.name === cp.origin);
+  const composite = logKeys.some((k) => k.alg === ALG_HYBRID);
+  const logSigned = note.signatures.some((s) => logKeys.some((k) =>
+    (!composite || k.alg === ALG_HYBRID) && s.name === k.name && eq(s.keyHash, k.keyHash) && logSigOk(k, note.text, s.body)));
+  if (!logSigned) return no('log_signature');
+  // 2.
+  const wkeys = trust.witnesses.map(parseVerifierKey);
+  const pqNames = new Set(wkeys.filter((w) => w.alg === ALG_COSIG_HYBRID).map((w) => w.name));
+  const counted = wkeys.filter((w) => w.alg === ALG_COSIG_HYBRID || (w.alg === 0x04 && !pqNames.has(w.name)));
+  const edges = [];
+  for (const s of note.signatures) {
+    for (const w of counted) {
+      if (s.name !== w.name || !eq(s.keyHash, w.keyHash)) continue;
+      const t = cosigTime(w, note.text, s.body);
+      if (t !== null && now - t <= trust.maxCosignatureAgeSeconds && t <= now + FUTURE_SLACK_SECONDS) {
+        edges.push([`n:${w.name}`, `k:${Buffer.from(w.pub).toString('base64')}`]);
+      }
+    }
+  }
+  if (componentCount(edges) < trust.minWitnesses) return no('witness');
+  // 3.
+  const entries = evidence.entries;
+  if (!Array.isArray(entries) || entries.length !== cp.size) return no('log_mismatch');
+  const hashes = entries.map((e) => leafHash(utf8(e)));
+  if (!eq(rootHash(hashes), cp.root)) return no('log_mismatch');
+  // 4.
+  if (last) {
+    if (cp.size < last.size) return no('rolled_back');
+    let lastRoot;
+    try { lastRoot = b64Strict(last.root); } catch { return no('forked'); }
+    if (!eq(rootHash(hashes.slice(0, last.size)), lastRoot)) return no('forked');
+  }
+  const leaves = [];
+  for (const e of entries) { try { leaves.push(leafStrict(e)); } catch { return no('log_mismatch'); } }
+  // 5.
+  let manifest;
+  try { manifest = manifestStrict(evidence.manifest); } catch { return no('bad_manifest'); }
+  const h = b64u(sha256(utf8(evidence.manifest)));
+  const mine = leaves.map((l, i) => ({ l, i })).filter(({ l }) => l.origin === trust.origin || l.origin === 'generic');
+  const L = mine.find(({ l }) => l.kind === 'release' && l.manifest === h);
+  if (!L) return no('not_logged');
+  // 6.
+  if (mine.some(({ l, i }) => i > L.i && l.kind === 'revoke' && l.manifest === h)) return no('revoked');
+  // 7.
+  const revokedHashes = new Set(mine.filter(({ l }) => l.kind === 'revoke').map(({ l }) => l.manifest));
+  const C = mine.filter(({ l }) => l.kind === 'release' && !revokedHashes.has(l.manifest));
+  if (!C.slice(-KEEP_RELEASES).some(({ i }) => i === L.i)) return no('outdated');
+  // 8.
+  if (manifest.emergency_opt_out === true) {
+    if (L.l.origin === 'generic' || listsAnyCode(manifest)) return no('bad_manifest');
+    if (C[C.length - 1].i !== L.i) return no('outdated');
+    return no('withdrawn');
+  }
+  return { ok: true };
+}
+
+/** §10 step 2: distinct witnesses = connected components of the bipartite name–key graph. */
+function componentCount(edges) {
+  const parent = new Map();
+  const find = (x) => { if (!parent.has(x)) parent.set(x, x); let r = x; while (parent.get(r) !== r) r = parent.get(r); return r; };
+  for (const [a, b] of edges) { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); }
+  return new Set([...parent.keys()].map(find)).size;
 }

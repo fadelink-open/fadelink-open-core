@@ -1,0 +1,1958 @@
+{
+ "note": "TEST ONLY. SPEC §10 decision vectors; expected outcomes written by hand from the spec. Numbers JSON cannot hold are strings (\"NaN\", \"Infinity\"): decode with Number(). trust.logs / trust.witnesses are verifier-key strings (SPEC §3).",
+ "now": 1800000000,
+ "cases": [
+  {
+   "name": "accept: one release, Ed25519 log, one fresh witness",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: the vendor's generic release",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\nGD0hr7rrhCj8Niq+KKN/rkw/boDPymKCwrRfRp1/qgs=\n\n— log.policy.example/releases R9iJ+ECyiTo+xTR4L2suumREgvabhabIBs6feyG4oN7yW4ND9sT4vGBMbAnK5oaTz2Zhyk8rGUeF4hWNipMwPAMqrQU=\n— w1.example wPxyKwAAAABrSdHOcjHvRsQoTyX8B8eeVi7hLt6gfqKSVA3t4UrXHrOMgoNYYgrDHLhS0U9njn/HwojUDMbmtD1NjwCODl1p/9M5AA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"generic\",\"release\":\"v1\",\"time\":1799990001,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: the post-quantum composite (0xc0) log key",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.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"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases BYLGnkRy8l3ymrZdFIJTX1vqWWkHnUYZm4ok63JNuJ/1xADxdu8hEGDGu/5bo15b2HQkiRA0eDRhPDwlbDVZjpBJjgk5/P/BIs2A1+xhHMi67cpJjsgFyS/orFm+7vSzNsNdaJUtFJhfKgt4E7X7Vsa9Keohw4k8E9GjUzzLPhLQXJITZt/SD45ypi2WoRTaXTWBNILXj+1SBE+ud6gbLH3IAtSQYgZVFPl8UjTD68+GxZ3dBNt+RD720MoqoJ6dRsD25lboAEQAiaY0KIte5D8aWtUI5USwoQW3pffwr6V1xA4Mo8DALNoXe1oJI+rvMlSkq8vnVO9NZgQ/r6BcANItiiA2UwrvrNXX9zOFFeILXFq2dAHPHXMjYJb6GXkuqO0NY2ZQx4x6WH5aOBvsOBOixPz2og2SCyUgjPiCfFsrBHLJPekpvvQXExD3hpr5XCaKDbgGjodb7c8VAaczwqBTfVdXILFFiBbjNJh/Y2y7/EwIa1E73pP9GThnwitZHU972DrueLBoUKeZO8Sz+NSHeNt+UKIIejlZ4UDfOzGU3E/jtymrSCrAQ5oXQlrrZ/AKW+Cv8945XCMvMKhfl3OUdV2gAXtmaLpGmk6X5B+5qNoGZTDyW+AqvlXIiUrC37RHJFC/Uik9wWdszL9uvH6jIEBQhSTRmvM9amkNveFeSnmlFiebiZ6Z1zCNrOiCSqYQWpILg+Q7R2NxGPCnNHSBL58ytqjO5EHSiQRvSXdwu3NxjdCekJdgJ+5fD5MHB8PAYCSohnxQ6UKuxaJvTwm6V3vVfxVyn4rSJ2KiX13mvcgyBAo1I01tHnh2d+Kc/0HODJC0TQ/AKTUWB4CL0A4+b+zPOtAgqx16zhifyqK6zUfQsU7vwYFkv19dkhzVgjw2CPWPFqbYx3DSE6/pGo32h59bLopA06OivSUFQbkIiANgaiiStXkRizru0XBh+VBNvg4Fev1mFb/9X5iaVum3c9cdb6qCdVLHCnOK+tkV06ESA4/Wb93vTd+GplgV0iWYSELR8UKtdCcXzODBqtg5QUWklT5LSenWjLHpNUsdVlUE0aDc8ppUFeWmKwL0iJTN66rIhB35XaXr6DDXOkscUeG35Dhv3BHZmS1IJjH556SHrc23JlwJG52rjwF5NOBPFdskUM0hWXjtyz3vTbT4eCCy+0wQNjsvpD4XZ+yjOBHbMG5jpBC/SShKdxqD7CxSKklanPqIXTktLcr9m6E2K731sxPEgX1bjyMMd9YODIWoAWQtnqO2XnuH3Q9L7ttE3/i6A+y5Cmk7sAZyYPnFXLF3Z1xYR+zfs3KsIpTAZb7ug7D9pnPPpgj5DLdfgr0JyG1k0ksTEBx/H1/8lMV71hGNqlLMlRxa7orBdlvUmo7iryQO0sa1dZ6+Lf38fx+e++rHCLFXOxyyCzvbQLmEcC8PJPbiSe1OBFTNsjktrLa5rGQIS+2nMO4CxT7SqfO+Ouv0nC9PSxZC+8TSXQ5DsXEtE17vmnlKegPNAnqE5P/2G63m8P13T8Jfi3RRZsgAW7mWuG0aP31qSVoLcNTALFj7dKEwYku/3Q/0U3C4rpIOapjNi3unbGNKg7uJplCEamkLc3J8XG6mn34jJKpDTBSdj3bZGEKH+qvV2nW6xavKsJ5LQEtZxJlzf3OaXTBwmOjC4eQLd13BDyAyJGlfk67AMk8gQm9zcGUoBud+WPXNWfyNrU6lUwxp9+MNzCSmPJKPo6i+c6vE65WHai0a5YSV45b/pmzg2IiOCXYKYhonfDdaFy71SB6Yssyiy6eEpUufmanzzGLwoApPvs89GtP1pYwaxANH3TC20tcKjIXFttKKJ0+9Eq80s/R7KXWLxGYyNA7oBfmV3pfaIRvhYxmdcNJUMMrv/li4JEYwvLJbw3wYfTBi1hK8PaF7FXWBOqtq5+8zn2ak+hgVH3pidz2vpNxNOydMQ1yvosDAN+gHk1aYNWcCNoNqrhHaxYCaPdbcA2tBXPUyxQHwTgFiFI8G4oH4R+o8b/pEkRpgdDcqgAhSQRGuslc7tr7yBGoCqyMSik2X0mLslQOkCvb7abSQokrJED3ax0FHpbiQiJr3aAnqnWsTQzO/hoJCJXd7BYnjJ0WJkGpNUhhUuTj23mh+RYtTJ6dAYJX+zpAJndSW+peEj2ePE8bPccHi2dRkBzpkp7lyxiqtPBgzH8v7Dv/chshLpzChA8TkiFdNxDNSJpq4iTxSwztJjcFeUy5mTzPlF9ixfCTTlMX1iKXEXEpke92aPKLq+nTHHywuct5puWn6iQZZ2jbx3E5USQLKHd1BF6cAkpPZtl6rGYAVDozQjlCp8DbFdbMq7ly9H5lIr4KjvThA5a9dNYlomSo5d0CmmtssY0FVxEfTHh/GbOvB0tS2lEmD+8BoT7Eq/Kzr7xPfuPkDU3JnBONp0USRCKeaYd3o+8VoMQVzTDG3jzV1wieLDnqC8nMPmtL/06PeBUsm29peCmTHFW3cbuRNTiamJLAtUd/leJC8DX4GjFeIWPNbYXAbwg0G5g3A5ks5FJSndPcIWNwkQbWXsHJk0Sr+3xYWRFaVukAjfn+iZtr3oUVkuN314indL/X88+K/CtiO3jqS2dTvAunY0/LcBiqYMZa8HtTAnov+qttshHo5D/8jEIdS/YKdA2fdtspAN3skINNKLL8CaZiVhFxf8mQTfvZmNUMyKIZkrHvkjIbM2yCZfDD+YpLsZsXSqMZsYSNN0hCIcOhjCuU7mm5npVtE1wexAamAoNn9ldKHn7LZZpT2da89f+RRfjcumt4fLihdfnYP381FPB4T9OJrzyXzeooX/x63qll79663znRyCCNtcpBmmt59NxVp1MulG2PZxXcSQQlr9Z+HFm6wldiIM27wacIRMZ8d8+bRkp6EgdHJTelkXganQujV9+fFH3f1ujqd0I8Pj5e+tsrqs76UDNEWoiPw8GSiK1WHrZrtWr9fbCsqS9kSRTNoWsYbQI7zpzebz5+MPcWV+IEyv1IAFyP90idtKlZ+bX8WsaWK5Yio8c/czC+A+XJYzNcGbStkBuo9HNoKQ2sk+vV47kTQH1edAgvD674dGYmeIdOEN8iOBlSXaD5nEVrnhoRX77ddyr40ucviUUaAuttBeh7byLU16CgYS0r/CPFzCOrRV7hUT40TegtJ7t6hD7/SRokUnXmfhVhzUMD1wBCddZCT+d9iWV7eOLe42t46BpThg7VN2lHQ0FykmUC4H6VtQFZcpiHH1DiUGA02RUkb2mjezJW6f1p4QR+/hlEw8x1oD7NfOXrmGyK3nVJP7CMw4UmeUkchoWz7xeRQJJPzYrdw5ofcN2hxLBhw4SYWSAfx9gbpLHdHPaD2ejP9jDFFt8eFyGtAk8NU97JbF7Ne8fL4+sKNO5quZGFBQsdg9pHEJMTiVINfqmwaOdV/iT4owqE5rgsLGx73BoKp094B3m3IC/lXrDTqj/D6j1RY5BiR5ITukDqkuP2tEUMb2lKY56N4icRw8nfBwceo6ms2FEQrpNwxun3MlYgjQrDQIDXXYVPzGarVw15sXzSj0rluuhZ08li0ecP7PSdtyzcRMxchXMqqMlDIfOgPul9sFOll9kPyeYGKEZTArSrUIz9fCh14prU4V99PHFzuE7vZna8ANVTHLSjtDhBkueP5uKpiwFM0LPCx3bBSp4Ybbjr+EvffcQgUx/PCILvBi0Wf4fwtQ6Vhk5r4cJD8B8rtikS+keOwJZtUhxlT1244Adi2AkE7oNKNegSAH4+hKFb2+J4AX2lR4euNQ0FX7vpgk1q/j+gM+NFrb+LeDuSG1LYZ+5bNRl6GHm+K4xDhoml+DMyAjGGqwLdG16Fs2ObHhNZmVW82ZrLy8a1UCTKP/DL/lnE0s8OQuKFiJ4zhZRFq3O301rmIQQczCiLnmFiWu3Ejtkw+LyyOPXQOihOZk+bXwGd56zdbdMoYoGvk43TT/U/sGKU09NzkbbuvX7EzlIWTRCFDJhc8glfe5SC7DaLCFAGdco3yioMlEmS7ZDIjkfu7FBtJVgBo516HXpP4vbaxMDhgNrC0JxdMPu8rJfYnjDxyK7T36iPbdxELdLm02qZBNDqtf4AX48cFOebMXeoRCUx0E7ucZEO7q+jN0p5bxaStogmDq02IVrCvUrM3oQabIoTHgiJt6tAJAbeHktj3tnR25v5gnZt9FD2c0onHIG7OPJu5vDq2o5IY8Yrq2+7d/oWBhYS7pWJYpfciv0KbNi7hv6GxMzcmhgRYuQ8qJZjniz9RQLhuamj2iVBYvkvBXfGjFHnTkaZELZuBZTWt+c0JcedpxCH9HjqO4y14gPAgx22zry73Sl2iOM95KvQ5+K6l+SOLGYzEt8jnccjwP216/QW6jXzlIwDVpwlYDuNrRIUZDXKTNTZcjCz5lgy7v9P0Wb/6DXl9i6G7wzpMa3N5f8gTK2GIpKvlAR00QZ/0AAAAAAAAAAAAAAAAAAAAAAAAAAAFCA8WHSM=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: a post-quantum (0xc4) witness",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "wpq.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"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— wpq.example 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\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: two independent witnesses, minWitnesses 2",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d",
+     "w2.example+6fa5e675+BCFS+NGbeR0kRTJC4V8uq2y3z/p7al7TAJeWDgaYgdsS"
+    ],
+    "minWitnesses": 2,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n— w2.example b6XmdQAAAABrSdHYm+r61DJCpFV9w0vFRSlG5T7lg3y+3Lh6YlR1jE0PQKh0JE2/jkubCUJ48jLVQdxj5hquZb4WAdNnGkHyM//UBA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: the previous release (second newest; a rolling deploy)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n2\n1kWlvDJAflw+Wak5xjWKEtfJ9my4MFMoBxmu2u2m+Iw=\n\n— log.policy.example/releases R9iJ+H1IY6pT+Z6BvXIHMBAuKT9UfRk6YxR/CujFwEjoxRyyFdVsqisJQFT03WhVJCN2aCKtOctR6K1qAlxirLxwugg=\n— w1.example wPxyKwAAAABrSdHOd8ZjASGqzraaFZVKrOxtNMs01YCbwigeKhvMQsrHwaTU4s8t07O6DRLvcIyYWc7TSgK+NaSw0AKAGeIUjgD0Bg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990002,\"v\":1}",
+     "{\"buildId\":\"v2\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"origin\":\"https://site.example\",\"release\":\"v2\",\"time\":1799990003,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: an unknown manifest field is ignored (SPEC §8)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"cEj9zwEViI7LPcZtawziBs8TFhRGk5pZkDPh7c4TDos\"},\"x_future_field\":[1,2]}",
+    "checkpoint": "log.policy.example/releases\n1\nuBgImPxM62i8U024WrEfnp7N316i8J/CMJkcdutbP4I=\n\n— log.policy.example/releases R9iJ+NjCo71iM/a7TKP9mJAV3Zs5ULeqKbL+rUnLWJ1h4RZXxRcnv14WEtioQCYsGz8NbJiqll3Nrv9qmgQ+HdjlSws=\n— w1.example wPxyKwAAAABrSdHOJ7x0UPiSpwzfjRUxVNV5T2c2ABncX3GebOMD2xPz1pyZipvRAkPpH5p7MC+LLztMUjYCZMgNRCm/+Glpa2fgAw==\n",
+    "entries": [
+     "{\"buildId\":\"u\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"8f-P8UDI21T5lgU0hr6NFNwyCv0_He_JP4wuuuDL8Po\",\"origin\":\"https://site.example\",\"release\":\"u\",\"time\":1799990004,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: url_hashes absent means empty",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{}",
+    "checkpoint": "log.policy.example/releases\n1\n/qOIAQW1F9r+U42qjjGFB8Qo+pk7JqB1b+1QqEWxnVA=\n\n— log.policy.example/releases R9iJ+BJQiVCMg6t44mnCTJWBJN1BnMpTnpfSA8y12vacVtWD6eoLIrVjgmPQsyJAjNpnwtzwJjzXN/oKFDSNSXHnzA0=\n— w1.example wPxyKwAAAABrSdHOZv9ewubQ7/Dbs1qdgwptXixx166d6qnX/YUkVdtzVWPotCkGS1BDJwp0c9nj8NbQl4J3GcpPytYEDS+RXDQOBQ==\n",
+    "entries": [
+     "{\"buildId\":\"empty\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o\",\"origin\":\"https://site.example\",\"release\":\"empty\",\"time\":1799990005,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: the tree extends the one remembered",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"pxxJj2SpzbAOgJNG2z2gdi7_sPwHPLSVi0epvP4ychw\"}}",
+    "checkpoint": "log.policy.example/releases\n2\n1kWlvDJAflw+Wak5xjWKEtfJ9my4MFMoBxmu2u2m+Iw=\n\n— log.policy.example/releases R9iJ+H1IY6pT+Z6BvXIHMBAuKT9UfRk6YxR/CujFwEjoxRyyFdVsqisJQFT03WhVJCN2aCKtOctR6K1qAlxirLxwugg=\n— w1.example wPxyKwAAAABrSdHOd8ZjASGqzraaFZVKrOxtNMs01YCbwigeKhvMQsrHwaTU4s8t07O6DRLvcIyYWc7TSgK+NaSw0AKAGeIUjgD0Bg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990002,\"v\":1}",
+     "{\"buildId\":\"v2\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"origin\":\"https://site.example\",\"release\":\"v2\",\"time\":1799990003,\"v\":1}"
+    ]
+   },
+   "last": {
+    "size": 1,
+    "root": "3gVtqbM0+h5dGB8Za+NtFf1emTbUsVZhBro37ZDIHfE="
+   },
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "bad_policy: minWitnesses 0",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 0,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_policy"
+   }
+  },
+  {
+   "name": "bad_policy: minWitnesses NaN (written \"NaN\")",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": "NaN",
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_policy"
+   }
+  },
+  {
+   "name": "bad_policy: minWitnesses 1.5",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1.5,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_policy"
+   }
+  },
+  {
+   "name": "bad_policy: maxCosignatureAgeSeconds Infinity (written \"Infinity\")",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": "Infinity"
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_policy"
+   }
+  },
+  {
+   "name": "bad_policy: maxCosignatureAgeSeconds 0",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 0
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_policy"
+   }
+  },
+  {
+   "name": "bad_policy: now NaN",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": "NaN",
+   "expect": {
+    "ok": false,
+    "reason": "bad_policy"
+   }
+  },
+  {
+   "name": "bad_checkpoint: not a note",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "garbage",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_checkpoint"
+   }
+  },
+  {
+   "name": "bad_checkpoint: size with a leading zero",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n01\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+D1/Im212X5ifUvKj/GG1GuDjK5+uJUBzis4Hf/ruRBYUQNVf4maWjaMjqbRJaPh61PnZRnNDsS2HwNnxUJPdwI=\n— w1.example wPxyKwAAAABrSdHOUWU2YeMwnoV8qK9iEkUpsEgKCGhrdkSQI+xvOpmMJYNo2Z6E8W7kLCaLVQqdwWAc8WIyKemrt2OaKhZmX+9tBQ==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_checkpoint"
+   }
+  },
+  {
+   "name": "bad_checkpoint: root is non-canonical base64 (a bit set under the padding)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVR=\n\n— log.policy.example/releases R9iJ+J12ZS1JVAHSy1UBTL7LQcfVPsWFVhbXEYF7Vctjq4X0DaS56zeHUFrY1BT+PRU4O8klUxNi9UlKaGuuDnhOVQs=\n— w1.example wPxyKwAAAABrSdHOcCNSJ87VbhgRnEFmkQDTj9O+3G5HbUtbpqjGJZPnSO5Aicf1HHsaihWLEJ0Quaxi41n17irYCAEAHNCduq/7Dg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_checkpoint"
+   }
+  },
+  {
+   "name": "bad_checkpoint: a signature line's base64 lacks its padding",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_checkpoint"
+   }
+  },
+  {
+   "name": "log_signature: signed by a key that is not trusted",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases 48794N1dg6SGwiUOUxqvK1iq49IpjDCfDXju8WDOM439SjER5W6hD/hg4G/5ys+CBi9pjolvlODXGDAYMcydDNYtXAQ=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_signature"
+   }
+  },
+  {
+   "name": "log_signature: DOWNGRADE, an Ed25519 signature while the composite is also trusted for the log",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd",
+     "log.policy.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"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_signature"
+   }
+  },
+  {
+   "name": "log_signature: the composite line stripped to its Ed25519 half",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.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"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases BYLGnkRy8l3ymrZdFIJTX1vqWWkHnUYZm4ok63JNuJ/1xADxdu8hEGDGu/5bo15b2HQkiRA0eDRhPDwlbDVZjpBJjgk=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_signature"
+   }
+  },
+  {
+   "name": "log_signature: a witness-algorithm (0x04) key listed as a log key never signs a checkpoint",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+c53b7399+BOss8Tv3rjpfYUFoofsJJy05dx7EuFI3J4FeRmyvjuFj"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases xTtzmQAAAABrSdHO9Z8jeFUWELymcaVqUMDtrddtTL66i0dy+LezaQHMNRTpf+eNxTRsQrasi7hNceO1iMqPHTagkAX//vmmht+PDw==\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_signature"
+   }
+  },
+  {
+   "name": "witness: no cosignature",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "witness: only an untrusted witness cosigned",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— stranger.example LUqhFQAAAABrSdHOmNnEJDs/+kOlb8XJHI5xyqKMlpPYpqFU4VQ+FiwtcxgcORE0yCaYLhZ+XNrkG6Gkp25gbqzBtmNn/JYXhgTTDg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "witness: one second older than the limit",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrQJd/nuk5BhBRN1CJaqkumOz5bDMghRHhTWki8YTwppnGYPcVOPBNH819OZ7HTDT313UlPTeTV9JD08snxAo9/S5fBg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "accept: exactly at the age limit",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrQJeAd+VR74rm9cML+Aa+gFnlnVCmfTcX8MM2Unju7d07UyG/q9jKpUl5mG49t8NVn98jjg0oDyna8OY9Iijst1YMBg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "accept: 600 seconds in the future (the slack)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdRYG3pxdujkFwpgZGv9v7R3uTSVf1osqPVNJoTZt72I+8q2LnwtP20sP0mWEAyNJr8Ch8qfGFXO9LPx1YZlLM88BQ==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "witness: 601 seconds in the future",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdRZqjgagojiRvhH4OvWYwQGQLz+jz9k4oX9HGcnaaxajkOEdXs3k3nBHSGORkMveWU9jyedLLWWa/NL16hGbAxCCg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "witness: [A/K1, A/K2, B/K2] is ONE witness (a greedy count says 2), minWitnesses 2",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d",
+     "w1.example+4ecc8e84+BCL8KXeS8Lb/wL/P237bDAqhTgJaNl7A40Lobjgpy3S2",
+     "wb.example+42a8c854+BCL8KXeS8Lb/wL/P237bDAqhTgJaNl7A40Lobjgpy3S2"
+    ],
+    "minWitnesses": 2,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n— w1.example TsyOhAAAAABrSdHO/m4gAaunxsNdVuOVJRZlNnhEUbtQiBwr5ruW645f2z8IsvhoxhsWuLTWty0CGEF47dUP2ehrNKz0zMY8cS0VDg==\n— wb.example QqjIVAAAAABrSdHO/m4gAaunxsNdVuOVJRZlNnhEUbtQiBwr5ruW645f2z8IsvhoxhsWuLTWty0CGEF47dUP2ehrNKz0zMY8cS0VDg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "witness: one key under two names is one witness, minWitnesses 2",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d",
+     "w1-alias.example+f1a136cf+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 2,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n— w1-alias.example 8aE2zwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "witness: one name with two keys is one witness, minWitnesses 2",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d",
+     "w1.example+4ecc8e84+BCL8KXeS8Lb/wL/P237bDAqhTgJaNl7A40Lobjgpy3S2"
+    ],
+    "minWitnesses": 2,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n— w1.example TsyOhAAAAABrSdHO/m4gAaunxsNdVuOVJRZlNnhEUbtQiBwr5ruW645f2z8IsvhoxhsWuLTWty0CGEF47dUP2ehrNKz0zMY8cS0VDg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "witness: DOWNGRADE, a classical line from a witness name enrolled as post-quantum (0xc4)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "wpq.example+fcf245d4+BGNVaRwXio/5EAenR4r7lV73NSxj57JXA5hM94sm4hpW",
+     "wpq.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"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— wpq.example /PJF1AAAAABrSdHOmyKQqrRn5pcnxiatre7XpWwL1pNo96jYpD8b9IUezgAb0KC0ybv+t6+CT7nYWBzyRwgo+BrNcUtEG0q/wHCxDg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "accept: the same classical line when the name is enrolled only classically (control)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "wpq.example+fcf245d4+BGNVaRwXio/5EAenR4r7lV73NSxj57JXA5hM94sm4hpW"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— wpq.example /PJF1AAAAABrSdHOmyKQqrRn5pcnxiatre7XpWwL1pNo96jYpD8b9IUezgAb0KC0ybv+t6+CT7nYWBzyRwgo+BrNcUtEG0q/wHCxDg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "log_mismatch: fewer entries than the checkpoint size",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n2\n1kWlvDJAflw+Wak5xjWKEtfJ9my4MFMoBxmu2u2m+Iw=\n\n— log.policy.example/releases R9iJ+H1IY6pT+Z6BvXIHMBAuKT9UfRk6YxR/CujFwEjoxRyyFdVsqisJQFT03WhVJCN2aCKtOctR6K1qAlxirLxwugg=\n— w1.example wPxyKwAAAABrSdHOd8ZjASGqzraaFZVKrOxtNMs01YCbwigeKhvMQsrHwaTU4s8t07O6DRLvcIyYWc7TSgK+NaSw0AKAGeIUjgD0Bg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990002,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_mismatch"
+   }
+  },
+  {
+   "name": "log_mismatch: an entry changed (not the signed tree)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n2\n1kWlvDJAflw+Wak5xjWKEtfJ9my4MFMoBxmu2u2m+Iw=\n\n— log.policy.example/releases R9iJ+H1IY6pT+Z6BvXIHMBAuKT9UfRk6YxR/CujFwEjoxRyyFdVsqisJQFT03WhVJCN2aCKtOctR6K1qAlxirLxwugg=\n— w1.example wPxyKwAAAABrSdHOd8ZjASGqzraaFZVKrOxtNMs01YCbwigeKhvMQsrHwaTU4s8t07O6DRLvcIyYWc7TSgK+NaSw0AKAGeIUjgD0Bg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990002,\"v\":1}",
+     "{\"buildId\":\"v3\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"Zf-exU2IjuW9LT5wei1r7A7F6JXTM6HS-yNcwT6TyUU\",\"origin\":\"https://site.example\",\"release\":\"v3\",\"time\":1799990006,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_mismatch"
+   }
+  },
+  {
+   "name": "log_mismatch: a signed entry is not a canonical leaf",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n2\no3b0xrrEfvB5sXBfwdDJVfaaPWFbMHg0g28F1TZpXZs=\n\n— log.policy.example/releases R9iJ+Ix4Sz7IDmbtLrTK5+GnXnXMqoRdRZqeneOEooeEUfKvuxoW3+f2XGiXkveH8UTzXpnmL2Br0r5dX6HUSADboww=\n— w1.example wPxyKwAAAABrSdHOU3ogc2o4V2YCZgNEQJmF4+OzNnxYHd/+kJyQS23oqUGOs4KpT/gl0LxrPTPC6Ox7UIa5xQoLm7sOBFkwGK6tBg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990007,\"v\":1}",
+     "{\"v\":1,\"kind\":\"release\",\"origin\":\"https://site.example\",\"release\":\"x\",\"buildId\":\"x\",\"commit\":\"0000000000000000000000000000000000000000\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"time\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_mismatch"
+   }
+  },
+  {
+   "name": "log_mismatch before bad_manifest: a malformed entry AND a manifest that does not parse",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "not json",
+    "checkpoint": "log.policy.example/releases\n2\no3b0xrrEfvB5sXBfwdDJVfaaPWFbMHg0g28F1TZpXZs=\n\n— log.policy.example/releases R9iJ+Ix4Sz7IDmbtLrTK5+GnXnXMqoRdRZqeneOEooeEUfKvuxoW3+f2XGiXkveH8UTzXpnmL2Br0r5dX6HUSADboww=\n— w1.example wPxyKwAAAABrSdHOU3ogc2o4V2YCZgNEQJmF4+OzNnxYHd/+kJyQS23oqUGOs4KpT/gl0LxrPTPC6Ox7UIa5xQoLm7sOBFkwGK6tBg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990007,\"v\":1}",
+     "{\"v\":1,\"kind\":\"release\",\"origin\":\"https://site.example\",\"release\":\"x\",\"buildId\":\"x\",\"commit\":\"0000000000000000000000000000000000000000\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"time\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_mismatch"
+   }
+  },
+  {
+   "name": "accept: a leaf with an extra member (allowed; the leaf hash covers it)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\nKRPzZoYPbS70fjAes8EnrD4+7WCVmuGRqW2UU+EokF0=\n\n— log.policy.example/releases R9iJ+JfSCGbPsTvr5QYMulj/Edp7xoPkSPI8pp6lXPyhlAZ8uMVGRLicEK0soA08mkrIDf4bG/iGiD645xOU1f53bQs=\n— w1.example wPxyKwAAAABrSdHOiz89119n7T6CkbymAk4a7H03ZZKzoGBNkWgzzZqPcq/YwYnVd7ShjuFRSjtjwdo7RkY30mRsoBr+SOkgHSkTBw==\n",
+    "entries": [
+     "{\"buildId\":\"x\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"note\":\"extra member\",\"origin\":\"https://site.example\",\"release\":\"x\",\"time\":1,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "rolled_back: smaller than the tree remembered",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": {
+    "size": 2,
+    "root": "1kWlvDJAflw+Wak5xjWKEtfJ9my4MFMoBxmu2u2m+Iw="
+   },
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "rolled_back"
+   }
+  },
+  {
+   "name": "forked: same size, another root",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": {
+    "size": 1,
+    "root": "Z4WRYq6rVmPYJB39nkWCzcg7eNJpFbxV4PmScADrdfw="
+   },
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "forked"
+   }
+  },
+  {
+   "name": "forked: the remembered root is unreadable",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": {
+    "size": 1,
+    "root": "!!"
+   },
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "forked"
+   }
+  },
+  {
+   "name": "bad_manifest: not JSON",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "not json",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "bad_manifest: a JSON array",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "[]",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "bad_manifest: a path with a .. segment",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"url_hashes\":{\"/a/../b.js\":\"LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "bad_manifest: an absolute-URL key",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"url_hashes\":{\"https://site.example/a.js\":\"LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "bad_manifest: a hash that is not 43 base64url characters",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"url_hashes\":{\"/a.js\":\"short\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "bad_manifest: emergency_opt_out is not a boolean",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":\"yes\"}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "not_logged: no leaf commits to the manifest",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"pxxJj2SpzbAOgJNG2z2gdi7_sPwHPLSVi0epvP4ychw\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "not_logged"
+   }
+  },
+  {
+   "name": "not_logged: logged only for another origin",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\nl8KOVMjpfMzmiXZYFwdaLkDS/KIXyX4yWIjII8iesO8=\n\n— log.policy.example/releases R9iJ+HRX8hNtzGA2DVhLbvrOlqtY71OR/ZgQo/WrgmBkouzqgIplnWhc05wa8S+twhIqNUP3oUf2OKRhiLdbh+No4wE=\n— w1.example wPxyKwAAAABrSdHOe2lGlHlKyuTZSaxAjUZ2qhPkGh6p3Y3a/YXTqfBI0RCeQY1pAIBuqVa/X+ojMZmi8hI2sklJ6F6XZ9Tx5aB0Bw==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://other.example\",\"release\":\"v1\",\"time\":1799990009,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "not_logged"
+   }
+  },
+  {
+   "name": "not_logged: only a revoke leaf names it",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n2\nAEYZVH4GLR4M4Mv6CnvllH6h9mpZUzpIWHUZnnwjEy4=\n\n— log.policy.example/releases R9iJ+Kj1Zz2o7e5zhzlP+g9s9tz1GYG5GJsSLxtRplq0fbkKMf9YRHATIiIrNgfx/6AEa2tiBOiTfRPbqJFs3dZApA4=\n— w1.example wPxyKwAAAABrSdHOXoW1EC/D6VfKLf/mZaYAxk+sN3+DBB03GklT+qWmrrFIYMOj2Ac9ULktPcR3i7PIM6moUDKrEtTbUTEHb0OtAg==\n",
+    "entries": [
+     "{\"buildId\":\"v2\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"origin\":\"https://site.example\",\"release\":\"v2\",\"time\":1799990010,\"v\":1}",
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"revoke\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990011,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "not_logged"
+   }
+  },
+  {
+   "name": "revoked: a later revoke leaf",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n2\nT+TMzulIFvriO4kDuBl0oDgWdES5PIIU/RO7m6HQBKQ=\n\n— log.policy.example/releases R9iJ+D9RgJHO6HddzqYzX+ITXBX7wlImu3cwfGIYI9gegAyjWP40qAOtzyjptlZ6jX8BDo4dUv1IdMS6pWmV7NyizA4=\n— w1.example wPxyKwAAAABrSdHOsC8Fw33ijUABRADRt3GxFjYTHAkirD+E+pq3NcLzraNWHB1l+7u+WrSnfrEYuNMVhELZcj92U484+jQKhGBHDA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990012,\"v\":1}",
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"revoke\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990013,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "revoked"
+   }
+  },
+  {
+   "name": "revoked: logging a revoked manifest again does not revive it (the FIRST leaf counts)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n3\ntI+NpPHd/GFKnP5rQD7ySxRUTfSYdlB56sekEEi6VX0=\n\n— log.policy.example/releases R9iJ+NDDPelRnf9LpyPKGKCjPFARWZIOtPzU530LU0kmzy3kp7SYgouoFa0qt6/xGTy7PddySm1hJTTuZUHHdtuAsg4=\n— w1.example wPxyKwAAAABrSdHOQpeEK/uz95EyjJOq1B6kgZluf+NgtXWElPh7yVjOsq5sTwdIr4iwwE2IlskHdqOywZ3BMCUKtN7M0E/GoylIAw==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990014,\"v\":1}",
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"revoke\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990015,\"v\":1}",
+     "{\"buildId\":\"v1-again\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1-again\",\"time\":1799990016,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "revoked"
+   }
+  },
+  {
+   "name": "outdated: the third newest release",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n3\nMxrGQ0M4wQC8LWsy2J0hSYSBbYavk5DCWFoD3gbLVVk=\n\n— log.policy.example/releases R9iJ+IAQsi34u13nozIqcZgoi9V0w4VoL4yvr38tn7aJgx0lHQv8vSB8G4CJXVf0xgBDPIgKNl33dL5Rbx/VBZD1dws=\n— w1.example wPxyKwAAAABrSdHOdH5B6+kzxR7Uv/VI70wKDk1TcZJtMpaeDHWqOhhzI+Qlz02Dw7sl19aYBmaSOJqOXbPqBfe4yLQ0ONSjygOTDA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990017,\"v\":1}",
+     "{\"buildId\":\"v2\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"origin\":\"https://site.example\",\"release\":\"v2\",\"time\":1799990018,\"v\":1}",
+     "{\"buildId\":\"v3\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"Zf-exU2IjuW9LT5wei1r7A7F6JXTM6HS-yNcwT6TyUU\",\"origin\":\"https://site.example\",\"release\":\"v3\",\"time\":1799990019,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "outdated"
+   }
+  },
+  {
+   "name": "outdated: a release whose manifest was revoked BEFORE it was logged",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n2\nZzg8uLEWybFA74SywzXX+u3Jk4COpT37eUZlYTaKiEc=\n\n— log.policy.example/releases R9iJ+Kkxx26Ecl94ko4B6cglfQ+wrh7wijgcy5lz6T7qfiUWjL6XMJw1MdOMqtliNqobJQgXpIll/N1/6S1O4o08eQ0=\n— w1.example wPxyKwAAAABrSdHO9I4Mavjld7qVEtR69RK8BsI6yFiuFvmS+NnJxG3HMQt1K0o+tEV9GSdgnxmF1k+qwnPumekm7WM5xh5khyBQDA==\n",
+    "entries": [
+     "{\"buildId\":\"v0\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"revoke\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v0\",\"time\":1799990020,\"v\":1}",
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990021,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "outdated"
+   }
+  },
+  {
+   "name": "accept: an older release is current again once the newer ones are revoked",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n5\nk6sPgocklMTKY4j4NU1fSj8aqQyN4RJ81w6OEAbekzo=\n\n— log.policy.example/releases R9iJ+LB61KhqN1ycYcRCB5ZryaR+DqVqBXSK2d2tG1vK2Vv0YBF8IajWvAlq5MJ0hz1171TINuvEGufOJHE4qBa4Jw8=\n— w1.example wPxyKwAAAABrSdHO1eQr0sFGB99bnKdP++9Iln2E1j/ZVLxKNH/EgTCRL3+6oCiWxtWwSCMZnKt+yqx+isJ8C06m144DenOt5twsBA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990017,\"v\":1}",
+     "{\"buildId\":\"v2\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"origin\":\"https://site.example\",\"release\":\"v2\",\"time\":1799990018,\"v\":1}",
+     "{\"buildId\":\"v3\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"Zf-exU2IjuW9LT5wei1r7A7F6JXTM6HS-yNcwT6TyUU\",\"origin\":\"https://site.example\",\"release\":\"v3\",\"time\":1799990019,\"v\":1}",
+     "{\"buildId\":\"v2\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"revoke\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"origin\":\"https://site.example\",\"release\":\"v2\",\"time\":1799990022,\"v\":1}",
+     "{\"buildId\":\"v3\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"revoke\",\"manifest\":\"Zf-exU2IjuW9LT5wei1r7A7F6JXTM6HS-yNcwT6TyUU\",\"origin\":\"https://site.example\",\"release\":\"v3\",\"time\":1799990023,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "outdated: the first of two leaves for one manifest is not among the newest two",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n4\nuJ6MUOgUdkzdfMKS5NB2VM0uzA06K8LJQdS2g5hkbro=\n\n— log.policy.example/releases R9iJ+HgdDtcw0P51uvMiY1lrMyklNQXYTjb4p0tBhbdBVjeydJUhHRRdXKodecs6pUBY/fvqSUqbjy942cd8+/msHg8=\n— w1.example wPxyKwAAAABrSdHOxZ/Pn7wgOFFYW/OM90169qkkWmigGJ1uXOB8lZc5TAbczDcyH2ZzuUu2n0a6mNvj7U2EwwOgKURvdxa40CN5Dg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990024,\"v\":1}",
+     "{\"buildId\":\"v2\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"origin\":\"https://site.example\",\"release\":\"v2\",\"time\":1799990025,\"v\":1}",
+     "{\"buildId\":\"v3\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"Zf-exU2IjuW9LT5wei1r7A7F6JXTM6HS-yNcwT6TyUU\",\"origin\":\"https://site.example\",\"release\":\"v3\",\"time\":1799990026,\"v\":1}",
+     "{\"buildId\":\"v1-again\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1-again\",\"time\":1799990027,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "outdated"
+   }
+  },
+  {
+   "name": "withdrawn: the site's newest release is a withdrawal",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://site.example 1799997000\",\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{}}",
+    "checkpoint": "log.policy.example/releases\n2\nt9OnPjgYsqz5t0GGguX2wETsOnHBa0zTRdjAL8PUkS4=\n\n— log.policy.example/releases R9iJ+PGdW0BXeGW2oIlTPT+HKGah/1N+zyAVmF4C9XRwNIKkHI9rbAnd1Uyso3mAJCcI6ldIpVgTZt+s7h1qAIVEKw8=\n— w1.example wPxyKwAAAABrSdHOezMjKeux6xpwdELs3b4RJf81NlimUuce36gDGhmXkxp5118UYYPVcC24fEH0aqVFjNFJoh8O4CAtTi0uZ+CvAA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990028,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990029,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "withdrawn"
+   }
+  },
+  {
+   "name": "accept: the release before a withdrawal still verifies (a withdrawal revokes nothing)",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n2\nt9OnPjgYsqz5t0GGguX2wETsOnHBa0zTRdjAL8PUkS4=\n\n— log.policy.example/releases R9iJ+PGdW0BXeGW2oIlTPT+HKGah/1N+zyAVmF4C9XRwNIKkHI9rbAnd1Uyso3mAJCcI6ldIpVgTZt+s7h1qAIVEKw8=\n— w1.example wPxyKwAAAABrSdHOezMjKeux6xpwdELs3b4RJf81NlimUuce36gDGhmXkxp5118UYYPVcC24fEH0aqVFjNFJoh8O4CAtTi0uZ+CvAA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990028,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990029,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "outdated: a withdrawal replayed after the site logged a newer release",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://site.example 1799997000\",\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{}}",
+    "checkpoint": "log.policy.example/releases\n3\ncb+6+1ug+kuNO9YtFfYhTiwgMJED26xS9Tu2/B8b6Hg=\n\n— log.policy.example/releases R9iJ+NAY47bEX72mIqfPwixXkBJnl8+SJa1SpNZhqA7jr08cTic4s0BLC3phsRkkBpTtxmbPbZ7KEf1VGBNRvwxxpws=\n— w1.example wPxyKwAAAABrSdHO5PUO1kPmGXMZQv8igi0QYXSALBr4+JyMvhXXAdR/A+EuJVsfgez5yNKyRDhVeH1hI21qPQQBvNsLmpvCrxhxDQ==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990028,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990029,\"v\":1}",
+     "{\"buildId\":\"v2\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"LsPcEUM2GXxx2lQXoMC4NJJQWBetyZ0y9NwA8cu2_0E\",\"origin\":\"https://site.example\",\"release\":\"v2\",\"time\":1799990030,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "outdated"
+   }
+  },
+  {
+   "name": "bad_manifest: a withdrawal logged as generic",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://generic.example 1799997000\",\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{}}",
+    "checkpoint": "log.policy.example/releases\n2\n6trQjCM7Q82CrbeQ99aQHD1UcBUnXdoBIHm3BFg+VXg=\n\n— log.policy.example/releases R9iJ+OYUo6fSsAuYo4qsXbBHgZeoHTPk+TzDcknQGJjcGslghGb+nO7xiKbzWGuhbzkNRDSPS7mvm1NdwXGEjyjpvwM=\n— w1.example wPxyKwAAAABrSdHOMqoiwcZMK5Xw6qlxeHCiEzjmfMUdHa4QIEiLObuV0dIT1g8IavFJdXXuHRE9pg+OEWvBtp1Xnrd3EqOejfaxAQ==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990031,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"uqTTCgODzLExR1_D_5ffbdbuumetL5WMxGDdJjltN_s\",\"origin\":\"generic\",\"release\":\"withdrawn\",\"time\":1799990032,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "bad_manifest: a withdrawal that lists code",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://site.example 1799997001\",\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE\"}}",
+    "checkpoint": "log.policy.example/releases\n2\nBVZ8f+BzO8iYX4O4rBcVwjs8sZuWFNpSsgK+IzGVGao=\n\n— log.policy.example/releases R9iJ+G85eswZ94iknUzvgwzJCcPGLdWGpXFZ7RcQZAqhIc3t9YKLwSrxRkdT+aZ+6ICRrjlzUF44zKY/x+UBnr44YQE=\n— w1.example wPxyKwAAAABrSdHOBFsICuDfglnJ1wGpqdudbq7sXLqKZRR+v+ecuYomCvKXyfJErB8C7uddVYeiex8zjFtEZd1U3obIwQLOP5X0Dg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990033,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"SzzYGt8MBxia_BK4PSKTYWlGcKR2G8l9eI9R1CRjF00\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990034,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "bad_manifest: a withdrawal whose only code is a fallback hash",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://site.example 1799997002\",\"fallback_hashes\":[\"LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE\"],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{}}",
+    "checkpoint": "log.policy.example/releases\n2\nFigk8vdcq45iG+8o8dxvhGVUFSMsaHZxNOTn35Oj/2A=\n\n— log.policy.example/releases R9iJ+L9uhbLIb0blh6GX5ydFlkb+c9t4nRnOn8dMsypkL933Pjj/RbiyF8JCJNbdqR15eHa/Xu+9xUt6DbgXS2+qLQA=\n— w1.example wPxyKwAAAABrSdHOjd5vVAaTGPDVNYQdt5w1Is2vtVr8oFEjJGyUFmZZqGXoNOtEz+a+JMxsdCAjZ1+ryjWTheHJDl+VVcJqikQ4AQ==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990035,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"6OUw9R67BgtThtN3iJrNuoNL74lpnofJfHSu7V-_gpA\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990036,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_manifest"
+   }
+  },
+  {
+   "name": "revoked: a revoked withdrawal",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://site.example 1799997000\",\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{}}",
+    "checkpoint": "log.policy.example/releases\n3\nxL0YH7uDCD+ciYrDB+ESjaRztFprFKIUntJngEvGkLQ=\n\n— log.policy.example/releases R9iJ+JWhRC6rRFOw0lXqtQ6kwqGDMwM0sGLhx92R7I3izJM144gR3j+d3OnBdXP4PIjlZYcGnHQRPisOjWEv3QWshgk=\n— w1.example wPxyKwAAAABrSdHOGDCGINErLyuTXQmm88VpNc/K4eT+IQLmSY8PBvG48RaMJaAbKhDIzVF1KtTrLcHDD3hXuk4dM4/7fPMQ1g+DBA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990028,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990029,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"revoke\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990037,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "revoked"
+   }
+  },
+  {
+   "name": "accept: the release before a revoked withdrawal is current again",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n3\n7iyXGYa7UAXhL21kf2C+cTH27eeXH15maBrTNpu4S/4=\n\n— log.policy.example/releases R9iJ+DYze8XdA3+7x2WxV2uWkxntG/u7gMRcbhuEYth/u/rTYBGm2x0cO477yjmSSGbUwCeXihLeZHpdq5DWT5MY7gU=\n— w1.example wPxyKwAAAABrSdHOt5Tgjgf6jFSvJga6fBGIeMEe0Tzqo6FfBMJXGMA5O7E2O151Is/upo9KL9mpVFp4Vl1IgFL4hKspw26cl5wDAA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990028,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990029,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"revoke\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990038,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "not_logged: a withdrawal that is not in the log",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://site.example 1799997000\",\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "not_logged"
+   }
+  },
+  {
+   "name": "witness before withdrawn: an unwitnessed withdrawal",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://site.example 1799997000\",\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{}}",
+    "checkpoint": "log.policy.example/releases\n2\nt9OnPjgYsqz5t0GGguX2wETsOnHBa0zTRdjAL8PUkS4=\n\n— log.policy.example/releases R9iJ+PGdW0BXeGW2oIlTPT+HKGah/1N+zyAVmF4C9XRwNIKkHI9rbAnd1Uyso3mAJCcI6ldIpVgTZt+s7h1qAIVEKw8=\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990028,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990029,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "log_signature before withdrawn: a withdrawal signed by an untrusted key",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":true,\"fadelink_inline_js_templates\":[],\"fadelink_withdrawal\":\"https://site.example 1799997000\",\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{}}",
+    "checkpoint": "log.policy.example/releases\n2\nt9OnPjgYsqz5t0GGguX2wETsOnHBa0zTRdjAL8PUkS4=\n\n— log.policy.example/releases 48794NDYH7qoNrxqY/pxonQXPfGqx7tTDDS78Q/5cUmd5Yqj15Z96JTlk2z7PfBRnO1nnv/gDwDcG/nZy5d2AK7KUgg=\n— w1.example wPxyKwAAAABrSdHOezMjKeux6xpwdELs3b4RJf81NlimUuce36gDGhmXkxp5118UYYPVcC24fEH0aqVFjNFJoh8O4CAtTi0uZ+CvAA==\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990028,\"v\":1}",
+     "{\"buildId\":\"withdrawn\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"VUsXxSFXuCvKSJFteTEJvV4tmUE26EIgmGrc2Xw4vFw\",\"origin\":\"https://site.example\",\"release\":\"withdrawn\",\"time\":1799990029,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_signature"
+   }
+  },
+  {
+   "name": "witness before bad_manifest: no witness, and a manifest that does not parse",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "not json",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "witness"
+   }
+  },
+  {
+   "name": "log_signature before witness: untrusted log key, and no witness",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases 48794N1dg6SGwiUOUxqvK1iq49IpjDCfDXju8WDOM439SjER5W6hD/hg4G/5ys+CBi9pjolvlODXGDAYMcydDNYtXAQ=\n",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_signature"
+   }
+  },
+  {
+   "name": "bad_policy before bad_checkpoint: minWitnesses 0 and a garbage checkpoint",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 0,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "garbage",
+    "entries": [
+     "{\"buildId\":\"v1\",\"commit\":\"0000000000000000000000000000000000000000\",\"kind\":\"release\",\"manifest\":\"afC0we2wlJE2UXHNDHys8cJdp95p1nGuwziYkMNqQkM\",\"origin\":\"https://site.example\",\"release\":\"v1\",\"time\":1799990000,\"v\":1}"
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "bad_policy"
+   }
+  }
+ ]
+}
