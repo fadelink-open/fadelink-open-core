@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.14.0-draft)
+# Security review — FadeLink Open Core (v0.15.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -27,7 +27,9 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **377 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **406 tests**, including: an equivalence property test of incremental vs whole-log
+  verification, entry-bundle/frontier vectors that the independent verifier reproduces;
+  WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -50,11 +52,18 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   See the two triage sections below.
 - **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo: 6 results,
   **0 real defects** after triage (see "CodeQL"). 
-- **Real-browser harness** (`npm run test:browser`, v0.13.0; 15 checks since v0.14.0): the
+- **Real-browser harness** (`npm run test:browser`, v0.13.0; 21 checks since v0.15.0): the
   built extension in headless Firefox 140.7 ESR, repeated runs; one-off negative controls
-  for F2 (header cancel disabled → the worker registers) and for B3 (the v0.13.0 extension
-  fails the three new frame/worker checks), and an in-harness fresh-profile control for B2.
-- **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0) — see *Log scaling*.
+  for F2 (header cancel disabled → the worker registers), for B3 (the v0.13.0 extension
+  fails the three new frame/worker checks), for the log-scaling checks (the v0.14.0
+  extension fails all three) and for WebAssembly / dynamic `import()` / module workers
+  (each fails with its guard disabled); and an in-harness fresh-profile control for B2.
+- **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
+  since v0.15.0) — see *Log scaling*.
+- **Clean-container CI run** (`npm run ci:local`, v0.15.0): the workflow's five `run:`
+  steps, read from `ci.yml`, pass in `node:22-bookworm` (pinned by digest) as a non-root
+  user on a fresh clone — 406/406, 0 skipped. That is not "CI green": the workflow itself
+  has never run on GitHub.
 - **Full clone-verify** from a clean clone (`npm ci`, typecheck, check-sync, tests,
   extension build).
 
@@ -159,6 +168,26 @@ external interoperability vectors are still needed before "audited" or "standard
 **Option, not taken:** narrowing the extension's host permissions to per-origin optional
 grants. Cost: B3's request rule must see requests *to* other origins to cancel them, so the
 CSP would then be the only guard against them.
+
+## Closing the open items (v0.15.0)
+
+The owner asked for everything still open in the open core to be fixed. Done in v0.15.0:
+
+| Item | Before | Now |
+|---|---|---|
+| Log scaling (A4) | every check read the whole log (28.5 MiB at 100k) | a returning verifier reads only new entry bundles (42 KiB at 100k, 10 new); SPEC v0.4-draft §9 item 4, §10b — see *Log scaling* below |
+| Report channel (outside review (b)) | a placeholder | GitHub private vulnerability reporting, switched on at publication (`GOVERNANCE.md` checklist); no address published |
+| CI never run | no evidence beyond local runs | `npm run ci:local`: the workflow's steps pass in a clean, digest-pinned container; still never run on GitHub |
+| WASM / `import()` / module workers | "not exhaustively enumerated" | three Firefox checks, each failing with its guard disabled; no product change was needed |
+| One witness | documented as a floor | the options page also warns on every site that needs only one |
+
+**Left as they are, on purpose:** narrowing host permissions (the cost is recorded
+under the second outside review); WAICT's `event_handler`/`style_attr`/`inline_url`
+hash categories (they need `'unsafe-hashes'`, which loosens the CSP, and both WAICT's
+hash definition and Firefox 140's support are unconfirmed, while today's behaviour
+fails closed); and the history rewrite, which waits for publication (`GOVERNANCE.md`).
+**Not fixable in code:** first contact with a log is still O(N) (needs a verifiable
+per-origin map); CI on GitHub; an independent review; external interoperability vectors.
 
 ## Documented gaps — NOT fixed here (by design)
 

@@ -4,6 +4,27 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.15.0-draft
+Closes what was still open in the open core after the second outside review.
+- **Log scaling (A4): a returning verifier reads only what is new.** The extension
+  remembers a view (the tree's Merkle frontier, O(log N) hashes, plus its own site's
+  leaves) and reads only the entry bundles appended since, in the C2SP tlog-tiles
+  entry-bundle layout (hash tiles not served). Same decision as the whole-log check, by
+  a property test; a fork that grew is named `log_mismatch` instead of `forked`. At 100k
+  entries, 10 new: 42 KiB instead of 28.5 MiB. First contact is still O(N). The log CLI
+  writes and prunes the bundles crash-safely; `recover` repairs them. **SPEC v0.4-draft**
+  (§9 item 4, §10b); new vectors under `vectors/tiles/`, reproduced by the independent
+  verifier. New core API: `checkCheckpoint`, `evaluateFull`, `evaluateIncremental`,
+  `viewProblem`, the frontier and bundle helpers; `evaluate()` is unchanged.
+- **Report channel:** GitHub private vulnerability reporting (also for conduct reports);
+  no address published. `GOVERNANCE.md` gains a *Before publishing* checklist.
+- **`npm run ci:local`:** the CI workflow's steps in a clean, digest-pinned container.
+- **Browser checks 18 → 21:** WebAssembly does not compile; a tampered `import()` module
+  and a tampered module-worker import are blocked; a module worker's other-origin import
+  is never fetched. (Plus 3 log-scaling checks: 15 → 18.)
+- The options page warns on a site that needs only one witness.
+- **Tests 377 → 406.**
+
 ## v0.14.0-draft
 Fixes from a second outside review (B1–B7 in SECURITY_REVIEW). B1, B3, B4, B5 and B6 were
 shown failing on the old code first; B2's await and B7 rest on code review (B7 also on a

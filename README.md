@@ -71,11 +71,12 @@ to be public — and it is what lets the claim be independently checked.
 ```bash
 npm ci                 # reproducible install from the pinned lockfile
 
-npm test               # 1. all suites, incl. the end-to-end chain — 377/377
+npm test               # 1. all suites, incl. the end-to-end chain — 406/406
 npm run typecheck      # 2. the core type-checks on its own
 npm run build:verify   # 3. build the verifier extension (load via about:debugging)
 npm run check-sync     # 4. release-file integrity: files match MANIFEST.json
 npm run test:browser   # 5. opt-in: the extension in a real headless Firefox (skips if none)
+npm run ci:local       # 6. opt-in: CI's steps in a clean, digest-pinned container (needs Docker)
 ```
 
 **Or run the whole chain by hand, for any directory of static files:**
