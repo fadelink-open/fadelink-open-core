@@ -1,8 +1,23 @@
 /** The options page: the sites this browser checks, and adding one. */
 import { TRUSTED_LOG_KEYS, TRUSTED_WITNESS_KEYS } from '../../../packages/core/src/waict/trusted';
+import { profileFromForm } from './enrolForm';
 
 declare const browser: any;
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** The sites could not be read from storage: say so first, with a way to try again. */
+async function renderHealth(): Promise<void> {
+  const h = (await browser.runtime.sendMessage({ type: 'health' })) as { ok: boolean; error?: string; since?: string };
+  el('health').hidden = h.ok;
+  if (!h.ok)
+    el('healthText').textContent = `FadeLink Verify could not read its saved sites (${h.error}), so it cannot tell which sites to check, and holds pages back until it can. It tries again every 30 seconds. Nothing can be added or removed until then.`;
+}
+
+el('retry').onclick = async () => {
+  await browser.runtime.sendMessage({ type: 'retry' });
+  await renderHealth();
+  await render();
+};
 
 async function render(): Promise<void> {
   const list = (await browser.runtime.sendMessage({ type: 'sites' })) as { origin: string; logKeys: string[]; witnessKeys: string[]; minWitnesses?: number; logSize: number | null }[];
@@ -31,16 +46,13 @@ async function render(): Promise<void> {
 
 el<HTMLFormElement>('add').onsubmit = async (e) => {
   e.preventDefault();
-  const lines = (id: string) =>
-    el<HTMLTextAreaElement>(id)
-      .value.split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
-  const logKeys = lines('logKeys').length ? lines('logKeys') : [...TRUSTED_LOG_KEYS];
-  const witnessKeys = lines('witnessKeys').length ? lines('witnessKeys') : [...TRUSTED_WITNESS_KEYS];
+  const value = (id: string) => el<HTMLInputElement | HTMLTextAreaElement>(id).value;
   try {
-    const logPath = el<HTMLInputElement>('logPath').value.trim();
-    await browser.runtime.sendMessage({ type: 'enrol', profile: { origin: el<HTMLInputElement>('origin').value.trim(), logKeys, witnessKeys, ...(logPath ? { logPath } : {}) } });
+    const profile = profileFromForm(
+      { origin: value('origin'), logKeys: value('logKeys'), witnessKeys: value('witnessKeys'), logPath: value('logPath'), minWitnesses: value('minWitnesses') },
+      { logKeys: TRUSTED_LOG_KEYS, witnessKeys: TRUSTED_WITNESS_KEYS },
+    );
+    await browser.runtime.sendMessage({ type: 'enrol', profile });
     el('msg').textContent = 'Added. Reload the site’s tabs.';
   } catch (err) {
     el('msg').textContent = `Not added: ${(err as Error).message}`;
@@ -53,4 +65,5 @@ el('export').onclick = async () => {
   el('evidence').textContent = JSON.stringify(log, null, 2);
 };
 
+void renderHealth();
 void render();

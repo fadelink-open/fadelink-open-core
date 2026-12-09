@@ -3,10 +3,10 @@
  * Build FadeLink Verify: bundle the background, popup and options with the
  * transparency core, and copy the static files.
  *
- *   node extensions/fadelink-verify/build.mjs [--out <dir>] [--preset <sites.json>] [--target firefox|chromium]
+ *   node extensions/fadelink-verify/build.mjs [--out <dir>] [--preset <sites.json>] [--target firefox|chromium] [--test <json>]
  *
  * --preset bakes enrolled sites in (the end-to-end suite's test keys); a release
- * build has none. --target chooses the browser (default firefox): Firefox gets the
+ * build has none. --test is for the browser suite only (src/testHooks.ts). --target chooses the browser (default firefox): Firefox gets the
  * Manifest V2 background page (background.ts), desktop Chromium the Manifest V3
  * service worker (chromium.ts). The output directory is the unpacked extension: in
  * Firefox, load it as a temporary add-on (about:debugging); in Chromium, "Load
@@ -22,12 +22,17 @@ const args = process.argv.slice(2);
 const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : join(here, 'dist');
 const preset = args.includes('--preset') ? readFileSync(args[args.indexOf('--preset') + 1], 'utf8') : undefined;
 const target = args.includes('--target') ? args[args.indexOf('--target') + 1] : 'firefox';
+// Test builds only (tests/browser/): shorter read deadlines and a storage-failure switch
+// (src/testHooks.ts). A release build never passes it.
+const testHooks = args.includes('--test') ? JSON.stringify(JSON.parse(args[args.indexOf('--test') + 1])) : undefined;
 if (target !== 'firefox' && target !== 'chromium') throw new Error(`--target must be firefox or chromium, not ${target}`);
 const chromium = target === 'chromium';
-// Chromium has `chrome`, not `browser`: the popup and options get the two calls they use,
-// with an error from the worker turned back into a rejection (as Firefox gives it).
+// In Chromium the popup and options call the worker through this, never through a `browser`
+// the browser may provide: an error from the worker comes back as a value, and is turned
+// into a rejection here, as Firefox gives it. (Chromium 144 and Chrome for Testing 156
+// have their own `browser`; using it made a refused enrolment read "Added".) Their `browser` is renamed to it at build time.
 const CHROME_SHIM =
-  'var browser = globalThis.browser || { tabs: chrome.tabs, runtime: { sendMessage: async (m) => { const r = await chrome.runtime.sendMessage(m); ' +
+  'var __flBrowser = { tabs: chrome.tabs, runtime: { sendMessage: async (m) => { const r = await chrome.runtime.sendMessage(m); ' +
   'if (r && r.__error) throw new Error(r.__error); return r; } } };'
 // A baked-in site whose witness policy would fail open is a build error, not a runtime surprise.
 for (const s of preset ? JSON.parse(preset) : []) {
@@ -47,10 +52,17 @@ const common = {
   outdir: out,
   logLevel: 'warning',
   legalComments: 'none',
-  define: preset ? { __FL_PRESET_SITES__: JSON.stringify(JSON.stringify(JSON.parse(preset))) } : {},
+  define: {
+    ...(preset ? { __FL_PRESET_SITES__: JSON.stringify(JSON.stringify(JSON.parse(preset))) } : {}),
+    ...(testHooks ? { __FL_TEST__: JSON.stringify(testHooks) } : {}),
+  },
 };
 await build({ ...common, entryPoints: { background: join(here, 'src', chromium ? 'chromium.ts' : 'background.ts') } });
-await build({ ...common, entryPoints: ['popup', 'options'].map((n) => join(here, 'src', `${n}.ts`)), ...(chromium ? { banner: { js: CHROME_SHIM } } : {}) });
+await build({
+  ...common,
+  entryPoints: ['popup', 'options'].map((n) => join(here, 'src', `${n}.ts`)),
+  ...(chromium ? { banner: { js: CHROME_SHIM }, define: { ...common.define, browser: '__flBrowser' } } : {}),
+});
 copyFileSync(join(here, chromium ? 'manifest.chromium.json' : 'manifest.json'), join(out, 'manifest.json'));
 for (const f of ['popup.html', 'options.html', 'style.css', 'icon.svg']) copyFileSync(join(here, f), join(out, f));
 console.log(`FadeLink Verify (${target}) built → ${out}${preset ? ' (with preset sites)' : ''}`);

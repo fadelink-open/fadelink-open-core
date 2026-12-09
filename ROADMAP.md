@@ -3,6 +3,17 @@
 Where this goes next, in order. Each item ships something anyone can check. Dates are
 not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 
+## Done (v0.19)
+
+- **A third outside review's issues, closed**, each shown failing on v0.18 first and now
+  checked in both browsers (`SECURITY_REVIEW.md`, "Third outside review"): unreadable
+  saved sites no longer turn checking off; the popup describes only the page a tab shows
+  now; responses that stop or trickle are given up at a deadline; the settings page asks
+  for two cosignatures by default.
+- **Trust operations written down** (`docs/RUN_A_WITNESS.md`): what makes witnesses
+  independent, how log and witness keys reach visitors out of band, and how they are
+  rotated.
+
 ## Done (v0.18)
 
 - **Witnesses sign with C2SP's post-quantum cosignature.** ML-DSA-44 (`0x06`) over the
@@ -11,7 +22,7 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
   `0xc4`. OpenSSL 3.5 derives the same keys and accepts our signatures, and we accept its
   (`npm run check:openssl`); C2SP publishes no vectors for the signed bytes.
 - **Chromium.** The extension also runs in desktop Chromium, through `chrome.debugger`,
-  with the same decisions as in Firefox (`src/engine.ts`): 36 checks pass in Chromium 144
+  with the same decisions as in Firefox (`src/engine.ts`): 36 checks passed in Chromium 144
   and Chrome for Testing 156. It shows a debugging bar while it runs; Safari, the
   browsers on iOS and Chrome on Android cannot run it (`docs/BROWSERS.md`).
 - **A red team of the whole open core**, eight findings fixed, each with a test
@@ -101,6 +112,9 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
   the extension, prerendering, restored tabs, the debugging bar's cancel button) and
   branded Chrome, Edge and Brave by hand. The bar stays as long as reading a response's
   bytes in Chromium needs the debugger.
+- **The notice after a restart.** Keep a withheld file's notice until a load that was
+  given it has committed, so that two overlapping reloads after a crash of the Chromium
+  worker cannot lose it (`SECURITY_REVIEW.md`, "Third outside review").
 
 ## Not planned
 

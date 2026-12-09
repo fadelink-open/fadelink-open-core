@@ -26,6 +26,13 @@
  *     the allow rule, keeps the attachments that outlived it (with interception on
  *     again), attaches to every other tab showing an address the rule blocks, and reloads
  *     them.
+ *   - If the enrolled sites cannot be read from storage (`E.health`), the block rule is
+ *     left as the browser kept it (it names the sites enrolled before), the allow rule
+ *     stays removed and nothing is attached: those sites stay blocked in every tab until
+ *     the sites can be read (retried every 30 s, and from the settings page).
+ *   - A response is read whole before any of it is passed on, within a byte limit and two
+ *     deadlines (less than one read, READ_CHUNK_BYTES, in the idle time; not complete in
+ *     time).
  *
  * The debugger shows the browser's "started debugging this browser" bar while attached;
  * cancelling it detaches, and the tab's next load of the site is blocked again until it is
@@ -33,6 +40,7 @@
  */
 import * as E from './engine';
 import type { Kind, Status } from './engine';
+import { FAIL_LOAD_KEY, TEST } from './testHooks';
 
 declare const chrome: any;
 
@@ -61,17 +69,22 @@ const hostOf = (origin: string) => new URL(origin).hostname;
 const enrolledHosts = () => [...new Set([...E.sites.keys()].map(hostOf))];
 
 const ready = E.start({
-  loadSites: async () => ((await chrome.storage.local.get('sites')).sites ?? []),
+  loadSites: async () => {
+    const got = await chrome.storage.local.get(TEST?.storageSwitch ? ['sites', FAIL_LOAD_KEY] : 'sites');
+    if (TEST?.storageSwitch && got[FAIL_LOAD_KEY]) throw new Error('storage could not be read (test switch)');
+    return got.sites;
+  },
   saveSites: (sites) => chrome.storage.local.set({ sites }),
-  setBadge(tabId: number, status: Status) {
+  setBadge(tabId: number, status: Status | null) {
     if (tabId < 0) return;
-    const [text, color] = status === 'verified' ? ['✓', '#15803d'] : status === 'tampered' ? ['!', '#b91c1c'] : ['…', '#6b7280'];
+    const [text, color] = status === null ? ['', '#6b7280'] : status === 'verified' ? ['✓', '#15803d'] : status === 'tampered' ? ['!', '#b91c1c'] : ['…', '#6b7280'];
     chrome.action.setBadgeText({ tabId, text }).catch(() => {});
     chrome.action.setBadgeBackgroundColor({ tabId, color }).catch(() => {});
   },
   reloadTab: (tabId) => void chrome.tabs.reload(tabId).catch(() => {}),
   purgeWorkers: (origin) => chrome.browsingData.remove({ origins: [origin] }, { serviceWorkers: true, cache: true }),
   clearCache: (origin) => chrome.browsingData.remove({ origins: [origin] }, { cache: true }),
+  recovered: () => void startUp(),
 });
 
 // ---- The rules: block the enrolled hosts everywhere; allow them only in attached tabs. ----
@@ -85,6 +98,8 @@ const ready = E.start({
  * initiator.
  */
 async function syncBlockRule(): Promise<void> {
+  // Never from a list that could not be read: the rule as kept names the sites enrolled before.
+  if (!E.health.ok) return;
   const hosts = enrolledHosts();
   await chrome.declarativeNetRequest.updateDynamicRules({
     removeRuleIds: [BLOCK_RULE],
@@ -177,17 +192,41 @@ function b64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-/** The response body, read as a stream within `maxBytes`; null when it is longer. */
-async function readBody(target: object, requestId: string, maxBytes: number): Promise<Uint8Array | null> {
+/**
+ * How much one read of a response body asks for. Chromium answers a read only once it has
+ * that many bytes or the end of the body, so the idle deadline can only see whole reads:
+ * here "stopped arriving" means less than this much in `responseIdleMs` (64 KiB in 30 s,
+ * about 17 kbit/s). Smaller reads see slower links as alive, at more round trips.
+ */
+const READ_CHUNK_BYTES = 64 * 1024;
+const TIMED_OUT = Symbol('timed out');
+/** `p`, or TIMED_OUT after `ms` (and `p`'s own outcome, when it comes later, is dropped). */
+function within<T>(p: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout>;
+  p.catch(() => {});
+  return Promise.race([p, new Promise<typeof TIMED_OUT>((r) => (timer = setTimeout(() => r(TIMED_OUT), ms)))]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The response body, read as a stream within `maxBytes` and the deadlines: the bytes,
+ * 'large' when it is longer, 'idle' when no bytes came for `idleMs`, 'total' when it was
+ * not complete within `totalMs`. On a deadline the stream is closed and the read abandoned.
+ */
+async function readBody(target: object, requestId: string, maxBytes: number): Promise<Uint8Array | 'large' | 'idle' | 'total'> {
+  const { idleMs, totalMs } = E.readDeadlines();
+  const end = Date.now() + totalMs;
   const { stream } = await send(target, 'Fetch.takeResponseBodyAsStream', { requestId });
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
     for (;;) {
-      const r = await send(target, 'IO.read', { handle: stream, size: 1 << 20 });
+      const left = end - Date.now();
+      if (left <= 0) return 'total';
+      const r = await within(send(target, 'IO.read', { handle: stream, size: READ_CHUNK_BYTES }), Math.min(idleMs, left));
+      if (r === TIMED_OUT) return left <= idleMs ? 'total' : 'idle';
       const chunk = r.base64Encoded ? b64ToBytes(r.data) : new TextEncoder().encode(r.data);
       total += chunk.length;
-      if (total > maxBytes) return null;
+      if (total > maxBytes) return 'large';
       chunks.push(chunk);
       if (r.eof) break;
     }
@@ -256,8 +295,8 @@ async function onPaused(target: { tabId: number; sessionId?: string }, p: any): 
   if (kind === 'passive' && !path.startsWith('/_next/static/')) return pass();
   const req = { url, tabId: target.tabId, kind };
   const bytes = await readBody(target, requestId, E.byteLimit(kind));
-  if (bytes === null) {
-    const out = E.onTooLarge(req, E.byteLimit(kind));
+  if (typeof bytes === 'string') {
+    const out = bytes === 'large' ? E.onTooLarge(req, E.byteLimit(kind)) : E.onTooSlow(req, bytes);
     return out ? fulfill(target, requestId, 200, [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }], out) : refuse();
   }
   if (kind === 'document') {
@@ -337,6 +376,7 @@ chrome.webNavigation.onBeforeNavigate.addListener((d: { tabId: number; frameId: 
   if (d.frameId !== 0 || d.tabId < 0) return;
   void (async () => {
     await ready;
+    E.navigated(d.tabId, d.url);
     if (!blockedByRule(d.url) || attached.has(d.tabId)) return;
     if (await attach(d.tabId)) chrome.tabs.update(d.tabId, { url: d.url }).catch(() => {});
   })();
@@ -347,6 +387,11 @@ chrome.tabs.onRemoved.addListener((tabId: number) => {
   if (attached.delete(tabId)) void syncAllowRule();
 });
 
+// The address a tab shows, as it changes (navigations are also seen as they start, above).
+chrome.tabs.onUpdated.addListener((tabId: number, change: { url?: string }) => {
+  if (change.url !== undefined) void ready.then(() => E.navigated(tabId, change.url!));
+});
+
 /** An enrolment or a forget changes the hosts both rules name. */
 async function sitesChanged(): Promise<void> {
   await syncBlockRule();
@@ -355,7 +400,13 @@ async function sitesChanged(): Promise<void> {
 
 chrome.runtime.onMessage.addListener((msg: any, _sender: unknown, reply: (r: unknown) => void) => {
   ready
-    .then(() => E.onMessage(msg, sitesChanged))
+    .then(async () => {
+      if (TEST?.storageSwitch && msg?.type === 'test:failLoad') {
+        await (msg.on ? chrome.storage.local.set({ [FAIL_LOAD_KEY]: true }) : chrome.storage.local.remove(FAIL_LOAD_KEY));
+        return { ok: true };
+      }
+      return E.onMessage(msg, sitesChanged);
+    })
     .then(reply, (err: unknown) => reply({ __error: (err as Error).message ?? String(err) }));
   return true; // the reply comes later
 });
@@ -365,17 +416,43 @@ chrome.runtime.onMessage.addListener((msg: any, _sender: unknown, reply: (r: unk
 chrome.runtime.onInstalled.addListener(() => {});
 chrome.runtime.onStartup.addListener(() => {});
 
+/** The toolbar button for every tab: the sites could not be read, or the normal look. */
+function showHealth(): void {
+  const ok = E.health.ok;
+  chrome.action.setBadgeText({ text: ok ? '' : '!' }).catch(() => {});
+  chrome.action.setBadgeBackgroundColor({ color: '#b91c1c' }).catch(() => {});
+  chrome.action.setTitle({ title: ok ? 'FadeLink Verify' : `FadeLink Verify: ${E.UNHEALTHY_MESSAGE} The sites enrolled before stay blocked.` }).catch(() => {});
+}
+
 /**
- * Start: the rules first (the block for the enrolled hosts; no tab allowed). Then the tabs:
- * an attachment from before this worker started (it crashed, or was stopped) outlives it and
- * still pauses every response, for this worker to read, so it is kept, with interception
- * turned on again. Detaching it would let a response paused at that moment go on to the
- * page unread. Every tab showing an address the block rule matches is then attached if it
- * is not, and reloaded: this worker does not know what its page was checked against.
+ * Start: no tab is allowed, whatever happens next. Unable to read the enrolled sites, that
+ * is all: the block rule stays as the browser kept it, and nothing is attached. Otherwise
+ * `startUp`.
  */
 void (async () => {
   await ready;
   await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [ALLOW_RULE] });
+  showHealth();
+  if (!E.health.ok) {
+    E.record({ event: 'started', health: E.health });
+    (globalThis as any).__fadelinkVerifyReady = true;
+    return;
+  }
+  await startUp();
+  (globalThis as any).__fadelinkVerifyReady = true;
+})();
+
+/**
+ * The rules first (the block for the enrolled hosts). Then the tabs: an attachment from
+ * before this worker started (it crashed, or was stopped) outlives it and still pauses
+ * every response, for this worker to read, so it is kept, with interception turned on
+ * again. Detaching it would let a response paused at that moment go on to the page
+ * unread. Every tab showing an address the block rule matches is then attached if it is
+ * not, and reloaded: this worker does not know what its page was checked against. Run
+ * again when the sites, unreadable at start, are read after all.
+ */
+async function startUp(): Promise<void> {
+  showHealth();
   await syncBlockRule();
   await E.purgeAll();
   const open = (await chrome.tabs.query({})) as { id: number; url?: string; pendingUrl?: string }[];
@@ -400,5 +477,4 @@ void (async () => {
     if (blockedByRule(t.pendingUrl ?? t.url ?? '') && (await attach(t.id))) chrome.tabs.reload(t.id).catch(() => {});
   }
   E.record({ event: 'started', kept, sites: [...E.sites.keys()] });
-  (globalThis as any).__fadelinkVerifyReady = true;
-})();
+}

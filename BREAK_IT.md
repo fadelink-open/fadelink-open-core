@@ -15,8 +15,8 @@ Everything that passes there and should not is a lead.
 1. **Code runs that the release does not list.** On an enrolled origin, in Firefox or
    desktop Chromium with the extension: any script, inline script, event handler, worker,
    module, frame, WebAssembly, service worker or other code that runs although its bytes
-   are not in the logged release. The real-browser harness (`npm run test:browser`, 35 checks;
-   `npm run test:browser:chromium`, 36) is the place to reproduce it.
+   are not in the logged release. The real-browser harness (`npm run test:browser`, 40 checks;
+   `npm run test:browser:chromium`, 41) is the place to reproduce it.
 2. **A checkpoint is accepted that should not be.** Not signed by the trusted log key; a
    hybrid (`0xc0`) signature with either half invalid; a classical-only signature where a
    hybrid key is trusted (downgrade); too few distinct, recent cosignatures from trusted

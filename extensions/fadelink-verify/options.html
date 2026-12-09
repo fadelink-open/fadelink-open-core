@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>FadeLink Verify — sites</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <h1>Sites FadeLink Verify checks</h1>
+<div id="health" role="alert" hidden><p class="bad" id="healthText"></p><button id="retry" type="button">Try again now</button></div>
 <ul id="sites"></ul>
 <h2>Add a site</h2>
 <p>Its address, and the keys of the log that vouches for its releases and of the witnesses who cosign it. Leave the keys empty to use the ones built in.</p>
@@ -9,6 +10,8 @@
   <label for="origin">Site address</label><input id="origin" type="url" placeholder="https://files.example.com" required>
   <label for="logKeys">Log keys (one per line)</label><textarea id="logKeys" rows="2"></textarea>
   <label for="witnessKeys">Witness keys (one per line)</label><textarea id="witnessKeys" rows="3"></textarea>
+  <label for="minWitnesses">Cosignatures required</label><input id="minWitnesses" type="number" min="1" step="1" value="2" aria-describedby="minWitnessesHelp">
+  <p id="minWitnessesHelp" class="none">How many different witnesses must have cosigned the log before a release counts. Keep it at 2 or more: a log and one witness together could show you a different log than everyone else. The witnesses must be run by different people or organisations, each holding its own key; this browser cannot check that, so ask the site who runs them. 1 only if the site has a single witness.</p>
   <label for="logPath">Log path (optional)</label><input id="logPath" type="text" placeholder="/.well-known/transparency/v1">
   <button type="submit">Add</button> <span id="msg" role="status"></span>
 </form>

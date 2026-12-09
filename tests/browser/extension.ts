@@ -35,6 +35,15 @@
  *     passively with tampered bytes and a long cache life never runs as the script, and
  *     does not keep the site blocked once the server sends the right bytes again; a
  *     script from the same host on another port never loads;
+ *   - a subdomain of the enrolled host loads as an ordinary site; the enrolled origin written
+ *     with a user name is checked;
+ *   - the popup is told only about the page a tab shows now (not after it moves away);
+ *   - a response that stops or trickles is given up at a deadline (the test build's,
+ *     `--test`), a file or the page; one slow but within the deadlines still runs;
+ *   - the settings page asks for 2 cosignatures and refuses keys that could never give them;
+ *   - the enrolled sites unreadable on a restart (the test build's storage switch): nothing
+ *     is saved or enrolled, the person is told, Chromium keeps blocking the sites enrolled
+ *     before and Firefox holds every page; trying again once storage reads recovers;
  *   - Chromium only: the extension's service worker stopped (as a crash would) while a
  *     checked page is open; a tampered script the page loads at once is read and refused
  *     (a request to the other server would show it ran), and the tab is checked again;
@@ -94,6 +103,17 @@ const run = (script: string, args: string[]) => {
 const vkeyOf = (out: string) => out.trim().split('\n').map((l) => l.trim()).filter(Boolean).at(-1)!;
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Firefox: the extension's internal address, fixed by a pref, so a tab can open its own pages. */
+const EXT_UUID = '6c1f6b55-0f0a-4d6e-9d4e-2f2b7d3c9a10';
+/** The test build's read deadlines (src/testHooks.ts): short enough to wait out here. */
+const READ_IDLE_MS = 4000;
+const READ_TOTAL_MS = 10000;
+/**
+ * The slow file: 512 KiB, eight of Chromium's 64 KiB reads (it answers a read only once it
+ * has 64 KiB or the end), sent in 16 KiB pieces. Every 150 ms: a read each 0.6 s, done in
+ * 4.8 s, inside both deadlines. Every 600 ms: a read each 2.4 s, never idle, but 19 s in all.
+ */
+const DRIP_FILE_BYTES = 512 * 1024;
 
 // ---- 1. Two servers: the enrolled site, and a different origin for the cross-origin checks. ----
 let docOverride: string | null = null;
@@ -142,9 +162,26 @@ const siteServer = createServer((req, res) => {
   const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
   const L = pinned ?? liveLog();
   const { body, id } = manifestResponse(manifestTextOverride ?? L.manifestText, JSON.parse(L.entries) as string[], L.checkpoint, ORIGIN);
+  // A slow server (the read-deadline checks), in 16 KiB pieces: `?drip=<ms>` sends one
+  // every <ms>; `?stall` sends half the body, then nothing for a minute.
+  const q = new URLSearchParams((req.url ?? '').split('?')[1] ?? '');
+  const dripMs = Number(q.get('drip') ?? 0);
+  const stall = q.has('stall');
   const send = (status: number, buf: string | Buffer, headers: Record<string, string> = {}) => {
     res.writeHead(status, headers);
-    res.end(buf);
+    if (!dripMs && !stall) return void res.end(buf);
+    const bytes = Buffer.from(buf);
+    const half = Math.floor(bytes.length / 2);
+    void (async () => {
+      for (let i = 0; i < bytes.length && !res.destroyed; ) {
+        const end = Math.min(bytes.length, i + 16 * 1024, stall && i < half ? half : bytes.length);
+        res.write(bytes.subarray(i, end));
+        i = end;
+        if (stall && i === half) await sleep(60_000);
+        else if (dripMs) await sleep(dripMs);
+      }
+      if (!res.destroyed) res.end();
+    })();
   };
   const page = (buf: string | Buffer) =>
     send(200, buf, { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': headerOverride ?? waictHeaderValue(id) });
@@ -184,6 +221,8 @@ interface Session {
   close: () => Promise<void>;
   /** Open `url` in a new tab, evaluate `expression` there once it has loaded (or failed), close the tab. */
   inNewTab: (url: string, expression: string) => Promise<string>;
+  /** Open one of the extension's own pages in a new tab, evaluate `expression` there (awaited), close the tab. */
+  inExtensionPage: (page: 'popup.html' | 'options.html', expression: string) => Promise<string>;
   /** Chromium only: stop the extension's service worker (as a crash would); wait for it to start again. */
   extension?: { stop: () => Promise<void>; ready: () => Promise<void>; evidence: () => Promise<Array<Record<string, unknown>>> };
 }
@@ -236,6 +275,16 @@ async function launchFirefox(profile: string, ext: string): Promise<Session> {
         await bidi('browsingContext.close', { context: tab }).catch(() => {});
       }
     },
+    inExtensionPage: async (page, expression) => {
+      const tab = (await bidi('browsingContext.create', { type: 'tab' })).context;
+      try {
+        await bidi('browsingContext.navigate', { context: tab, url: `moz-extension://${EXT_UUID}/${page}`, wait: 'complete' });
+        await sleep(300);
+        return (await bidi('script.evaluate', { expression, target: { context: tab }, awaitPromise: true })).result.value;
+      } finally {
+        await bidi('browsingContext.close', { context: tab }).catch(() => {});
+      }
+    },
   };
 }
 
@@ -270,8 +319,10 @@ async function launchChromium(profile: string, ext: string): Promise<Session> {
     const m = JSON.parse(String(ev.data));
     if (typeof m.id === 'number' && pending.has(m.id)) { const p = pending.get(m.id)!; pending.delete(m.id); m.error ? p.j(new Error(`${m.error.message}`)) : p.r(m.result); }
   };
+  // A call never answered (a target that went away mid-call) fails after a minute instead of
+  // holding the suite for ever.
   const cdp = (method: string, params: object = {}, sessionId?: string) =>
-    new Promise<any>((r, j) => { const id = ++nextId; pending.set(id, { r, j }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+    new Promise<any>((r, j) => { const id = ++nextId; const t = setTimeout(() => { pending.delete(id); j(new Error(`CDP ${method}: no answer in 60 s`)); }, 60_000); pending.set(id, { r: (v: any) => { clearTimeout(t); r(v); }, j: (e: any) => { clearTimeout(t); j(e); } }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
   // The extension's service worker (not the browser's own component extensions; Chrome for
   // Testing runs some with a background.js too): ours by its name. Run `expression` there.
   const inExtension = async (expression: string): Promise<{ found: boolean; value?: unknown; targetId?: string; url?: string }> => {
@@ -297,6 +348,9 @@ async function launchChromium(profile: string, ext: string): Promise<Session> {
     throw new Error('the extension service worker did not start (is --load-extension honoured?)');
   };
   await extensionReady();
+  // The extension's address, kept: its pages open even while its worker is stopped (and
+  // opening one that sends a message starts the worker again).
+  const extHost = new URL((await inExtension('1')).url!).host;
   const { targetInfos } = await cdp('Target.getTargets');
   const page = (targetInfos as { type: string; targetId: string }[]).find((t) => t.type === 'page');
   const { sessionId } = await cdp('Target.attachToTarget', { targetId: page!.targetId, flatten: true });
@@ -323,6 +377,16 @@ async function launchChromium(profile: string, ext: string): Promise<Session> {
           await sleep(250);
         }
         return (await cdp('Runtime.evaluate', { expression, returnByValue: true }, tab)).result.value;
+      } finally {
+        await cdp('Target.closeTarget', { targetId }).catch(() => {});
+      }
+    },
+    inExtensionPage: async (page, expression) => {
+      const { targetId } = await cdp('Target.createTarget', { url: `chrome-extension://${extHost}/${page}` });
+      try {
+        const { sessionId: tab } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+        await sleep(500);
+        return (await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, tab)).result.value;
       } finally {
         await cdp('Target.closeTarget', { targetId }).catch(() => {});
       }
@@ -366,6 +430,9 @@ async function main() {
     '<!doctype html><html><head><style>body{color:#111}</style></head><body><h1>verified-page</h1>' +
     '<script>document.body.dataset.inline="ran"</script><script src="/app.js"></script></body></html>');
   writeFileSync(join(site, 'app.js'), 'document.body.dataset.app = "ran";\n');
+  // Served slowly in the read-deadline checks (listed: only time decides).
+  const dripHead = 'document.body.dataset.drip = "ran";\n/*';
+  writeFileSync(join(site, 'drip.js'), `${dripHead}${'.'.repeat(DRIP_FILE_BYTES - dripHead.length - 3)}*/\n`);
   writeFileSync(join(site, 'frame.html'),
     `<!doctype html><html><body><h1>frame-test</h1><iframe src="${OTHER}/frame"></iframe></body></html>`);
   writeFileSync(join(site, 'sw.html'), '<!doctype html><html><body><h1>sw-test</h1><script src="/sw-test.js"></script></body></html>');
@@ -469,7 +536,8 @@ async function main() {
   writeFileSync(preset, JSON.stringify([{ origin: ORIGIN, logKeys: [logVkey], witnessKeys: [witnessVkey] }]));
   const ext = join(work, 'ext');
   const target = ['--target', CHROMIUM_RUN ? 'chromium' : 'firefox'];
-  const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', ext, '--preset', preset, ...target], { cwd: ROOT, encoding: 'utf8' });
+  const testHooks = ['--test', JSON.stringify({ readIdleMs: READ_IDLE_MS, readTotalMs: READ_TOTAL_MS, storageSwitch: true })];
+  const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', ext, '--preset', preset, ...target, ...testHooks], { cwd: ROOT, encoding: 'utf8' });
   if (b.status !== 0) throw new Error(`extension build failed: ${b.stderr}`);
 
   // ---- 4. Headless Firefox on a fresh profile. The keep* prefs make the temporary add-on's
@@ -485,6 +553,7 @@ async function main() {
       'user_pref("browser.shell.checkDefaultBrowser", false);',
       'user_pref("extensions.webextensions.keepStorageOnUninstall", true);',
       'user_pref("extensions.webextensions.keepUuidOnUninstall", true);',
+      `user_pref("extensions.webextensions.uuids", ${JSON.stringify(JSON.stringify({ 'verify@fadelink.app': EXT_UUID }))});`,
     ].join('\n'));
     return dir;
   };
@@ -509,6 +578,7 @@ async function main() {
     shw: document.body?.dataset.shw ?? null,
     poison: document.body?.dataset.poison ?? null,
     port: document.body?.dataset.port ?? null,
+    drip: document.body?.dataset.drip ?? null,
   })`;
   const state = async () => {
     try {
@@ -530,7 +600,27 @@ async function main() {
   const verified = (s: Record<string, string | null>) => !s.blocked && !!s.csp && s.csp.includes("frame-src 'self'");
 
   const results: Array<{ name: string; pass: boolean; detail: string }> = [];
-  const check = (name: string, pass: boolean, detail: string) => results.push({ name, pass, detail });
+  const step = (what: string) => { if (process.env.FL_PROGRESS) console.error(`[${new Date().toISOString().slice(11, 19)}]      ... ${what}`); };
+  const check = (name: string, pass: boolean, detail: string) => {
+    results.push({ name, pass, detail });
+    if (process.env.FL_PROGRESS) console.error(`[${new Date().toISOString().slice(11, 19)}] ${pass ? 'ok  ' : 'FAIL'} ${name}${pass ? '' : `\n      ${detail}`}`);
+  };
+
+  // The extension, from one of its own pages: a message as the popup and settings send it,
+  // what its storage holds, the tabs as it sees them, and (Chromium) its block rule's hosts.
+  // As the pages send it: in Chromium through the build's `__flBrowser`, which turns the
+  // worker's error into a rejection (never through a `browser` Chrome may provide itself).
+  const PAGE_API = `(globalThis.__flBrowser || browser)`;
+  const ask = async (m: object): Promise<{ r?: any; error?: string }> =>
+    JSON.parse(await S.inExtensionPage('popup.html',
+      `${PAGE_API}.runtime.sendMessage(${JSON.stringify(m)}).then((r) => JSON.stringify({ r }), (e) => JSON.stringify({ error: String((e && e.message) || e) }))`));
+  const storedOrigins = async (): Promise<string[]> =>
+    JSON.parse(await S.inExtensionPage('popup.html',
+      `((typeof browser !== 'undefined' && browser.storage) ? browser.storage : chrome.storage).local.get('sites').then((r) => JSON.stringify((r.sites || []).map((x) => x.origin)))`));
+  const tabList = async (): Promise<{ id: number; url: string }[]> =>
+    JSON.parse(await S.inExtensionPage('popup.html', `${PAGE_API}.tabs.query({}).then((t) => JSON.stringify(t.map((x) => ({ id: x.id, url: x.url || '' }))))`));
+  const blockedHosts = async (): Promise<string[]> =>
+    JSON.parse(await S.inExtensionPage('popup.html', `chrome.declarativeNetRequest.getDynamicRules().then((r) => JSON.stringify(r.flatMap((x) => x.condition.requestDomains || [])))`));
 
   // honest page
   await go('/');
@@ -592,6 +682,64 @@ async function main() {
   check('the enrolled origin written with a user name (http://u:p@host/) is checked in a new tab: a tampered page there is blocked and never runs',
     traceWorks && !otherHits.includes('/ran-localhost') && withUser.blocked === 'no_manifest_match',
     `traceWorks=${traceWorks} otherHits=${JSON.stringify(otherHits)} tab=${JSON.stringify(withUser)}`);
+
+  // The popup asks about the page a tab shows NOW (the tab's address goes with the
+  // question): once the tab has moved to another origin, nothing said about the old page is
+  // shown, not even when asked with the old address (the move cleared it).
+  await go('/');
+  await waitFor((x) => verified(x) && x.app === 'ran');
+  const mainTab = (await tabList()).find((t) => t.url.startsWith(ORIGIN));
+  const statusAt = async (url: string) => (await ask({ type: 'status', tabId: mainTab?.id ?? -1, url })).r;
+  const statusBefore = await statusAt(`${ORIGIN}/`);
+  await goTo(`${OTHER}/elsewhere.html`);
+  await sleep(500);
+  const movedTo = (await tabList()).find((t) => t.id === mainTab?.id)?.url ?? '';
+  const statusAfter = await statusAt(movedTo);
+  const statusAskedOld = await statusAt(`${ORIGIN}/`);
+  // Within the origin: from a verified page to one of the site's pages that is refused.
+  await go('/');
+  await waitFor((x) => verified(x) && x.app === 'ran');
+  const statusBack = await statusAt(`${ORIGIN}/`);
+  docOverride = '<!doctype html><html><body><h1>not the release</h1></body></html>';
+  await goTo(`${ORIGIN}/?same-origin-move`);
+  await waitFor((x) => !!x.blocked);
+  docOverride = null;
+  const statusSameOrigin = await statusAt(`${ORIGIN}/?same-origin-move`);
+  check('the popup shows only what was decided about the page a tab shows now: once the tab moves to another origin, its "verified" is gone; moved to a refused page of the same site, it says so',
+    statusBefore?.tab?.status === 'verified' && movedTo.startsWith(OTHER) && statusAfter?.tab === null && statusAskedOld?.tab === null &&
+      statusBack?.tab?.status === 'verified' && statusSameOrigin?.tab?.status === 'tampered',
+    `before=${JSON.stringify(statusBefore?.tab?.status)} movedTo=${movedTo} after=${JSON.stringify(statusAfter)} askedWithOld=${JSON.stringify(statusAskedOld)} back=${JSON.stringify(statusBack?.tab?.status)} sameOrigin=${JSON.stringify(statusSameOrigin?.tab)}`);
+
+  // A response that stops, or trickles, is given up at a deadline (this test build's:
+  // nothing more for READ_IDLE_MS, in Chromium less than one 64 KiB read; or not complete
+  // within READ_TOTAL_MS), a file or the page itself, with its own reason. The control: a
+  // file slow but within both still verifies and runs. Chromium reads at its release size.
+  await go('/');
+  await waitFor((x) => verified(x) && x.app === 'ran');
+  const insert = (src: string) => S.evaluate(`(() => { const s = document.createElement('script'); s.src = '${src}'; document.body.append(s); })()`).catch(() => {});
+  await insert('/drip.js?drip=150&n=1'); // done in 4.8 s
+  const slowButWithin = await waitFor((x) => x.drip === 'ran' || !!x.blocked, READ_TOTAL_MS + 4000);
+  await insert('/drip.js?stall&n=2'); // half (four whole reads), then nothing
+  const stalledFile = await waitFor((x) => !!x.blocked, READ_IDLE_MS + 10000);
+  await go('/');
+  await waitFor((x) => verified(x) && x.app === 'ran');
+  // Never idle (Chromium: a read every 2.4 s), but 19 s in all.
+  await insert('/drip.js?drip=600&n=3');
+  const trickledFile = await waitFor((x) => !!x.blocked, READ_TOTAL_MS + 10000);
+  await goTo(`${ORIGIN}/?stall&n=4`);
+  const stalledPage = await waitFor((x) => !!x.blocked, READ_IDLE_MS + 10000);
+  // Which deadline gave each up, from the extension's evidence log.
+  const slowEv = ((await ask({ type: 'evidence' })).r ?? []).filter((e: any) => e.reason === 'too_slow') as { url?: string; detail: string }[];
+  const why = (pred: (e: { url?: string; detail: string }) => boolean) => slowEv.find(pred)?.detail ?? '';
+  const stalledWhy = why((e) => !!e.url?.includes('n=2'));
+  const trickledWhy = why((e) => !!e.url?.includes('n=3'));
+  const pageWhy = why((e) => e.detail.startsWith('the page'));
+  check(`a response that stops (too little for ${READ_IDLE_MS / 1000} s) or trickles (not complete in ${READ_TOTAL_MS / 1000} s) is given up as too_slow, a file or the page, by the right deadline; a file slow but within both still verifies and runs`,
+    slowButWithin.drip === 'ran' && !slowButWithin.blocked && stalledFile.blocked === 'too_slow' && trickledFile.blocked === 'too_slow' && stalledPage.blocked === 'too_slow' &&
+      stalledWhy.includes('stopped arriving') && trickledWhy.includes('did not arrive in full') && pageWhy.includes('stopped arriving'),
+    `slowButWithin=${JSON.stringify(slowButWithin)} stalledFile=${stalledFile.blocked} trickledFile=${trickledFile.blocked} stalledPage=${stalledPage.blocked} why: stalled=${stalledWhy} trickled=${trickledWhy} page=${pageWhy}`);
+  await go('/');
+  await waitFor((x) => verified(x) && x.app === 'ran');
 
   // modified "/" (V1)
   docOverride = '<!doctype html><html><body><form action="/collect"><input name="passphrase"></form></body></html>';
@@ -800,6 +948,85 @@ async function main() {
   check('after reading the whole list, the next visit is back on bundles',
     verified(s) && entriesHits === nearFrom.entries && bundleHits.length > nearFrom.bundles,
     `entriesHits ${nearFrom.entries}→${entriesHits} bundles ${nearFrom.bundles}→${bundleHits.length}`);
+
+  // ---- The settings page, then the enrolled sites unreadable on a restart. ----
+  // The settings page enrols a second site, as a person would: with one witness key it
+  // refuses the default (2 cosignatures: they could never be given) and enrols with 1, chosen.
+  const SITE2 = `http://127.0.0.2:${sitePort}`;
+  const submitForm = async (min: string) =>
+    JSON.parse(await S.inExtensionPage('options.html', `(async () => {
+      const set = (id, v) => { document.getElementById(id).value = v; };
+      set('origin', ${JSON.stringify(SITE2)}); set('logKeys', ${JSON.stringify(logVkey)}); set('witnessKeys', ${JSON.stringify(witnessVkey)});
+      const shown = document.getElementById('minWitnesses').value;
+      ${min ? `set('minWitnesses', ${JSON.stringify(min)});` : ''}
+      document.getElementById('add').requestSubmit();
+      for (let i = 0; i < 50 && !document.getElementById('msg').textContent; i++) await new Promise((r) => setTimeout(r, 100));
+      return JSON.stringify({ shown, msg: document.getElementById('msg').textContent });
+    })()`)) as { shown: string; msg: string };
+  const formDefault = await submitForm('');
+  const formOne = await submitForm('1');
+  const storedBefore = await storedOrigins();
+  check('the settings page asks for 2 cosignatures by default and refuses witness keys that could never give them; 1, chosen, enrols the site',
+    formDefault.shown === '2' && /^Not added: 2 cosignatures required, but these witness keys belong to 1 witness/.test(formDefault.msg) &&
+      formOne.msg.startsWith('Added') && storedBefore.includes(SITE2) && storedBefore.includes(ORIGIN),
+    `default=${JSON.stringify(formDefault)} one=${JSON.stringify(formOne)} stored=${JSON.stringify(storedBefore)}`);
+
+  // Storage then fails to read, on a restart (Chromium: the extension's service worker stops,
+  // as a crash would; Firefox: the browser restarts). The test build's switch makes the read
+  // fail. Nothing may be judged against an empty list, nothing saved over the stored one,
+  // nothing enrolled; the person is told. Chromium keeps blocking the sites enrolled before
+  // (its rule, as the browser kept it, still names both); Firefox, which keeps no other record
+  // of them, holds every page. A page that ran would leave a trace on the other server.
+  step('storage: switch on');
+  await ask({ type: 'test:failLoad', on: true });
+  step('storage: restart');
+  if (CHROMIUM_RUN) {
+    await S.extension!.stop();
+    await sleep(500);
+    await ask({ type: 'health' }); // a message starts the worker again, as the popup would
+    await S.extension!.ready();
+  } else {
+    await S.close();
+    S = await launch(profile, ext);
+  }
+  step('storage: restarted, asking');
+  const healthDown = (await ask({ type: 'health' })).r;
+  const enrolDown = await ask({ type: 'enrol', profile: { origin: 'http://127.0.0.3:1', logKeys: [logVkey], witnessKeys: [witnessVkey], minWitnesses: 1 } });
+  const storedDown = await storedOrigins();
+  const hostsDown = CHROMIUM_RUN ? await blockedHosts() : [];
+  step('storage: popup and settings');
+  const popupDown = await S.inExtensionPage('popup.html', `new Promise((r) => setTimeout(() => r(document.getElementById('state').textContent), 500))`);
+  const settingsDown = await S.inExtensionPage('options.html', `new Promise((r) => setTimeout(() => r(document.getElementById('health').hidden ? '' : document.getElementById('healthText').textContent), 500))`);
+  // The site enrolled through the settings page is the one at stake: the build's preset
+  // sites load even when storage cannot be read, so the preset site alone would hide it.
+  docOverride = `<!doctype html><html><body><h1>unchecked</h1><script>new Image().src = "${OTHER}/down-ran-" + location.hostname</script></body></html>`;
+  otherHits.length = 0;
+  step('storage: pages');
+  const site2Down = JSON.parse(await S.inNewTab(`${SITE2}/`, STATE)) as Record<string, string | null>;
+  const pageDown = JSON.parse(await S.inNewTab(`${ORIGIN}/`, STATE)) as Record<string, string | null>;
+  const otherDown = JSON.parse(await S.inNewTab(`${OTHER}/not-enrolled.html`, STATE)) as Record<string, string | null>;
+  await sleep(500);
+  docOverride = null;
+  const told = /could not read its saved sites/;
+  const commonDown = healthDown?.ok === false && told.test(enrolDown.error ?? '') && storedDown.includes(ORIGIN) && storedDown.includes(SITE2) && storedDown.length === storedBefore.length &&
+    told.test(popupDown) && told.test(settingsDown) && !otherHits.some((h) => h.startsWith('/down-ran')) && site2Down.h1 !== 'unchecked' && pageDown.h1 !== 'unchecked';
+  const browserDown = CHROMIUM_RUN
+    ? hostsDown.includes('localhost') && hostsDown.includes('127.0.0.2') && otherDown.blocked === null
+    : site2Down.blocked === 'storage_unavailable' && pageDown.blocked === 'storage_unavailable' && otherDown.blocked === 'storage_unavailable';
+  check(CHROMIUM_RUN
+    ? 'storage unreadable on a restart: nothing saved over it or enrolled, the person told; the sites enrolled before stay blocked (the rule still names both), other sites load'
+    : "storage unreadable on a restart: nothing saved over it or enrolled, the person told; every page is held behind a notice, the enrolled site's and any other",
+    commonDown && browserDown,
+    `health=${JSON.stringify(healthDown)} enrol=${JSON.stringify(enrolDown)} stored=${JSON.stringify(storedDown)} hosts=${JSON.stringify(hostsDown)} popup=${JSON.stringify(popupDown)} settings=${JSON.stringify(settingsDown.slice(0, 80))} site2=${JSON.stringify(site2Down)} page=${JSON.stringify(pageDown)} other=${JSON.stringify(otherDown)} otherHits=${JSON.stringify(otherHits)}`);
+  // Storage reads again: the settings page's "try again" (here, its message) recovers, and
+  // the site verifies as before.
+  await ask({ type: 'test:failLoad', on: false });
+  const retried = (await ask({ type: 'retry' })).r;
+  await go('/');
+  const recovered = await waitFor((x) => verified(x) && x.app === 'ran', 20000);
+  check('once storage reads again, trying again recovers: the site verifies and runs',
+    retried?.ok === true && verified(recovered) && recovered.app === 'ran', `retry=${JSON.stringify(retried)} page=${JSON.stringify(recovered)}`);
+  await ask({ type: 'forget', origin: SITE2 });
 
   // service worker at a non-/sw.js path (F2)
   await go('/sw.html');

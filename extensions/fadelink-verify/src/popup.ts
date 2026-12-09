@@ -4,11 +4,18 @@ declare const browser: any;
 const el = (id: string) => document.getElementById(id)!;
 
 void (async () => {
-  const [tab] = (await browser.tabs.query({ active: true, currentWindow: true })) as { id: number }[];
-  const r = await browser.runtime.sendMessage({ type: 'status', tabId: tab?.id ?? -1 });
+  const [tab] = (await browser.tabs.query({ active: true, currentWindow: true })) as { id: number; url?: string }[];
+  // The tab's address now: a result about another page, or a site no longer enrolled, is not shown.
+  const r = await browser.runtime.sendMessage({ type: 'status', tabId: tab?.id ?? -1, url: tab?.url ?? '' });
+  if (r?.health && !r.health.ok) {
+    el('state').textContent = 'FadeLink Verify could not read its saved sites.';
+    el('state').className = 'bad';
+    el('detail').textContent = `It cannot tell which sites to check, so it holds pages back until it can (${r.health.error}). It tries again every 30 seconds; its settings page can try now.`;
+    return;
+  }
   const t = r?.tab;
   if (!t) {
-    el('state').textContent = 'Not a site FadeLink Verify checks.';
+    el('state').textContent = r?.enrolled ? 'This site is checked, but this page has no result here: reload it to check it.' : 'Not a site FadeLink Verify checks.';
     el('state').className = 'none';
     return;
   }

@@ -24,7 +24,7 @@
  * Once a site is enrolled there is no downgrade: a page without the header, a
  * log that went backwards or forked, a manifest nobody logged — each is blocked.
  *
- * How the bytes are read is the browser's part: `firefox.ts` (webRequest response
+ * How the bytes are read is the browser's part: `background.ts` (Firefox's webRequest response
  * filters) and `chromium.ts` (the debugger's Fetch domain). Both hand this module a
  * response's bytes and a {@link Kind}, and pass on only what it returns.
  */
@@ -49,6 +49,7 @@ import {
   VERIFY_LIMITS,
   fetchCapped,
   witnessPolicyProblem,
+  distinctWitnessCount,
   type LogState,
   type LogView,
   type Trust,
@@ -57,6 +58,7 @@ import {
 } from '../../../packages/core/src/waict/index';
 import { afterDoctype, inlineElements } from '../../../packages/core/src/waict/html';
 import { DEFAULT_SITES } from './sites';
+import { TEST } from './testHooks';
 import { logBundleUrl, logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
 
 export interface SiteProfile {
@@ -111,13 +113,27 @@ export interface Req {
 export interface Platform {
   loadSites(): Promise<SiteRecord[]>;
   saveSites(sites: SiteRecord[]): Promise<void>;
-  setBadge(tabId: number, status: Status): void;
+  /** A tab's badge; null clears it. */
+  setBadge(tabId: number, status: Status | null): void;
   reloadTab(tabId: number): void;
   /** Unregister the origin's service workers and empty its caches. */
   purgeWorkers(origin: string): Promise<void>;
   /** Empty the browser's HTTP cache of the origin's responses (or more: Firefox cannot clear one site's). */
   clearCache(origin: string): Promise<void>;
+  /** The enrolled sites, unreadable at start (`health`), were read after all: start as a healthy start does. */
+  recovered(): void;
 }
+
+/**
+ * Whether the enrolled sites were read from the browser's storage. Until they are, this
+ * verifier does not know which sites to check or what it saw before, so it judges nothing
+ * and SAVES nothing (a save would write a list without the sites it could not read); each
+ * adapter fails closed in its own way (see BROWSERS.md), and the popup and settings say so.
+ */
+export type Health = { ok: true } | { ok: false; error: string; since: string };
+export let health: Health = { ok: true };
+/** Shown on every page held back while the enrolled sites cannot be read. */
+export const UNHEALTHY_MESSAGE = 'FadeLink Verify could not read its saved sites, so it cannot tell which sites to check.';
 
 let P: Platform;
 export const sites = new Map<string, SiteRecord>();
@@ -158,22 +174,76 @@ function trustFor(site: SiteRecord): Trust {
  */
 let saveChain: Promise<void> = Promise.resolve();
 function saveSites(): Promise<void> {
-  const run = saveChain.then(() => P.saveSites([...sites.values()]));
+  const run = saveChain.then(() => {
+    // Never write a list this verifier could not read first: it would drop every site in it.
+    if (!health.ok) throw new Error(`${UNHEALTHY_MESSAGE} Nothing was saved.`);
+    return P.saveSites([...sites.values()]);
+  });
   saveChain = run.catch(() => {});
   return run;
 }
 
-async function loadSites(): Promise<void> {
-  let stored: SiteRecord[] = [];
-  try {
-    stored = await P.loadSites();
-  } catch (err) {
-    record({ event: 'load_failed', err: String(err) }); // the built-in sites still load
+/** A stored list that is not a list of sites is a failure to read it, not an empty list. */
+function checkStored(stored: unknown): SiteRecord[] {
+  if (stored === undefined || stored === null) return [];
+  const site = (p: any) =>
+    p && typeof p === 'object' && typeof p.origin === 'string' && Array.isArray(p.logKeys) && Array.isArray(p.witnessKeys);
+  if (!Array.isArray(stored) || !stored.every(site)) throw new Error('the stored sites are not a list of sites');
+  return stored as SiteRecord[];
+}
+
+const LOAD_ATTEMPTS = 3;
+/** While the sites cannot be read, try again this often (and whenever the settings page asks). */
+const RETRY_MS = 30_000;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Read the stored sites (a few tries: a read can fail once and work the next time). */
+async function loadSites(): Promise<boolean> {
+  let stored: SiteRecord[] | null = null;
+  let error = '';
+  for (let i = 0; i < LOAD_ATTEMPTS && stored === null; i++) {
+    if (i) await pause(200 * i);
+    try {
+      stored = checkStored(await P.loadSites());
+    } catch (err) {
+      error = String(err);
+      record({ event: 'load_failed', attempt: i + 1, err: error });
+    }
+  }
+  if (stored === null) {
+    if (health.ok) {
+      health = { ok: false, error, since: new Date().toISOString() };
+      record({ event: 'unhealthy', err: error });
+    }
+    retryTimer ??= setTimeout(() => {
+      retryTimer = null;
+      void retryLoad();
+    }, RETRY_MS);
+    return false;
   }
   for (const p of [...DEFAULT_SITES, ...stored]) {
     const prev = sites.get(p.origin);
     sites.set(p.origin, { ...p, state: (p as SiteRecord).state ?? prev?.state ?? null });
   }
+  if (!health.ok) record({ event: 'healthy' });
+  health = { ok: true };
+  return true;
+}
+
+/** Try to read the sites again; true once they are read. The adapter's own start runs then. */
+let retrying: Promise<boolean> | null = null;
+export function retryLoad(): Promise<boolean> {
+  if (health.ok) return Promise.resolve(true);
+  retrying ??= loadSites()
+    .then((ok) => {
+      if (ok) P.recovered();
+      return ok;
+    })
+    .finally(() => {
+      retrying = null;
+    });
+  return retrying;
 }
 
 /** Unregister the origin's service workers and empty its caches; a failure is recorded. */
@@ -185,16 +255,49 @@ export async function purgeWorkers(origin: string): Promise<void> {
   }
 }
 
-/** A tab whose page loaded but sent a file that was withheld: its next load shows why. */
-const showOnReload = new Map<number, { reason: string; detail: string }>();
+/** A tab whose page loaded but sent a file that was withheld: its next load of that origin shows why. */
+const showOnReload = new Map<number, { origin: string; reason: string; detail: string }>();
+/**
+ * The origin of the page each tab is navigating to or showing (null: not http(s)), as the
+ * adapters report every top-level navigation (`navigated`). Absent until the first one is
+ * seen (a tab opened before this started).
+ */
+const topOrigin = new Map<number, string | null>();
+
+/**
+ * A top-level navigation in a tab, reported by the adapter as it starts (and again as the
+ * address changes). What this verifier said about another origin's page no longer
+ * describes the tab: the status and its badge are cleared, and a notice waiting for a
+ * reload of that other origin is dropped. A navigation that never completes (a download)
+ * clears them too; the page left showing is then simply not described.
+ */
+export function navigated(tabId: number, url: string): void {
+  if (tabId < 0) return;
+  const origin = originOf(url);
+  topOrigin.set(tabId, origin);
+  const t = tabs.get(tabId);
+  if (t && t.origin !== origin) {
+    tabs.delete(tabId);
+    P.setBadge(tabId, null);
+  }
+  const waiting = showOnReload.get(tabId);
+  if (waiting && waiting.origin !== origin) showOnReload.delete(tabId);
+}
 
 /**
  * Record a block. A page refused as a whole is replaced, there and then, by the
  * notice (onDocument returns it). A file withheld from a page that already loaded
  * leaves that page broken, so the tab is reloaded and the reload shows the notice
  * — the tab stays at the site's address, which is where the person looks.
+ *
+ * A file withheld from ANOTHER site's page (one that loads this site's script, or frames
+ * it) is recorded only: that page is not this site's, so it gets no status or badge from
+ * it and is not reloaded (a reload would load the same file and be refused again).
  */
 export function block(tabId: number, origin: string, reason: string, detail: string, url?: string): void {
+  record({ origin, event: 'blocked', reason, detail, url });
+  const top = topOrigin.get(tabId);
+  if (url && top !== undefined && top !== origin) return;
   const t = tabs.get(tabId) ?? { origin, status: 'tampered' as Status, blocked: [], checkedAt: Date.now() };
   t.status = 'tampered';
   t.reason ??= reason;
@@ -202,9 +305,8 @@ export function block(tabId: number, origin: string, reason: string, detail: str
   if (url) t.blocked.push(url);
   tabs.set(tabId, t);
   P.setBadge(tabId, 'tampered');
-  record({ origin, event: 'blocked', reason, detail, url });
   if (url && tabId >= 0 && !showOnReload.has(tabId)) {
-    showOnReload.set(tabId, { reason, detail });
+    showOnReload.set(tabId, { origin, reason, detail });
     // The refused copy may sit in the browser's cache (a plain fetch() of a script's URL is
     // passive, so it is not read, and the server can give it a long life): empty the cache
     // first, so the site is not kept blocked by bytes its server no longer sends.
@@ -229,13 +331,36 @@ export function notice(origin: string, reason: string, detail: string): Uint8Arr
         `<p>To use the site without checks, open FadeLink Verify from the toolbar and choose <em>Stop checking this site</em>. Only do that if you expected the site to withdraw.</p></main>`,
     );
   }
+  // Too large or too slow: not read whole, so not judged (and not run); not evidence of tampering.
+  const unread = reason === 'too_large' || reason === 'too_slow';
   return encoder.encode(
     `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
       `<title>Blocked by FadeLink Verify</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#b91c1c}</style>` +
       `<main data-fadelink-verify-blocked="${escapeHtml(reason)}"><h1>FadeLink Verify blocked this page</h1>` +
-      `<p>${escapeHtml(origin)} sent code that is not a release its public log vouches for. Nothing it sent was run.</p>` +
+      (unread
+        ? `<p>${escapeHtml(origin)} sent something this verifier could not read whole, so it could not check it. Nothing it sent was run.</p>`
+        : `<p>${escapeHtml(origin)} sent code that is not a release its public log vouches for. Nothing it sent was run.</p>`) +
       `<p><strong>${escapeHtml(reason)}</strong>: ${escapeHtml(detail)}</p>` +
-      `<p>Do not enter anything into this site until it is explained. Its operator, or anyone you trust, can verify what it serves against its public transparency log.</p></main>`,
+      (unread
+        ? `<p>Reloading may help if the connection was slow. If it keeps happening, tell the site's operator.</p></main>`
+        : `<p>Do not enter anything into this site until it is explained. Its operator, or anyone you trust, can verify what it serves against its public transparency log.</p></main>`),
+  );
+}
+
+/**
+ * What a page shows while the enrolled sites cannot be read (`health`): our own page, which
+ * runs nothing. Firefox holds every http(s) page this way, since any could be an enrolled
+ * site's; Chromium's persistent rule keeps blocking the sites enrolled before.
+ */
+export function holdNotice(): Uint8Array {
+  const error = health.ok ? '' : health.error;
+  return encoder.encode(
+    `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
+      `<title>Held back by FadeLink Verify</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#b91c1c}</style>` +
+      `<main data-fadelink-verify-blocked="storage_unavailable"><h1>FadeLink Verify is holding pages back</h1>` +
+      `<p>${escapeHtml(UNHEALTHY_MESSAGE)} Any page could be one of them, so none is shown until it can: nothing this page sent was run.</p>` +
+      `<p><strong>storage_unavailable</strong>: ${escapeHtml(error)}</p>` +
+      `<p>It tries again every 30 seconds. Its settings page (from the toolbar button) can try again now. To browse without it, turn the extension off: the sites you enrolled are then not checked.</p></main>`,
   );
 }
 
@@ -372,14 +497,14 @@ const withPolicy = (p: Extract<Policed, { ok: true }>): Uint8Array =>
  * Integrity-Policy-WAICT-v1 response header (null when absent).
  */
 export async function onDocument(req: { url: string; tabId: number }, header: string | null, bytes: Uint8Array): Promise<Uint8Array> {
+  if (!health.ok) return holdNotice(); // the adapters hold first; this is the backstop
   const origin = originOf(req.url)!;
   const siteAtStart = sites.get(origin)!;
   const tabId = req.tabId;
+  topOrigin.set(tabId, origin);
   const shown = showOnReload.get(tabId);
-  if (shown) {
-    showOnReload.delete(tabId);
-    return notice(origin, shown.reason, shown.detail);
-  }
+  if (shown) showOnReload.delete(tabId);
+  if (shown && shown.origin === origin) return notice(origin, shown.reason, shown.detail);
   tabs.set(tabId, { origin, status: 'checking', blocked: [], checkedAt: Date.now() });
   P.setBadge(tabId, 'checking');
   const refuse = (reason: string, detail: string) => {
@@ -482,6 +607,7 @@ async function sha256b64u(bytes: Uint8Array): Promise<string> {
  * recorded as a block).
  */
 export async function onResponse(req: Req, bytes: Uint8Array): Promise<Uint8Array | null> {
+  if (!health.ok) return null;
   const origin = originOf(req.url)!;
   const path = new URL(req.url).pathname;
   const { verdict, manifest } = judgeResource(req, await sha256b64u(bytes));
@@ -516,6 +642,29 @@ export function onTooLarge(req: Req, maxBytes: number): Uint8Array | null {
 /** The byte limit a verifier reads for a response of this kind. */
 export const byteLimit = (kind: Kind): number => (kind === 'document' ? VERIFY_LIMITS.documentBytes : VERIFY_LIMITS.resourceBytes);
 
+/** How long a response may go without new bytes, and take in all, before it is given up. */
+export const readDeadlines = (): { idleMs: number; totalMs: number } => ({
+  idleMs: TEST?.readIdleMs ?? VERIFY_LIMITS.responseIdleMs,
+  totalMs: TEST?.readTotalMs ?? VERIFY_LIMITS.responseTotalMs,
+});
+
+/** A response that stopped, or trickled, past a deadline: the notice for a page, null for anything else (withheld). */
+export function onTooSlow(req: Req, which: 'idle' | 'total'): Uint8Array | null {
+  const origin = originOf(req.url)!;
+  const { idleMs, totalMs } = readDeadlines();
+  const what = req.kind === 'document' ? 'the page' : new URL(req.url).pathname;
+  const detail =
+    which === 'idle'
+      ? `${what} stopped arriving: too little came in ${idleMs / 1000} s (a verifier reads it whole before passing any of it on)`
+      : `${what} did not arrive in full within ${totalMs / 1000} s (a verifier reads it whole before passing any of it on)`;
+  if (req.kind === 'document') {
+    block(req.tabId, origin, 'too_slow', detail);
+    return notice(origin, 'too_slow', detail);
+  }
+  block(req.tabId, origin, 'too_slow', detail, req.url);
+  return null;
+}
+
 /**
  * The enrolled origin a request is made FROM, if it is loading code from a different
  * origin: `from` is every URL the browser says it comes from (the page, frame or worker
@@ -538,6 +687,7 @@ export function enrolledInitiator(from: readonly (string | undefined)[], target:
 export const WORKER_POLICY = "script-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'";
 
 export async function enrol(p: SiteProfile): Promise<void> {
+  if (!health.ok) throw new Error(`${UNHEALTHY_MESSAGE} Nothing can be added until it can: try again from the settings page.`);
   // Roles checked here, at the edge: a witness key pasted as a log key is named now,
   // not discovered later as a confusing refusal.
   for (const k of p.logKeys) parseRoleKey(k, 'log');
@@ -553,6 +703,13 @@ export async function enrol(p: SiteProfile): Promise<void> {
   });
   if (problem) throw new Error(problem);
   if (p.witnessKeys.length === 0) throw new Error('at least one witness key is required');
+  // Witnesses are counted as SPEC §10 counts them (keys sharing a name, or a key under two
+  // names, are one witness): a requirement the enrolled keys can never meet is refused now.
+  const min = p.minWitnesses ?? MIN_WITNESSES;
+  const witnesses = distinctWitnessCount(p.witnessKeys.map((k) => ({ name: k.split('+')[0]!, keyB64: k.split('+').slice(2).join('+') })));
+  if (min > witnesses)
+    throw new Error(`${min} cosignatures required, but these witness keys belong to ${witnesses} witness${witnesses === 1 ? '' : 'es'}: it could never be met`);
+  accepted.delete(origin); // releases accepted under keys enrolled before vouch for nothing now
   sites.set(origin, { ...p, origin, state: sites.get(origin)?.state ?? null });
   await saveSites();
   await purgeWorkers(origin);
@@ -563,9 +720,18 @@ export async function enrol(p: SiteProfile): Promise<void> {
 export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotten', origin: string) => Promise<void>): Promise<unknown> {
   switch (msg?.type) {
     case 'status': {
+      // What was decided about the page the tab shows NOW: the asker gives the tab's
+      // address, and a status for another origin, or for a site no longer enrolled, is none.
+      if (!health.ok) return { health, tab: null, enrolled: false };
+      const here = typeof msg.url === 'string' ? originOf(msg.url) : null;
       const t = tabs.get(msg.tabId);
-      return { tab: t ? { ...t, manifest: undefined } : null, enrolled: t ? sites.has(t.origin) : false };
+      const current = t && here !== null && t.origin === here && sites.has(here) ? t : null;
+      return { health, tab: current ? { ...current, manifest: undefined } : null, enrolled: here !== null && sites.has(here) };
     }
+    case 'health':
+      return health;
+    case 'retry':
+      return { ok: await retryLoad(), health };
     case 'sites':
       return [...sites.values()].map(({ state, ...p }) => ({ ...p, logSize: state?.size ?? null }));
     case 'enrol': {
@@ -574,7 +740,9 @@ export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotte
       return { ok: true };
     }
     case 'forget':
+      if (!health.ok) throw new Error(`${UNHEALTHY_MESSAGE} Nothing can be removed until it can.`);
       sites.delete(msg.origin);
+      forgetOrigin(msg.origin);
       await saveSites();
       await after?.('forgotten', msg.origin);
       return { ok: true };
@@ -587,7 +755,20 @@ export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotte
 
 export const forgetTab = (tabId: number): void => {
   tabs.delete(tabId);
+  topOrigin.delete(tabId);
+  showOnReload.delete(tabId);
 };
+
+/** A site no longer enrolled: nothing said about it stays on show, and nothing accepted for it vouches. */
+function forgetOrigin(origin: string): void {
+  for (const [id, t] of tabs) {
+    if (t.origin !== origin) continue;
+    tabs.delete(id);
+    P.setBadge(id, null);
+  }
+  for (const [id, w] of showOnReload) if (w.origin === origin) showOnReload.delete(id);
+  accepted.delete(origin);
+}
 
 /**
  * Until the enrolled sites and their stored log anchors are loaded, nothing is judged
@@ -596,11 +777,17 @@ export const forgetTab = (tabId: number): void => {
  */
 export let loaded = false;
 let readyPromise: Promise<void> | null = null;
+/**
+ * Load the sites. `ready` settles either way, so nothing waits for ever: the adapters then
+ * read `health`, and while it is not ok they fail closed (and the engine judges nothing).
+ */
 export function start(platform: Platform): Promise<void> {
   P = platform;
-  readyPromise ??= loadSites().finally(() => {
-    loaded = true;
-  });
+  readyPromise ??= loadSites()
+    .then(() => {})
+    .finally(() => {
+      loaded = true;
+    });
   return readyPromise;
 }
 export const purgeAll = async (): Promise<void> => {

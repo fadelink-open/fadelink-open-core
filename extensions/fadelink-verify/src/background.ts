@@ -4,19 +4,25 @@
  *
  *   - every response from an enrolled site that is a page, a frame or code is read as
  *     it arrives (webRequest.filterResponseData, which only Firefox has), within a byte
- *     limit, and only what the engine returns is passed on;
+ *     limit and two deadlines, and only what the engine returns is passed on;
  *   - code from ANOTHER origin, asked for by an enrolled page, frame or worker, is
  *     cancelled before it is sent;
  *   - a service worker's script is refused at any path: what a worker serves never
  *     passes through this filter (measured in Firefox 157 for /sw.js; refusal at any
  *     path, via the Service-Worker request header, is exercised in Firefox 140.7 ESR by
  *     tests/browser/, with a negative control);
- *   - every script from an enrolled site carries the worker policy as a header.
+ *   - every script from an enrolled site carries the worker policy as a header;
+ *   - if the enrolled sites cannot be read from storage (`E.health`), Firefox keeps no
+ *     other record of which sites they are, so EVERY http(s) page is held behind a notice
+ *     and code is refused, until they can be read (retried every 30 s, and from the
+ *     settings page). Tabs already open are reloaded into that state, as an enrolled
+ *     site's tabs are at a healthy start: a page that loaded before this was not checked.
  */
 import { ByteBudget } from '../../../packages/core/src/waict/index';
 import { isServiceWorkerScript } from '../../../packages/core/src/waict/wellknown';
 import * as E from './engine';
 import type { Kind, Req, Status } from './engine';
+import { FAIL_LOAD_KEY, TEST } from './testHooks';
 
 // Firefox's WebExtension API, untyped here to keep the extension free of
 // dependencies; every use below is checked by the end-to-end suite.
@@ -32,12 +38,19 @@ const reqOf = (d: any): Req => ({ url: d.url, tabId: d.tabId, kind: kindOf(d.typ
 const fromExtension = (d: { originUrl?: string; documentUrl?: string }) =>
   (d.originUrl ?? '').startsWith('moz-extension:') || (d.documentUrl ?? '').startsWith('moz-extension:');
 
-/** Every listener waits for this: the enrolled sites and their log anchors, loaded. */
+/** Tabs holding a page back while the sites cannot be read: reloaded once they can. */
+const held = new Set<number>();
+
+/** Every listener waits for this: the enrolled sites and their log anchors, loaded (or not: `E.health`). */
 const ready = E.start({
-  loadSites: async () => ((await browser.storage.local.get('sites')).sites ?? []),
+  loadSites: async () => {
+    const got = await browser.storage.local.get(TEST?.storageSwitch ? ['sites', FAIL_LOAD_KEY] : 'sites');
+    if (TEST?.storageSwitch && got[FAIL_LOAD_KEY]) throw new Error('storage could not be read (test switch)');
+    return got.sites;
+  },
   saveSites: (sites) => browser.storage.local.set({ sites }) as Promise<void>,
-  setBadge(tabId: number, status: Status) {
-    const [text, color] = status === 'verified' ? ['✓', '#15803d'] : status === 'tampered' ? ['!', '#b91c1c'] : ['…', '#6b7280'];
+  setBadge(tabId: number, status: Status | null) {
+    const [text, color] = status === null ? ['', '#6b7280'] : status === 'verified' ? ['✓', '#15803d'] : status === 'tampered' ? ['!', '#b91c1c'] : ['…', '#6b7280'];
     browser.browserAction.setBadgeText({ tabId, text }).catch(() => {});
     browser.browserAction.setBadgeBackgroundColor({ tabId, color }).catch(() => {});
   },
@@ -46,6 +59,7 @@ const ready = E.start({
   // Firefox cannot clear one site's HTTP cache (the hostnames filter does not reach it), so a
   // refused file clears all of it. Only then: never at start or enrolment.
   clearCache: () => browser.browsingData.removeCache({}),
+  recovered: () => void startUp(),
 });
 
 /** Request types that run code or carry a document. */
@@ -60,8 +74,34 @@ const CROSS_ORIGIN_REFUSED = new Set(['script', 'sub_frame', 'object', 'xslt']);
 const enrolledInitiator = (d: any, target: string | null): string | null =>
   E.enrolledInitiator([d.originUrl, d.documentUrl, ...((d.frameAncestors ?? []) as { url?: string }[]).map((a) => a.url)], target);
 
+/**
+ * While the enrolled sites cannot be read: a page is replaced by the notice as its response
+ * starts (its own bytes are never passed on), code and frames are refused, and passive
+ * loads (which could only come from a page not held, such as this extension's own) pass.
+ */
+function hold(d: any): object {
+  if (d.type === 'main_frame') {
+    held.add(d.tabId);
+    let filter: any;
+    try {
+      filter = browser.webRequest.filterResponseData(d.requestId);
+    } catch {
+      return { cancel: true };
+    }
+    filter.onstart = () => {
+      filter.write(E.holdNotice());
+      filter.close();
+    };
+    filter.onerror = () => {};
+    return {};
+  }
+  return kindOf(d.type) === 'passive' ? {} : { cancel: true };
+}
+
 function onBeforeRequest(d: any): object {
   if (fromExtension(d)) return {};
+  if (d.type === 'main_frame') E.navigated(d.tabId, d.url);
+  if (!E.health.ok) return hold(d);
   const origin = E.originOf(d.url);
   // Code from ANOTHER origin, asked for by an enrolled page, frame or worker, runs code no
   // log vouches for (and a path-only manifest cannot list it): refused, at any depth. The
@@ -90,15 +130,24 @@ function onBeforeRequest(d: any): object {
     E.record({ origin, event: 'unfilterable', type: d.type, url: d.url, err: String(err) });
     return req.kind === 'passive' ? {} : { cancel: true };
   }
-  // Buffer to verify before releasing — but never without bound (audit finding 3).
+  // Buffer to verify before releasing — but never without bound (audit finding 3), in
+  // bytes or in time: a response that stops or trickles is given up at a deadline.
   const budget = new ByteBudget(E.byteLimit(req.kind));
-  let tooLarge = false;
-  filter.ondata = (e: { data: ArrayBuffer }) => {
-    if (tooLarge || budget.push(new Uint8Array(e.data))) return;
-    // Over budget: fail closed at once — stop buffering, pass none of it through.
-    tooLarge = true;
+  const { idleMs, totalMs } = E.readDeadlines();
+  let done = false; // answered and closed: later events do nothing
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  let total: ReturnType<typeof setTimeout> | undefined;
+  const finish = () => {
+    done = true;
+    clearTimeout(idle);
+    clearTimeout(total);
+  };
+  /** Answer now with what the engine says (a notice for a page, nothing for a file), and close. */
+  const giveUp = (answer: () => Uint8Array | null) => {
+    if (done) return;
+    finish();
     try {
-      const out = E.onTooLarge(req, budget.maxBytes);
+      const out = answer();
       if (out) filter.write(out);
     } catch (err) {
       E.record({ origin, event: 'error', url: d.url, err: String(err) });
@@ -106,9 +155,26 @@ function onBeforeRequest(d: any): object {
       filter.close();
     }
   };
-  filter.onerror = () => E.record({ origin, event: 'filter_error', type: d.type, url: d.url, err: filter.error });
+  const tooSlow = (which: 'idle' | 'total') => giveUp(() => E.onTooSlow(req, which));
+  filter.onstart = () => {
+    idle = setTimeout(() => tooSlow('idle'), idleMs);
+    total = setTimeout(() => tooSlow('total'), totalMs);
+  };
+  filter.ondata = (e: { data: ArrayBuffer }) => {
+    if (done) return;
+    clearTimeout(idle);
+    idle = setTimeout(() => tooSlow('idle'), idleMs);
+    if (budget.push(new Uint8Array(e.data))) return;
+    // Over budget: fail closed at once — stop buffering, pass none of it through.
+    giveUp(() => E.onTooLarge(req, budget.maxBytes));
+  };
+  filter.onerror = () => {
+    finish();
+    E.record({ origin, event: 'filter_error', type: d.type, url: d.url, err: filter.error });
+  };
   filter.onstop = async () => {
-    if (tooLarge) return; // already answered and closed
+    if (done) return; // already answered and closed
+    finish();
     const bytes = budget.bytes();
     try {
       if (req.kind === 'document') {
@@ -154,6 +220,11 @@ function onScriptHeaders(d: any): object {
 
 function onHeadersReceived(d: any): object {
   if (d.type !== 'main_frame' || fromExtension(d)) return {};
+  if (!E.health.ok) {
+    // A held page is our notice, whatever the response was: shown as a page, not saved as a file.
+    const keep = (d.responseHeaders as { name: string }[]).filter((x) => !/^(content-type|content-disposition|content-length)$/i.test(x.name));
+    return { responseHeaders: [...keep, { name: 'Content-Type', value: 'text/html; charset=utf-8' }] };
+  }
   const origin = E.originOf(d.url);
   if (!origin || !E.sites.has(origin)) return {};
   const h = (d.responseHeaders as { name: string; value?: string }[]).find((x) => x.name.toLowerCase() === 'integrity-policy-waict-v1');
@@ -161,8 +232,23 @@ function onHeadersReceived(d: any): object {
   return {};
 }
 
-browser.runtime.onMessage.addListener((msg: any) => E.onMessage(msg));
-browser.tabs.onRemoved.addListener((tabId: number) => E.forgetTab(tabId));
+/** The popup's and settings page's questions, once the sites are loaded (or known not to be). */
+browser.runtime.onMessage.addListener(async (msg: any) => {
+  await ready;
+  if (TEST?.storageSwitch && msg?.type === 'test:failLoad') {
+    await (msg.on ? browser.storage.local.set({ [FAIL_LOAD_KEY]: true }) : browser.storage.local.remove(FAIL_LOAD_KEY));
+    return { ok: true };
+  }
+  return E.onMessage(msg);
+});
+browser.tabs.onRemoved.addListener((tabId: number) => {
+  E.forgetTab(tabId);
+  held.delete(tabId);
+});
+// The address a tab shows, as it changes (any scheme; http(s) navigations are seen as they start, above).
+browser.tabs.onUpdated.addListener((tabId: number, change: { url?: string }) => {
+  if (change.url !== undefined) E.navigated(tabId, change.url);
+});
 
 /**
  * Every listener waits for the enrolled sites to load (`ready`). Firefox lets a blocking
@@ -182,11 +268,32 @@ browser.webRequest.onHeadersReceived.addListener(afterLoad(onHeadersReceived), {
 ]);
 browser.webRequest.onHeadersReceived.addListener(afterLoad(onScriptHeaders), { urls: ['http://*/*', 'https://*/*'], types: ['script'] }, ['blocking', 'responseHeaders']);
 
-// Start: once the sites are loaded, unregister their workers and reload their open tabs —
-// a page opened before this extension started was not checked.
-void ready.then(async () => {
-  await E.purgeAll();
+/** The toolbar button for every tab: the sites could not be read, or the normal look. */
+function showHealth(): void {
+  const ok = E.health.ok;
+  browser.browserAction.setBadgeText({ text: ok ? '' : '!' }).catch(() => {});
+  browser.browserAction.setBadgeBackgroundColor({ color: '#b91c1c' }).catch(() => {});
+  browser.browserAction.setTitle({ title: ok ? 'FadeLink Verify' : `FadeLink Verify: ${E.UNHEALTHY_MESSAGE} Pages are held back.` }).catch(() => {});
+}
+
+/**
+ * Start (and start again once the sites can be read after all): unregister their workers
+ * and reload their open tabs — a page opened before this extension started was not
+ * checked — and every tab held back meanwhile. Unable to read them, reload every http(s)
+ * tab, so each is held.
+ */
+async function startUp(): Promise<void> {
+  showHealth();
   const open = (await browser.tabs.query({})) as { id: number; url?: string }[];
-  for (const t of open) if (t.url && E.sites.has(E.originOf(t.url) ?? '')) browser.tabs.reload(t.id).catch(() => {});
+  if (!E.health.ok) {
+    for (const t of open) if (E.originOf(t.url ?? '')) browser.tabs.reload(t.id).catch(() => {});
+    E.record({ event: 'started', health: E.health });
+    return;
+  }
+  await E.purgeAll();
+  for (const t of open) if (held.has(t.id) || (t.url && E.sites.has(E.originOf(t.url) ?? ''))) browser.tabs.reload(t.id).catch(() => {});
+  held.clear();
   E.record({ event: 'started', sites: [...E.sites.keys()] });
-});
+}
+
+void ready.then(startUp);

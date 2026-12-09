@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.18.0-draft)
+# Security review — FadeLink Open Core (v0.19.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -15,7 +15,7 @@ independent third-party cryptographic audit the project still needs (that is the
 fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). Local models and a SAST tool
 are a cheap extra sweep, **not** an audit, and "ran a local red-team" must never become
 "passed a red-team" in the README or LOI. First dated 2026-12-08; updated 2026-12-09
-for v0.17.0 and v0.18.0. Against the `waict-wg` drafts at upstream commit `174a2d5` (still the latest
+for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0. Against the `waict-wg` drafts at upstream commit `174a2d5` (still the latest
 on 2026-12-09).
 
 ## Threat model
@@ -30,7 +30,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **551 tests** (v0.18.0; 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
+- **561 tests** (v0.19.0; 551 at v0.18.0, 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
   §10 decision vectors that the reference and a second implementation (same author, no
   shared code) both satisfy;
   the C2SP tlog-witness status rules and a witness over real HTTP; the withdrawal rules
@@ -68,10 +68,10 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   upgrade (each fails with its guard disabled), for the withdrawal (without the newest-only
   rule exactly the replay check fails, 28/29; without step 8 both withdrawal checks fail,
   27/29); and an in-harness fresh-profile control for B2. Since v0.17 it also opens the
-  built Tamper Lab from `file://` and checks every card's verdict. 35 checks since v0.18,
-  in Firefox 140.7.0 ESR.
-- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 36 checks,
-  all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
+  built Tamper Lab from `file://` and checks every card's verdict. 40 checks since v0.19
+  (35 at v0.18), in Firefox 140.7.0 ESR.
+- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 41 checks since v0.19
+  (36 at v0.18), all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
   See *Chromium (v0.18)*.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
   since v0.15.0) — see *Log scaling*.
@@ -350,6 +350,60 @@ above. Not tested: an update of the extension (an extension loaded with
 `--load-extension` does not come back from `chrome.runtime.reload()` in headless Chrome
 for Testing), prerendering, tabs restored after a browser restart, an attach that fails,
 the bar's cancel button, and branded Chrome, Edge or Brave.
+
+## Third outside review (fixed in v0.19.0)
+
+A third outside report (again not a formal audit), on v0.18.0-draft, listed three issues
+and a deployment default to change, then what it still found needed for readiness. Each issue was first shown on
+v0.18.0-draft's own code, in Firefox and in Chromium, by the check that now guards it (the
+old adapters given only the test build's storage switch). The negative control's output is
+in the Evidence column. Nothing found lets a tampered file run on a page that was checked;
+O1 let a site's pages run *unchecked*.
+
+| # | Found | Impact | Fix | Evidence |
+|---|---|---|---|---|
+| O1 (high) | If reading the saved sites failed at start, the engine logged it and went on with an empty list. Firefox then passed every request; Chromium rewrote its block rule from the empty list, removing it. The next enrolment or forget saved the short list over the stored one. Separately, Firefox answered the settings page before the sites were loaded | one failed read and an enrolled site's pages ran unchecked until a restart that read storage, and any change made meanwhile lost the other sites for good | an unhealthy state: nothing judged, saved or enrolled until the sites are read (retried every 30 s and from the settings page), and the person told in the toolbar, popup and settings page. Chromium keeps the rule as the browser kept it, so the sites enrolled before stay blocked; Firefox, with no other record of them, holds every http(s) page. Firefox's messages wait for the load | a check in both browsers: a site enrolled through the settings page, then a restart with the read failing; then recovery. On v0.18.0-draft: that site's page ran (its trace reached the other server) in both, Chromium's rule no longer named it, and an enrolment during the failure left storage without it |
+| O2 (medium) | The popup asked about a tab by its id only, and the engine returned its last result for that tab; nothing reported top-level navigations | after a tab moved to another site, the popup still said the previous site was verified | the popup sends the tab's address; a result is given only for that origin, while the site is enrolled. The adapters report each navigation: another origin's result, badge and waiting notice are cleared; forgetting a site clears its results. A file withheld from another site's page no longer badges or reloads that tab | a check in both browsers (moved to another origin: no result, even asked with the old address; moved to a refused page of the same site: "tampered"); unit tests. On v0.18.0-draft: "verified" for the old site after the move, in both |
+| O3 (medium) | Neither adapter had a deadline for reading a response, which it holds whole before passing on | a response that stopped half-way held a page or file with no end and no explanation (availability; nothing passed unread) | 30 s idle and 5 min in all, then a `too_slow` notice for a page ("could not be read whole", not tampering) or the file withheld. Chromium answers a read only once it has the size asked for or the end, so it reads 64 KiB at a time and its idle limit means less than 64 KiB in 30 s | a check in both browsers with test deadlines (4 s, 10 s), Chromium reading 64 KiB at a time as released: a stalled file and page, a trickling file, each by the right deadline, and a slow file within both that still runs. On v0.18.0-draft: 13 s after a file stalled, nothing had been given up, in both |
+| O4 (deployment) | The settings form sent no minimum, so a site enrolled there needed one witness | one compromised witness could show a first-time visitor a private history | "Cosignatures required" starts at 2; 1 must be chosen. A number the witness keys could never give (counted as SPEC §10 counts witnesses) is refused. `docs/RUN_A_WITNESS.md` explains independence, out-of-band key distribution and rotation. The library default stays 1: it decides verdicts for sites already enrolled and for the vectors | a check in both browsers (2 is offered, refused with one witness key, 1 chosen enrols); unit tests |
+
+**Found by the new checks**, fixed in the same version:
+
+| Found | Impact | Fix | Evidence |
+|---|---|---|---|
+| The Chromium build's popup and settings page used the browser's own `browser` when there was one (Chromium 144 and Chrome for Testing 156 both have it), and that returns the worker's errors as values, not as failures | in Chromium, an enrolment the engine refused (a bad key, a policy that would fail open, a threshold the keys cannot meet) read "Added" while nothing was enrolled; other errors were lost | they always use the build's own shim, which turns those errors back into failures | the settings check in Chromium. On v0.18.0-draft, in both: an `ftp://` origin submitted in the settings page read "Added. Reload the site's tabs.", the worker's reply was the error as a value, and the site list was unchanged |
+| The first cut of O3's Chromium reader asked for 1 MiB per read | an honest file arriving slower than about 280 kbit/s would have been given up as stopped | 64 KiB reads | the slow-file control failed; fixed before any release |
+
+**Found by the new checks, known, left for a later version.** After a crash of the
+Chromium worker, the restart reloads every tab showing an enrolled site, and a file
+refused from the page loaded before the crash asks for a reload too. When the two loads
+overlap, the first can take the waiting notice and then be replaced by the second, which
+is checked as usual: the file is still refused and never runs, but the page comes back
+without saying that a file was withheld. v0.18.0-draft also removed the notice on its
+first use. How often depends on how long the refused file takes to read: under load the
+crash check hit it 2 or 3 times in 6 while a test build read 4 bytes at a time (a 100-byte
+file took about 25 reads), and 0 times in 18 with the release's 64 KiB reads, as
+v0.18.0-draft did (0 in 18). Because this version asks for 64 KiB per read where v0.18
+asked for 1 MiB, a refused file between 64 KiB and 1 MiB now takes several reads, which
+widens the window a little for such files. Removing the notice only once a load that was
+given it has committed (the browser's navigation events) would close it; that is on the
+roadmap. A first attempt in this round, removing it only after the requested reload had
+started, did not help (3 failures in 6) and was taken out.
+
+**Still needed for readiness, as the report listed: documented, not closed.** A first visit still reads
+the whole log (`ROADMAP.md`, "Bounded first contact", with measurements); no independent
+security review has been done (below, and `SECURITY.md`); the extension covers desktop
+Firefox and Chromium only, through the debugger in Chromium (`docs/BROWSERS.md`). Trust
+operations, the fourth, are now written down in `docs/RUN_A_WITNESS.md`: what makes
+witnesses independent (which the verifier cannot check), getting keys to visitors by a
+route the site's server does not control, and rotating them. They remain the operators'
+work, not something the code can do.
+
+**Limits.** The storage failure is injected by a test build's switch, after a real
+enrolment, not by a real storage fault. The release's deadlines (30 s, 5 min) are not
+what the browser checks run with (4 s and 10 s); its read size is. Firefox holding every
+page while it cannot read its sites is a real cost, chosen over letting enrolled sites
+through.
 
 ## Documented gaps — NOT fixed here (by design)
 

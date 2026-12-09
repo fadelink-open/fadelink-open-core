@@ -15,6 +15,13 @@
  *     most 256 leaves (a leaf that parses is under 2.2 KB, so < 0.6 MB) → 1 MiB, and at
  *     most 32 of them (8,192 new entries) per check, the same 32 MiB in all; further
  *     behind than that, it reads the whole list as on first contact.
+ *   - a page or a file the browser is loading is read whole before any of it is passed
+ *     on, so a response that stops, or trickles, would hold the page with no end. Two
+ *     deadlines bound it: nothing more for 30 s (in Chromium, which hands the body over in
+ *     reads, less than one 64 KiB read), or not complete within 5 minutes (a
+ *     16 MiB page or a 64 MiB file still arrives at under 0.5 Mbit/s or 1.8 Mbit/s).
+ *     This is about failing clearly, not integrity: a server can always stall its own
+ *     page, and nothing it sends is passed on unread either way.
  */
 import { concatBytes } from './encoding';
 
@@ -29,6 +36,8 @@ export const VERIFY_LIMITS = {
   maxEntryBundles: 32,
   documentBytes: 16 * MiB,
   resourceBytes: 64 * MiB,
+  responseIdleMs: 30_000,
+  responseTotalMs: 300_000,
 } as const;
 
 /** Accumulates chunks up to a byte budget; once over, it drops everything and stays over. */

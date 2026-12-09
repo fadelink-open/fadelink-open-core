@@ -4,6 +4,45 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.19.0-draft
+Fixes from an outside review of v0.18.0-draft (`SECURITY_REVIEW.md`, "Outside review of
+v0.18.0-draft"), each shown first to fail on v0.18.0-draft and now checked in Firefox and
+Chromium.
+- **Unreadable saved sites no longer turn checking off.** If the extension cannot read its
+  enrolled sites at start, it judges nothing, saves nothing and enrols nothing (before, it
+  went on with an empty list: the sites ran unchecked, Chromium dropped its block rule,
+  and the next enrolment saved over the stored list). It retries every 30 seconds and
+  from the settings page, and says so in the toolbar, popup and settings page. Chromium
+  keeps blocking the sites enrolled before; Firefox, which keeps no other record of them,
+  holds every page until the sites can be read (`docs/BROWSERS.md`). Firefox also no
+  longer answers the settings page before the sites are loaded.
+- **The popup describes only the page a tab shows now.** It sends the tab's address, and
+  a result is shown only for that origin while the site is still enrolled; navigating to
+  another origin, or forgetting the site, clears the result and the badge. A file withheld
+  from another site's page no longer badges or reloads that tab.
+- **Read deadlines.** A page or file that stops arriving (30 seconds; in Chromium, less
+  than one 64 KiB read in that time) or is not complete within 5 minutes is given up: a
+  page gets a notice (`too_slow`, "could not be read whole", not tampering), a file is
+  withheld. `VERIFY_LIMITS.responseIdleMs` and `responseTotalMs`.
+- **Two cosignatures by default in the settings page.** "Cosignatures required" starts at
+  2; 1 must be chosen. A number the enrolled witness keys could never give (counted as
+  SPEC §10 counts witnesses) is refused at enrolment. `docs/RUN_A_WITNESS.md` now says
+  what makes witnesses independent and how log and witness keys reach visitors and are
+  rotated. The library default (`MIN_WITNESSES = 1`) is unchanged: it decides the verdict
+  for sites already enrolled and for the vectors.
+- **Found by the new checks, fixed:** in Chromium the settings page and popup used the
+  browser's own `browser` when it provides one (Chromium 144 and Chrome for Testing 156
+  both do), which returns the worker's errors as values: a refused enrolment read "Added"
+  and nothing was enrolled. They now always use the build's own shim.
+- **Found by the new checks, known, left for a later version:** after a crash of the
+  Chromium worker, a file refused while the restart's own reload of the tab is under way
+  can leave no notice: that load takes the waiting notice, then the reload the refusal
+  asked for replaces it. The file is still refused and nothing runs; the person may not
+  be told. v0.18 behaves the same (`SECURITY_REVIEW.md`).
+- **Test builds** (`build.mjs --test '<json>'`): shorter read deadlines and a switch
+  that makes loading the saved sites fail, for the browser suite. A
+  release build has none of it.
+
 ## v0.18.0-draft
 Witnesses use C2SP's post-quantum cosignature, the extension runs in Chromium too, and
 the whole open core had a red team.
