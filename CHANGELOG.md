@@ -50,8 +50,11 @@ the whole open core had a red team.
   tested in 144 and 156), through `chrome.debugger` (`src/chromium.ts`), with the same
   decisions as in Firefox, which now live in `src/engine.ts`. A `declarativeNetRequest`
   rule blocks the enrolled sites in every tab the debugger is not attached to; in
-  attached tabs every response is paused and read before the page gets it. It shows a debugging bar while it runs. Build it with
-  `npm run build:verify:chromium`, test it with `npm run test:browser:chromium` (34
+  attached tabs every response is paused and read before the page gets it. The rule
+  matches the hosts with their subdomains, on any scheme or port; a tab navigating to
+  any of those is attached, and what is not of an enrolled origin loads unread. It shows
+  a debugging bar while it runs. Build it with
+  `npm run build:verify:chromium`, test it with `npm run test:browser:chromium` (36
   checks in Chromium 144 and Chrome for Testing 156). `docs/BROWSERS.md` covers every
   browser: Safari, the browsers on iOS and Chrome on Android cannot run it.
 - **A cached copy no longer keeps a site blocked** (red team R8). A script's address
@@ -62,8 +65,10 @@ the whole open core had a red team.
 - The browser harness is `tests/browser/extension.ts` (was `firefox-extension.ts`) and
   runs either browser. New checks: a shared worker, which belongs to no tab, runs when
   listed and never runs when tampered; the cache, as above; a script from the same host
-  on another port never loads; and in Chromium, the extension crashing while a checked
-  page loads a tampered script. Firefox 33 checks.
+  on another port never loads; a subdomain of an enrolled host loads as an ordinary site;
+  the enrolled origin written with a user name (`http://u:p@host/`) is checked; and in
+  Chromium, the extension crashing while a checked page loads a tampered script. Firefox
+  35 checks.
 - Policy vectors 71 → 83 (the pairing rule, a key with a stale and a fresh line, entries
   that are not a list, the leaf size bound); ML-DSA-44 in the CBOM; Firefox with an
   ML-DSA-44 witness.

@@ -17,7 +17,7 @@ self-contained page that makes no network requests. To run it from this checkout
 offline: `npm run lab`, then open the `file://` link it prints.
 
 > **Status: early, pre-1.0.** It works end to end and is tested by 551 tests and in real
-> browsers (Firefox, 33 checks; Chromium and Chrome for Testing, 34 each), but it has not
+> browsers (Firefox, 35 checks; Chromium and Chrome for Testing, 36 each), but it has not
 > had an independent security review, and no site depends on it yet. In Chromium it works
 > through the browser's debugger, which shows a bar while it runs; Safari and the browsers
 > on iOS cannot run it. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser. The

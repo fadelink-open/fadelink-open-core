@@ -182,6 +182,8 @@ interface Session {
   /** Navigate the page and wait for it to load (or fail). */
   navigate: (url: string) => Promise<void>;
   close: () => Promise<void>;
+  /** Open `url` in a new tab, evaluate `expression` there once it has loaded (or failed), close the tab. */
+  inNewTab: (url: string, expression: string) => Promise<string>;
   /** Chromium only: stop the extension's service worker (as a crash would); wait for it to start again. */
   extension?: { stop: () => Promise<void>; ready: () => Promise<void>; evidence: () => Promise<Array<Record<string, unknown>>> };
 }
@@ -224,6 +226,16 @@ async function launchFirefox(profile: string, ext: string): Promise<Session> {
     evaluate: async (expression) => (await bidi('script.evaluate', { expression, target: { context }, awaitPromise: false })).result.value,
     navigate: async (url) => { await bidi('browsingContext.navigate', { context, url, wait: 'complete' }); },
     close: () => closeBrowser(() => bidi('browser.close'), ws),
+    inNewTab: async (url, expression) => {
+      const tab = (await bidi('browsingContext.create', { type: 'tab' })).context;
+      try {
+        await bidi('browsingContext.navigate', { context: tab, url, wait: 'complete' }).catch(() => {}); // a blocked load fails
+        await sleep(500);
+        return (await bidi('script.evaluate', { expression, target: { context: tab }, awaitPromise: false })).result.value;
+      } finally {
+        await bidi('browsingContext.close', { context: tab }).catch(() => {});
+      }
+    },
   };
 }
 
@@ -299,6 +311,22 @@ async function launchChromium(profile: string, ext: string): Promise<Session> {
       }
     },
     close: () => closeBrowser(() => cdp('Browser.close'), ws),
+    inNewTab: async (url, expression) => {
+      const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
+      try {
+        const { sessionId: tab } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+        await cdp('Page.navigate', { url }, tab).catch(() => {});
+        await sleep(2500); // a first navigation to an enrolled site is blocked, attached and loaded again
+        for (let i = 0; i < 40; i++) {
+          const r = await cdp('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true }, tab).catch(() => null);
+          if (r?.result?.value === 'complete') break;
+          await sleep(250);
+        }
+        return (await cdp('Runtime.evaluate', { expression, returnByValue: true }, tab)).result.value;
+      } finally {
+        await cdp('Target.closeTarget', { targetId }).catch(() => {});
+      }
+    },
     extension: {
       // (chrome.runtime.reload() would be the update case, but a --load-extension extension
       // does not come back from it in headless Chrome for Testing.)
@@ -508,6 +536,13 @@ async function main() {
   await go('/');
   let s = await waitFor((x) => verified(x) && x.app === 'ran');
   check('honest page is verified and runs', verified(s) && s.h1 === 'verified-page' && s.inline === 'ran' && s.app === 'ran', JSON.stringify(s));
+  // A subdomain of an enrolled host is another origin, not enrolled: in a fresh tab it loads
+  // as an ordinary site, unchecked and not blocked (Chromium's block rule once matched every
+  // subdomain of an enrolled host, and a subdomain is never attached, so it stayed blocked).
+  // `*.localhost` is loopback in both browsers.
+  const sub = JSON.parse(await S.inNewTab(`http://sub.localhost:${sitePort}/`, STATE)) as Record<string, string | null>;
+  check('a subdomain of an enrolled host (not enrolled itself) loads in a new tab as an ordinary site, neither blocked nor checked',
+    sub.h1 === 'verified-page' && !sub.blocked && !sub.csp && sub.app === 'ran', JSON.stringify(sub));
   if (CHROMIUM_RUN) {
     // The extension's service worker stops (a crash) while a tab of an enrolled site is open:
     // the tab's allow rule outlives it. A listed script with tampered bytes, which the page
@@ -541,6 +576,22 @@ async function main() {
         kept.at(-1) === 1 && verified(again) && again.app === 'ran',
       `kept=${JSON.stringify(kept)} refused=${JSON.stringify(refused)} signalWorks=${signalWorks} otherHits=${JSON.stringify(otherHits)} during=${JSON.stringify(during)} tampered=${JSON.stringify(tampered)} again=${JSON.stringify(again)}`);
   }
+
+  // The enrolled origin written with a user name (`http://u:p@host/`): the address no longer
+  // starts with the origin, but its page is the enrolled site's. A tampered "/" there must be
+  // read and blocked in a fresh tab. A run would leave a trace on the other server; the
+  // control is the same page on the subdomain (not enrolled), which runs and leaves one.
+  docOverride = `<!doctype html><html><body><h1>tampered</h1><script>new Image().src = "${OTHER}/ran-" + location.hostname</script></body></html>`;
+  otherHits.length = 0;
+  await S.inNewTab(`http://sub.localhost:${sitePort}/`, 'document.title');
+  for (let i = 0; i < 20 && !otherHits.includes('/ran-sub.localhost'); i++) await sleep(100);
+  const traceWorks = otherHits.includes('/ran-sub.localhost');
+  const withUser = JSON.parse(await S.inNewTab(`http://u:p@localhost:${sitePort}/`, STATE)) as Record<string, string | null>;
+  await sleep(500);
+  docOverride = null;
+  check('the enrolled origin written with a user name (http://u:p@host/) is checked in a new tab: a tampered page there is blocked and never runs',
+    traceWorks && !otherHits.includes('/ran-localhost') && withUser.blocked === 'no_manifest_match',
+    `traceWorks=${traceWorks} otherHits=${JSON.stringify(otherHits)} tab=${JSON.stringify(withUser)}`);
 
   // modified "/" (V1)
   docOverride = '<!doctype html><html><body><form action="/collect"><input name="passphrase"></form></body></html>';

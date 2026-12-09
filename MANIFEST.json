@@ -19,7 +19,7 @@
     },
     {
       "path": "extensions/fadelink-verify/manifest.json",
-      "sha256": "9d98debf44a40efb44ec90555264697d2bc196d415b4f22fd3842d76cc567846"
+      "sha256": "6aefd027954abc0eaaee950ebb3debb140533573e1019dfaeaa2473dfff742f7"
     },
     {
       "path": "extensions/fadelink-verify/options.html",
@@ -395,7 +395,7 @@
     },
     {
       "path": "site/lab/template.html",
-      "sha256": "183ae8c0f1094b1efdd1daff55264fd3dd0db6663a2cb6b6ed0b025383ebb693"
+      "sha256": "5983da908dfd73594457cca6f3846eee13783320c2b52d7569c81522d3864a8e"
     },
     {
       "path": "scripts/build-lab.ts",
@@ -475,15 +475,15 @@
     },
     {
       "path": "extensions/fadelink-verify/manifest.chromium.json",
-      "sha256": "e918be78f73677f837ec14fad4e7e83f3c6c57f6e90a4fba860a7d20b5253c80"
+      "sha256": "ba5c11eb8b35b227486c6aca4129a08ab2f6c602e90819c3303181a3734401a1"
     },
     {
       "path": "extensions/fadelink-verify/src/chromium.ts",
-      "sha256": "5a510880c23a110d8e5c05e1cf031bc60d13b899cd0a3d77e13d4f7733c441b1"
+      "sha256": "d10a11ff134c57ee6c1e7d014325e9880cde24392c631f820fefe1faca7182b9"
     },
     {
       "path": "tests/browser/extension.ts",
-      "sha256": "3e33a141dac40d8b7c9e3a4cd88d59a5c2ea8060f1b60dcb1a5ebad6fde44789"
+      "sha256": "cda70579291a4e9a3169c79117e994a76e05aaacd94f80b0a11c46475849036d"
     }
   ]
 }

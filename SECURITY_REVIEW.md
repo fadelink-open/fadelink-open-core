@@ -68,9 +68,9 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   upgrade (each fails with its guard disabled), for the withdrawal (without the newest-only
   rule exactly the replay check fails, 28/29; without step 8 both withdrawal checks fail,
   27/29); and an in-harness fresh-profile control for B2. Since v0.17 it also opens the
-  built Tamper Lab from `file://` and checks every card's verdict. 33 checks since v0.18,
+  built Tamper Lab from `file://` and checks every card's verdict. 35 checks since v0.18,
   in Firefox 140.7.0 ESR.
-- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 34 checks,
+- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 36 checks,
   all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
   See *Chromium (v0.18)*.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
@@ -328,13 +328,15 @@ every response there with the DevTools `Fetch` domain, and replaces it with what
 engine decides. A persistent `declarativeNetRequest` rule blocks the enrolled hosts
 wherever it is not attached, so what it cannot read is blocked, not let through.
 
-**Found while building it**, each fixed before any release:
+**Found while building it**, each fixed before any release (the last in the final check
+before publishing):
 
 | Found | Impact | Fix | Evidence |
 |---|---|---|---|
 | The `Fetch` domain's request headers lack `Sec-Fetch-Dest` (the network stack adds it later), so passive loads could not be told from code | a site's favicon was refused as an unlisted file (fails closed) | the destination comes from the `Network` domain's report of the headers sent; one still unknown counts as code | the honest-page check |
 | Holding a tab's service workers until their interception was on stalled every service-worker registration in the tab, any site's | another site's service worker never started in an attached tab | service workers run at once, without interception: their requests come from no tab, so the block rule stops any to an enrolled site, and attached tabs do not use site workers | the control: another site's worker registers |
 | On a restart the worker detached every tab, then attached again. An attachment outlives a crashed worker, and a response it held paused at that moment could have reached the page unread | a window, after a crash of the extension, in which a tampered file might have reached a page. Not seen in three runs (the restarted worker read and refused the file first); whether Chromium lets a paused response through on detach was not tested | attachments that outlived the worker are kept, with interception on again; the allow rule goes back only to tabs with interception on | the crash check: the attachment kept, the tampered file read and refused, no trace of it running |
+| The block rule matches enrolled hosts with their subdomains, on any scheme or port, but only tabs navigating to an enrolled origin were attached. A subdomain that is not enrolled was never attached, so it stayed blocked | enrolling `https://example.com` made `https://www.example.com` unreachable in Chromium, in every tab not already attached; no integrity impact | the rule is kept (wider than the enrolled origins, never narrower); a tab navigating to anything it blocks is attached, and what is not of an enrolled origin passes unread. A first fix narrowed the rule to one exact rule per origin instead, and missed the origin written with a user name (`http://u:p@host/`): a tampered page there ran before it was blocked. It was caught in the same check and never released | two new checks in both browsers: a subdomain loads in a new tab as an ordinary site (the old version fails it: "sub.localhost is blocked"); the origin written with a user name is checked, its tampered page blocked with no trace of it running (the narrowed rule fails it) |
 
 The third was raised by the second AI model reviewing this work, together with a flaw in
 the first version of the crash check: it read "the script did not run" from the page

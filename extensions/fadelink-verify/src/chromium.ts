@@ -19,9 +19,13 @@
  *     The browser's cache and the site's service workers are bypassed in attached tabs,
  *     so nothing reaches a page from a store this did not read.
  *   - A navigation to an enrolled site in a tab not yet attached is blocked by the rule;
- *     this attaches to the tab and loads the address again, now under interception.
+ *     this attaches to the tab and loads the address again, now under interception. The
+ *     same for any address the rule blocks: one that is not of an enrolled origin (a
+ *     subdomain, another port) then passes unread instead of staying blocked.
  *   - When this worker starts (browser start, install or update, a crash), it removes
- *     the allow rule, detaches, and attaches again to every enrolled tab and reloads it.
+ *     the allow rule, keeps the attachments that outlived it (with interception on
+ *     again), attaches to every other tab showing an address the rule blocks, and reloads
+ *     them.
  *
  * The debugger shows the browser's "started debugging this browser" bar while attached;
  * cancelling it detaches, and the tab's next load of the site is blocked again until it is
@@ -74,9 +78,11 @@ const ready = E.start({
 
 /**
  * The block is a DYNAMIC rule, which the browser keeps across restarts, so it is in force
- * before this worker runs. It matches hosts (scheme and port are ignored), so it is wider
- * than the enrolled origins: never narrower. This extension's own reads of the manifest
- * and log come from no tab and are excepted by initiator.
+ * before this worker runs. It matches hosts and their subdomains (scheme, port and any
+ * user name in the address are ignored), so it is wider than the enrolled origins: never
+ * narrower. A tab loading anything it blocks is attached (`blockedByRule`). This
+ * extension's own reads of the manifest and log come from no tab and are excepted by
+ * initiator.
  */
 async function syncBlockRule(): Promise<void> {
   const hosts = enrolledHosts();
@@ -86,6 +92,19 @@ async function syncBlockRule(): Promise<void> {
       ? [{ id: BLOCK_RULE, priority: 1, action: { type: 'block' }, condition: { requestDomains: hosts, resourceTypes: ALL_TYPES, excludedInitiatorDomains: [chrome.runtime.id] } }]
       : [],
   });
+}
+
+/** Whether the block rule matches an address: an enrolled host or a subdomain of one, any scheme or port. */
+function blockedByRule(url: string): boolean {
+  let host: string;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    host = u.hostname;
+  } catch {
+    return false;
+  }
+  return enrolledHosts().some((h) => host === h || host.endsWith(`.${h}`));
 }
 
 /** The allow rule names exactly the attached tabs (all resource types, main_frame included). */
@@ -309,13 +328,16 @@ chrome.debugger.onDetach.addListener((source: { tabId?: number }, reason: string
   void syncAllowRule();
 });
 
-/** A navigation to an enrolled site in a tab that is not attached: attach, then load it again. */
+/**
+ * A navigation the block rule stops, in a tab that is not attached: attach, then load it
+ * again. An enrolled origin is then checked; anything else the rule matches (a subdomain,
+ * another port or scheme) passes unread.
+ */
 chrome.webNavigation.onBeforeNavigate.addListener((d: { tabId: number; frameId: number; url: string }) => {
   if (d.frameId !== 0 || d.tabId < 0) return;
   void (async () => {
     await ready;
-    const origin = E.originOf(d.url);
-    if (!origin || !E.sites.has(origin) || attached.has(d.tabId)) return;
+    if (!blockedByRule(d.url) || attached.has(d.tabId)) return;
     if (await attach(d.tabId)) chrome.tabs.update(d.tabId, { url: d.url }).catch(() => {});
   })();
 });
@@ -348,8 +370,8 @@ chrome.runtime.onStartup.addListener(() => {});
  * an attachment from before this worker started (it crashed, or was stopped) outlives it and
  * still pauses every response, for this worker to read, so it is kept, with interception
  * turned on again. Detaching it would let a response paused at that moment go on to the
- * page unread. Every tab showing an enrolled site is then attached if it is not, and
- * reloaded: this worker does not know what its page was checked against.
+ * page unread. Every tab showing an address the block rule matches is then attached if it
+ * is not, and reloaded: this worker does not know what its page was checked against.
  */
 void (async () => {
   await ready;
@@ -375,8 +397,7 @@ void (async () => {
   }
   await syncAllowRule();
   for (const t of open) {
-    const url = t.pendingUrl ?? t.url ?? '';
-    if (E.sites.has(E.originOf(url) ?? '') && (await attach(t.id))) chrome.tabs.reload(t.id).catch(() => {});
+    if (blockedByRule(t.pendingUrl ?? t.url ?? '') && (await attach(t.id))) chrome.tabs.reload(t.id).catch(() => {});
   }
   E.record({ event: 'started', kept, sites: [...E.sites.keys()] });
   (globalThis as any).__fadelinkVerifyReady = true;

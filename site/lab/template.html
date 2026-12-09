@@ -181,14 +181,15 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
   <div class="wrap cols">
     <div>
       <h2 id="run-h">Run it yourself</h2>
-      <p style="margin:0 0 12px">The same checks, as a test suite, a command-line verifier and a Firefox extension. Nothing is trusted by default: you enrol the log and witness keys you choose.</p>
+      <p style="margin:0 0 12px">The same checks, as a test suite, a command-line verifier and a browser extension for Firefox and desktop Chromium. Nothing is trusted by default: you enrol the log and witness keys you choose.</p>
       <p id="repo" style="margin:0"></p>
     </div>
     <div>
       <pre id="cmds">npm ci
-npm test               # every suite, incl. these 16 attacks
-npm run build:verify   # the Firefox extension
-npm run build:lab      # this page</pre>
+npm test                        # every suite, incl. these 16 attacks
+npm run build:verify            # the extension, for Firefox
+npm run build:verify:chromium   # the extension, for Chromium
+npm run build:lab               # this page</pre>
       <button class="btn alt copy" id="copy" type="button">Copy</button>
     </div>
   </div>

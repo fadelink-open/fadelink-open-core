@@ -7,9 +7,9 @@ every browser; only the way the bytes are read differs.
 
 | Browser | Can an extension enforce it? | Status |
 |---|---|---|
-| Firefox desktop, 128 or later | Yes. `webRequest.filterResponseData` hands an extension each response's bytes before the page gets them | Tested: Firefox 140.7.0 ESR, headless, 33 checks (`npm run test:browser`) |
+| Firefox desktop, 128 or later | Yes. `webRequest.filterResponseData` hands an extension each response's bytes before the page gets them | Tested: Firefox 140.7.0 ESR, headless, 35 checks (`npm run test:browser`) |
 | Firefox for Android | The same API exists there | Not tested |
-| Chromium-based desktop browsers, 125 or later: Chromium, Chrome, Edge, Brave, Opera, Vivaldi | Yes, through the debugger. `chrome.debugger` with the DevTools `Fetch` domain pauses each response, and a `declarativeNetRequest` rule blocks the site wherever the debugger is not attached | Tested: Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless, 34 checks (`npm run test:browser:chromium`). Branded Chrome, Edge and the others: not tested |
+| Chromium-based desktop browsers, 125 or later: Chromium, Chrome, Edge, Brave, Opera, Vivaldi | Yes, through the debugger. `chrome.debugger` with the DevTools `Fetch` domain pauses each response, and a `declarativeNetRequest` rule blocks the site wherever the debugger is not attached | Tested: Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless, 36 checks (`npm run test:browser:chromium`). Branded Chrome, Edge and the others: not tested |
 | Safari on macOS, iOS and iPadOS | No. Safari's extension APIs cannot read or replace a response body; its `declarativeNetRequest` blocks by address, not by content | Not possible as an extension |
 | Other browsers on iOS and iPadOS | No, in practice. They use WebKit, with Safari's extension model (since iOS 17.4 the EU allows other engines, but we know of none that ships one with extensions that could do this) | Not possible today |
 | Chrome on Android | No. It has no extensions | Not possible |
@@ -21,15 +21,19 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
 `extensions/fadelink-verify/src/chromium.ts`, a Manifest V3 service worker:
 
 - **Blocked first.** A persistent `declarativeNetRequest` rule blocks every request to an
-  enrolled site's host, in every tab and in none. A tab is let through only while the
-  debugger is attached to it with interception on. A request this cannot read is
-  blocked, not let through.
+  enrolled site's host, in every tab and in none. It matches the host with its
+  subdomains, on any scheme or port: wider than the enrolled origins, never narrower. A
+  tab is let through only while the debugger is attached to it with interception on. A
+  request this cannot read is blocked, not let through.
 - **Read in between.** In an attached tab every response is paused, in the tab's own
   session and in each frame's and worker's session; a frame or worker stays paused until
   its own interception is on. A response from an enrolled site is read within the
   verifier's byte limit and replaced by what the engine decides.
 - **First navigation.** The rule blocks it; the extension attaches to the tab and loads
-  the address again, now under interception.
+  the address again, now under interception. The same for any address the rule blocks:
+  one that is not of an enrolled origin (a subdomain, another port) then loads unread,
+  instead of staying blocked. A form posted to an enrolled site from a tab
+  that is not attached yet is loaded again as a plain page: what was posted is lost.
 - **Restart.** When its service worker starts (browser start, install or update, a crash),
   it removes the allow rule and gives it back only to tabs it is attached to with
   interception on. An attachment made before a crash outlives the worker and still pauses
@@ -62,6 +66,10 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   drops only that site's.
 - **Tabs only.** An enrolled site embedded as a frame in another site's page is blocked
   there, not checked.
+- **Its neighbours.** A tab showing a subdomain of an enrolled host, or the host on
+  another port or scheme, is attached too, with the debugging bar, though nothing there
+  is checked. A request to them from a tab that is not attached (another site's page
+  embedding them) stays blocked.
 - **Shared workers** are checked: a tampered shared-worker script is refused (tested).
   **Service workers** of an enrolled site never start: their script request belongs to no
   tab, so the rule blocks it (tested, with another site's worker registering as a control).
