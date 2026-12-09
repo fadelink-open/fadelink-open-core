@@ -387,6 +387,10 @@
     {
       "path": "vectors/tiles/vectors.json",
       "sha256": "f26b4ae7b53fefda0be14e4ccf902273a354130ee9646598ab328a4f84389df3"
+    },
+    {
+      "path": "scripts/ci-local.mjs",
+      "sha256": "ee7335c6f0004bb34fd0bb267788b8b6ea3eb6aeb40b1b2bd259c7d8843023f3"
     }
   ]
 }

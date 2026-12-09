@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "check-sync": "node scripts/check-sync.mjs",
     "build:verify": "node extensions/fadelink-verify/build.mjs --out dist/verify",
-    "test:browser": "node --import tsx tests/browser/firefox-extension.ts"
+    "test:browser": "node --import tsx tests/browser/firefox-extension.ts",
+    "ci:local": "node scripts/ci-local.mjs"
   },
   "dependencies": {
     "@noble/curves": "1.9.7",
