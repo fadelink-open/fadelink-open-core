@@ -19,7 +19,7 @@
  * not establish that the bytes were built from it. `commit` comes from --commit or
  * `git rev-parse` in --dir; it is never invented.
  */
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, lstatSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
 import {
@@ -48,14 +48,22 @@ function die(msg: string): never {
 const dir = opt('dir');
 const out = opt('out', 'build');
 
-/** Every file under `dir`, as [servedPath, bytes]; dotfiles/dirs (e.g. .git) skipped. */
+/**
+ * Every file under `dir`, as [servedPath, bytes]; dotfiles/dirs (e.g. .git) skipped.
+ * Only regular files and directories that are really in `dir`: a symlink is REFUSED (it
+ * could list files from outside the release, or loop forever), and so is anything else
+ * that is not a plain file — a FIFO would block the read, a device is not a release file.
+ */
 function walk(base: string, rel = ''): Array<[string, Uint8Array]> {
   const acc: Array<[string, Uint8Array]> = [];
   for (const entry of readdirSync(join(base, rel))) {
     if (entry.startsWith('.')) continue;
     const r = rel ? `${rel}${sep}${entry}` : entry;
     const abs = join(base, r);
-    if (statSync(abs).isDirectory()) acc.push(...walk(base, r));
+    const st = lstatSync(abs);
+    if (st.isSymbolicLink()) die(`refusing a symlink: ${r} — copy the file in instead (a link could pull in files from elsewhere, or loop)`);
+    if (st.isDirectory()) acc.push(...walk(base, r));
+    else if (!st.isFile()) die(`refusing ${r}: not a regular file`);
     else {
       const served = '/' + relative(base, abs).split(sep).join('/');
       if (!validServedPath(served)) die(`not a servable path: ${served}`);
