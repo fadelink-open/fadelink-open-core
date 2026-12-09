@@ -75,7 +75,7 @@ verifier that imports no project code and still agrees (`vectors/`,
   and stripped-half tests (`packages/core/src/waict/waictCosignature.ts`,
   `tests/waictCosignature.test.ts`).
 - The underlying `0xc0` hybrid note with conformance vectors and a from-scratch
-  independent verifier that imports no project code (`SPEC.md` §5, `vectors/`,
+  second verifier (same author) that imports no project code (`SPEC.md` §5, `vectors/`,
   `scripts/independent-verifier.mjs`).
 
 ## Since this was drafted: C2SP's ML-DSA-44 cosignature

@@ -30,11 +30,11 @@ precedence (which refusal wins when two things are wrong).
 
 Checked by the reference (`packages/core/src/waict/policy.ts`, `evaluate`) and by the
 from-scratch `scripts/independent-verifier.mjs` (`evaluatePolicy`, no core imports) in
-`tests/policyVectors.test.ts`, which also holds the independent verifier to the 13 policy
+`tests/policyVectors.test.ts`, which also holds the second verifier to the 13 policy
 vectors in `vectors/vectors.json`.
 
 ## How discriminating they are
-Seven deliberate mistakes in the independent verifier, each caught by at least one case:
+Seven deliberate mistakes in the second verifier, each caught by at least one case:
 the greedy witness count that §10 step 2 calls non-conforming; no witness no-downgrade;
 no log no-downgrade; the last matching leaf instead of the first; step 7 counting only
 later revocations; a withdrawal check that skips `fallback_hashes`; a future slack of

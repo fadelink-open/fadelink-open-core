@@ -338,14 +338,14 @@ imports no code from this project — against the note, checkpoint and Merkle ve
 (and `tests/policyVectors.test.ts` against these policy decisions).
 `vectors/tiles/vectors.json` (deterministic; bundle paths — including C2SP tlog-tiles'
 own `1234067` example — bundle bytes, malformed bundles, and frontiers up to 1000
-leaves) pins §9 item 4 and §10b; both the reference and the independent verifier
-reproduce it, and its generator must reproduce the committed file.
+leaves) pins §9 item 4 and §10b; both the reference and the second verifier
+(`scripts/independent-verifier.mjs`: same author, no shared code) reproduce it, and its generator must reproduce the committed file.
 `vectors/document/vectors.json` (13 deterministic SHA-256 cases, outcomes written from
-§10a) pins the document-integrity rule; both the reference and the independent verifier
+§10a) pins the document-integrity rule; both the reference and the second verifier
 must reproduce every expected verdict. `vectors/policy/vectors.json` (83 cases, outcomes
 written by hand from §10, frozen signatures) pins the whole §10 decision, including the
 witness count, both no-downgrade rules, the withdrawal and precedence; both the reference
-and the independent verifier must give every expected decision. Further self-generated, verify-only vectors for the
+and the second verifier must give every expected decision. Further self-generated, verify-only vectors for the
 WAICT-path formats and the `0x06` ML-DSA-44 cosignature live under `vectors/` with their
 provenance; `npm run check:openssl` checks the `0x06` vector against OpenSSL's ML-DSA-44.
 

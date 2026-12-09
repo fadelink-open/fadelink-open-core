@@ -50,5 +50,5 @@ Ports that pass everything get listed here.
 | Language | Repository | Passes | Maintainer |
 |---|---|---|---|
 | JavaScript (reference) | this repository, `packages/core` | all | the maintainer |
-| JavaScript (independent) | `scripts/independent-verifier.mjs` | notes, hybrid signatures, checkpoints, Merkle roots, cosignatures (incl. WAICT's), document rule, tiles, the §10 decision (`vectors/policy/`); not WAICT's prefix tree | the maintainer |
+| JavaScript (second, same author) | `scripts/independent-verifier.mjs` | notes, hybrid signatures, checkpoints, Merkle roots, cosignatures (incl. WAICT's), document rule, tiles, the §10 decision (`vectors/policy/`); not WAICT's prefix tree | the maintainer |
 | *Go, Rust, Python, …* | *yours* | | |

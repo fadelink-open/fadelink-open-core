@@ -4,7 +4,7 @@
 `waict-wg/waict-transparency-spec`. Filing is the maintainer's decision and needs no
 published repo.
 
-These arose while building an independent verifier of `ChainHeadWithProof` (CHWP)
+These arose while building our own verifier of `ChainHeadWithProof` (CHWP)
 from the drafts (see `WAICT_ALIGNMENT.md` and `packages/core/src/waict/chainProof.ts`).
 These are **clarification questions, not bug reports.** (A separate potential security
 issue found while implementing is being handled via **private disclosure** to Mozilla /
