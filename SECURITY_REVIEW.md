@@ -28,7 +28,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **526 tests** (v0.17.0; 407 at v0.15.0), including: 71 hand-written §10 decision
+- **527 tests** (v0.17.0; 407 at v0.15.0), including: 71 hand-written §10 decision
   vectors that the reference and a second, independent implementation both satisfy;
   the C2SP tlog-witness status rules and a witness over real HTTP; the withdrawal rules
   on both verification paths; an equivalence property test of incremental vs whole-log
@@ -70,7 +70,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   since v0.15.0) — see *Log scaling*.
 - **Clean-container CI run** (`npm run ci:local`, v0.15.0): the workflow's five `run:`
   steps, read from the `ci.yml` of the commit under test, pass in `node:22-bookworm`
-  (pinned by digest) as a non-root user on a fresh clone — 407/407, 0 skipped. Shown to
+  (pinned by digest) as a non-root user on a fresh clone — 407/407 at v0.15.0, 527/527 at v0.17.0, 0 skipped. Shown to
   fail too: a throwaway commit whose `ci.yml` adds `run: "false"` stops there, exit 1. That is not "CI green": the workflow itself
   has never run on GitHub.
 - **Full clone-verify** from a clean clone (`npm ci`, typecheck, check-sync, tests,

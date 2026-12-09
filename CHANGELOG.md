@@ -45,7 +45,7 @@ twice.
   cosignatures would have exceeded a witness's 64 KiB limit at about a dozen witnesses).
 - **Publishing:** repository URLs in `package.json` and `CITATION.cff`; the Lab is first
   published as a prebuilt page, and `pages.yml` is manual until CI has run on GitHub.
-- **Tests 423 → 526.** **Browser checks 26 → 30:** a withdrawal is
+- **Tests 423 → 527.** **Browser checks 26 → 30:** a withdrawal is
   refused as `withdrawn` with its notice; a replayed one is `outdated`; the release that
   replaced it runs; the Tamper Lab from `file://`. Removing the newest-only rule fails
   exactly the replay check; removing step 8 fails both withdrawal checks.
