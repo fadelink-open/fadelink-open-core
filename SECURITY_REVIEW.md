@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.13.0-draft)
+# Security review — FadeLink Open Core (v0.14.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -27,7 +27,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **355 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
+- **377 tests**, including: WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
@@ -50,9 +50,10 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   See the two triage sections below.
 - **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo: 6 results,
   **0 real defects** after triage (see "CodeQL"). 
-- **Real-browser harness** (`npm run test:browser`, v0.13.0): the built extension in
-  headless Firefox 140.7 ESR, 7/7 checks, repeated runs; plus a one-off negative control
-  for F2 (header cancel disabled → the worker registers and the check fails).
+- **Real-browser harness** (`npm run test:browser`, v0.13.0; 15 checks since v0.14.0): the
+  built extension in headless Firefox 140.7 ESR, repeated runs; one-off negative controls
+  for F2 (header cancel disabled → the worker registers) and for B3 (the v0.13.0 extension
+  fails the three new frame/worker checks), and an in-harness fresh-profile control for B2.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0) — see *Log scaling*.
 - **Full clone-verify** from a clean clone (`npm ci`, typecheck, check-sync, tests,
   extension build).
@@ -116,12 +117,46 @@ log anchor the extension keeps for a site.
 | (a) | — (stale) | Release-file hashes were said to be stale. | Already false when checked (`check-sync` 79/79 at v0.12.0). No change. |
 | (b) | Release blocker | **No private vulnerability-report channel** — `SECURITY.md` has a placeholder. | **Open — the owner's decision**: a monitored address or a form, or GitHub private reporting once a remote exists. Not fixable in code. |
 | (c) | Low (docs) | The build stamp's `reproducible` is a flag the builder sets, but the docs read as if the log proved the served bytes were built from the named commit. | Reworded (README, SPEC §8, `waict-manifest`, `waict-log`): the log binds the served bytes to a logged manifest and to the commit the builder **claims**; `reproducible` is an attestation. Leaf format and vectors unchanged. |
-| A1 | Low–Medium | **Cross-origin frames.** The injected CSP had no frame directive, so a release's own cross-origin iframe ran code no log vouches for (a path-only manifest cannot list it). | `frame-src 'self'`. Same-origin frames load and are hash-checked; cross-origin frames are refused. Cost, by design: third-party players, maps and payment iframes do not load on an enrolled site. Browser-tested. |
+| A1 | Low–Medium | **Cross-origin frames.** The injected CSP had no frame directive, so a release's own cross-origin iframe ran code no log vouches for (a path-only manifest cannot list it). | `frame-src 'self'`. Same-origin frames load and are hash-checked; cross-origin frames are refused. Cost, by design: third-party players, maps and payment iframes do not load on an enrolled site. Browser-tested. **Incomplete until v0.14.0:** a listed same-origin frame could still nest another origin's frame or script (B3). |
 | A2 | **Medium** (most serious) | **Log-anchor race.** Two overlapping navigations to one origin could each evaluate against the same old anchor and commit in either order: an older result could overwrite a newer anchor (re-opening rollback), or two results could fork from each other. | A per-origin critical section (`KeyedQueue`) from reading the anchor to committing it, and `advanceAnchor` refuses to move the anchor backwards (`rolled_back`) or sideways (`forked`). Deterministic tests, including the audit's interleaving. |
 | A3 | Medium | **Unbounded reads.** Manifest, checkpoint and entries were read with no deadline or size cap, and whole documents and resources were buffered: an enrolled origin could exhaust memory or stall navigation. | `VERIFY_LIMITS`, `fetchCapped` (deadline over headers and body; streaming cap) and `ByteBudget`. Over a cap fails closed: `log_too_large`, the block notice, or the resource closed unwritten. Tested against a real local server. |
 | A4 | Design limit | **O(N) per page load.** Every check downloads the whole entries list and re-hashes it. | Measured, not redesigned — see *Log scaling* under Documented gaps. |
 | A5 | Compatibility | **Unknown top-level manifest fields were rejected**, though WAICT says they MUST be ignored. | Ignored; every WAICT-defined field is validated (32-byte base64url hash lists, `resource_delimiter` a string). Safe because every WAICT field is an allowlist: one this verifier does not act on grants nothing. |
 | A6 | Test gap | **No browser-level tests.** | `npm run test:browser`: the extension in headless Firefox 140.7 ESR over WebDriver BiDi, seven checks (V1, F1, F2, A1, a tampered script, an honest page, and a non-enrolled control). It confirmed F2's premise. |
+
+## Second outside review (fixed in v0.14.0)
+
+A second outside report (again not a formal audit) was written against an older snapshot:
+several of its items were already fixed by v0.13.0 (listed below, with the evidence). Each
+remaining claim was checked against the code first, and every fix was shown failing on
+the old code before it was trusted. Nothing found is code execution or key compromise.
+The most serious was B3: a page the extension showed as verified could still run another
+origin's code through a nested frame or a worker.
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| B1 | **High** | **A witness policy could fail open.** The core accepted `minWitnesses: 0` — an unwitnessed checkpoint verified. Also, found while fixing it: NaN (`count < NaN` is false), fractions, an age limit of Infinity, and in the CHWP verifier a non-finite clock or slack. | `witnessPolicyProblem()`; both trust layers refuse `bad_policy` before reading evidence (SPEC §10 step 0); enrolment and `--preset` builds refuse such values; a stored bad value keeps the site enrolled and refuses its pages. 5 tests, failing on the old code. `MIN_WITNESSES = 1` is documented as a floor: run ≥ 2 operationally independent witnesses (`verify-release` notes a single one). |
+| B2 | **High** | **The accepted log anchor was saved without waiting** (`void saveSites()`), so a page could show as verified with its anchor never stored, and a restart would forget it. (The concurrent-check half of this item was already A2.) | Awaited before the page is released (`storage_failed` on error); saves run through one serial queue that snapshots when it runs. Firefox: replaying an older log is refused in-session and **after a browser restart**, with a fresh-profile control that accepts it. Proves persistence, not crash durability (the await is code-review evidence). |
+| B3 | **High** (most serious) | **Other-origin code via frames and workers.** v0.13.0's `frame-src 'self'` covered the top-level page only — a frame does not inherit its parent's CSP. Shown in Firefox against v0.13.0: a listed same-origin frame loaded another origin's script **and nested another origin's frame**; a listed worker ran `importScripts` from another origin and `eval`; a listed SVG frame ran its script. | Other-origin script/frame/object/xslt requested by any enrolled page, frame (any `frameAncestor`) or worker is cancelled; listed same-origin frame documents get the page's CSP (non-HTML frames refused, `bad_document`); every enrolled-origin script response carries the policy as a header, which is a worker's policy. 3 Firefox checks, failing on v0.13.0. |
+| B4 | Medium | **Log and witness CLIs: no lock, non-atomic writes, witness state saved after its signature.** On the old CLIs six concurrent appends kept **one** leaf, two concurrent witnesses kept one cosignature, and a crash after signing left a witness that would cosign a fork of the tree it had signed. | Per-directory O_EXCL lock (pid+host; dead holders on this host broken, never on age), atomic temp+fsync+rename writes, entries before checkpoint (a crash leaves a fail-closed `log_mismatch` until the next append or `recover`), corruption refused, witness state durable **before** publishing, merged publication. 8 tests, all failing on the old CLIs. |
+| B5 | Medium | **`--reproducible` was only a flag** — a modified build could be labelled reproducible. | Refused unless the git checkout is clean and at exactly the named commit; new `--expect-manifest` lets anyone rebuild and compare against a leaf. Still an attestation until someone rebuilds (SPEC §8). |
+| B6 | Low | **The manifest builder followed symlinks** (files from outside `--dir`; cycles). | Symlinks and non-regular files refused; on the old builder a FIFO hung the build. 4 tests. |
+| B7 | Low (found here) | **Startup window**: listeners run before the enrolled sites load, so an early request to an enrolled site (a restored tab) passed unchecked. | Listeners wait for the load (a blocking listener may return a Promise; `filterResponseData` after an await was probed working in Firefox 140). Not reproducible on demand, so no browser check. |
+
+**Already fixed when the report was read** (its snapshot predates them): the manifest URL
+from the header (F1, v0.12.0 — plus `credentials: 'omit'` and `redirect: 'error'` on every
+verifier fetch); concurrent checks per origin (A2); a top-level `frame-src` (A1 — now
+completed by B3); unbounded reads (A3); WAICT field compatibility (A5); CI actions pinned to
+commit SHAs (v0.11.0); and the release checks — at v0.13.0 `check-sync` was 85/85 and the
+suite 355/355 with **0 skipped** from a clean clone, not "stale hashes" or "306 passed, 1
+failed, 9 skipped".
+
+**Still open, and not fixable in code:** CI has never run (there is no remote); the private
+vulnerability-report contact is a placeholder (owner); an independent security review and
+external interoperability vectors are still needed before "audited" or "standards-ready".
+**Option, not taken:** narrowing the extension's host permissions to per-origin optional
+grants. Cost: B3's request rule must see requests *to* other origins to cancel them, so the
+CSP would then be the only guard against them.
 
 ## Documented gaps — NOT fixed here (by design)
 
@@ -143,8 +178,9 @@ log anchor the extension keeps for a site.
   injection and external/other-origin scripts are **blocked**; same-origin script bytes
   (including dynamic `import()`) are SHA-256-filtered against the manifest; the enrolled
   site's **service workers are purged** and a worker-script fetch at any path is refused
-  (F2 — confirmed in Firefox 140.7 ESR); same-origin **sub-frames are filtered** and
-  cross-origin frames are refused (`frame-src 'self'`, A1). (SW invalidation and iframes *are* implemented — an earlier draft of
+  (F2 — confirmed in Firefox 140.7 ESR); listed same-origin **frames are hash-checked and
+  get the same CSP** (non-HTML frames refused), other-origin code asked for by any enrolled
+  page, frame or worker is cancelled, and workers carry the policy as a header (A1, B3). (SW invalidation and iframes *are* implemented — an earlier draft of
   this list wrongly said otherwise.) **The navigated document itself is now enforced**
   (§10a, V1–V3) and `fallback_hashes` with it. What is still *partial* is
   **compatibility** with WAICT's other hash **categories**

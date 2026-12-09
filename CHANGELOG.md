@@ -4,6 +4,34 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.14.0-draft
+Fixes from a second outside review (B1–B7 in SECURITY_REVIEW), each shown failing on the
+old code first. Several of its items were already fixed by v0.13.0 and are recorded as
+such. None allows code execution or key compromise.
+- **B3 (High, the most serious) — no other-origin code through frames or workers.**
+  v0.13.0's `frame-src 'self'` was bypassed by one level of nesting; workers could
+  `importScripts` another origin and `eval`; an SVG frame ran script (all shown in
+  Firefox). Other-origin script/frame/object/xslt asked for by an enrolled page, frame
+  or worker is now cancelled; listed same-origin frames get the CSP (non-HTML frames
+  refused); enrolled-origin scripts carry the policy as a header (a worker's policy).
+  **Behaviour change:** SVG/PDF/other non-HTML frames on an enrolled site are refused.
+- **B1 (High) — a witness policy that would fail open is refused** (`bad_policy`, SPEC §10
+  step 0): `minWitnesses` 0/NaN/fraction, an infinite age, a non-finite clock. Enrolment
+  and `--preset` refuse them. SPEC: run ≥ 2 operationally independent witnesses.
+- **B2 (High) — the log anchor is stored before the page is released**, through one
+  serial save queue; `storage_failed` otherwise. Firefox: an older log is refused after a
+  browser restart (fresh-profile control accepts it).
+- **B4 (Medium) — log and witness CLIs are crash-safe and single-writer**: lock file,
+  atomic writes, entries before checkpoint, new `waict-log.ts recover`, witness state
+  saved before its signature is published, merged cosignatures. (Old CLIs: six
+  concurrent appends kept one leaf.)
+- **B5 (Medium) — `--reproducible` needs a clean checkout at the commit**; new
+  `--expect-manifest` to rebuild and compare against a logged leaf.
+- **B6 (Low) — the manifest builder refuses symlinks and non-regular files** (a FIFO used
+  to hang it).
+- **B7 (Low) — nothing is judged before the enrolled sites load** (startup window).
+- **Tests 355 → 377**; browser checks 7 → 15.
+
 ## v0.13.0-draft
 Fixes from an outside review of v0.12.0-draft; each claim was checked against the code
 first. None allows code execution or key compromise. Recorded in SECURITY_REVIEW as
