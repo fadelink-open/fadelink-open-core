@@ -265,8 +265,14 @@ CSP would then be the only guard against them.
   (`filterResponseData`), service workers are purged and refused (see F2 for what is
   browser-verified), and a synthesized CSP
   admits exactly the manifest's inline hashes — so inline, `eval`, and other-origin
-  script cannot run. (Per-type coverage of WebAssembly and dynamically-imported modules
-  was not exhaustively enumerated; noted as follow-up.)
+  script cannot run. **WebAssembly, dynamic `import()` and module workers are exercised
+  in Firefox 140.7 ESR (v0.15.0):** WebAssembly does not compile (both
+  `new WebAssembly.Module` and `WebAssembly.compile` throw `CompileError`); a listed module
+  loaded with `import()` runs, and the same module served tampered blocks the page
+  (`modified_file`) without running; a module worker's listed static import runs,
+  tampered it blocks the page, and its import from another origin is never fetched. Each
+  check fails with its guard disabled (`wasm-unsafe-eval` added; hash mismatches let
+  through; the other-origin cancel and the worker policy header removed).
 
 ## Local-model red-team pass (Ollama `gemma3:4b`)
 

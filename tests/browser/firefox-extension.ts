@@ -231,6 +231,32 @@ async function main() {
   // A listed frame that is not an HTML document: an SVG, which can run script.
   writeFileSync(join(site, 'svghost.html'), '<!doctype html><html><body><h1>svg-test</h1><iframe src="/pic.svg"></iframe></body></html>');
   writeFileSync(join(site, 'pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>parent.document.body.dataset.svg="ran"</script></svg>');
+  // WebAssembly: the smallest valid module, compiled two ways (the CSP has no wasm-unsafe-eval).
+  writeFileSync(join(site, 'wasm.html'), '<!doctype html><html><body><h1>wasm-test</h1><script src="/wasm-test.js"></script></body></html>');
+  writeFileSync(join(site, 'wasm-test.js'),
+    'const b = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]); const r = [];\n' +
+    'try { new WebAssembly.Module(b); r.push("module:compiled"); } catch (e) { r.push("module:" + e.name); }\n' +
+    'WebAssembly.compile(b).then(() => r.push("compile:compiled"), (e) => r.push("compile:" + e.name))\n' +
+    '  .then(() => { document.body.dataset.wasm = r.join(","); });\n');
+  // Dynamic import: a listed module, loaded at run time (served tampered in the check). The
+  // call is assembled at run time (an array join, which esbuild does not fold) because tsx
+  // runs a module lexer over any compiled source holding that substring, and the lexer
+  // cannot parse this file.
+  writeFileSync(join(site, 'dyn.html'), '<!doctype html><html><body><h1>dyn-test</h1><script src="/dyn-test.js"></script></body></html>');
+  writeFileSync(join(site, 'dyn-test.js'),
+    ['import', '("/dynmod.js").then((m) => { document.body.dataset.dyn = m.v; }, (e) => { document.body.dataset.dyn = "error:" + e.name; });\n'].join(''));
+  writeFileSync(join(site, 'dynmod.js'), 'export const v = "ran";\n');
+  // Module workers: one statically imports a listed module; one imports another origin's.
+  writeFileSync(join(site, 'mw.html'), '<!doctype html><html><body><h1>mw-test</h1><script src="/mw-test.js"></script></body></html>');
+  writeFileSync(join(site, 'mw-test.js'),
+    'for (const [k, f] of [["mw", "/mw.js"], ["mwx", "/mwx.js"]]) {\n' +
+    '  const w = new Worker(f, { type: "module" });\n' +
+    '  w.onmessage = (e) => { document.body.dataset[k] = e.data; };\n' +
+    '  w.onerror = () => { document.body.dataset[k] = "error"; };\n' +
+    '}\n');
+  writeFileSync(join(site, 'mw.js'), 'import { dep } from "/mwdep.js";\npostMessage(dep);\n');
+  writeFileSync(join(site, 'mwdep.js'), 'export const dep = "ran";\n');
+  writeFileSync(join(site, 'mwx.js'), `import { x } from "${OTHER}/esm.js";\npostMessage("imported:" + x);\n`);
   const git = (...a: string[]) => spawnSync('git', ['-C', site, ...a], { encoding: 'utf8' });
   git('init', '-q');
   git('config', 'user.email', 'browser@example.test');
@@ -286,6 +312,10 @@ async function main() {
     frameCsp: document.querySelector('iframe')?.contentDocument?.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content ?? null,
     worker: document.body?.dataset.worker ?? null,
     svg: document.body?.dataset.svg ?? null,
+    wasm: document.body?.dataset.wasm ?? null,
+    dyn: document.body?.dataset.dyn ?? null,
+    mw: document.body?.dataset.mw ?? null,
+    mwx: document.body?.dataset.mwx ?? null,
   })`;
   const state = async () => {
     try {
@@ -366,6 +396,34 @@ async function main() {
   s = await waitFor((x) => !!x.blocked);
   await sleep(500);
   check('a non-HTML frame (SVG) is refused (bad_document), its script never runs', s.blocked === 'bad_document' && s.svg !== 'ran', JSON.stringify(s));
+
+  // WebAssembly cannot be compiled on a verified page (wasm_hashes are not acted on).
+  await go('/wasm.html');
+  s = await waitFor((x) => !!x.wasm);
+  check('WebAssembly cannot be compiled on a verified page (no wasm-unsafe-eval)',
+    verified(s) && !!s.wasm && !s.wasm.includes('compiled') && s.wasm.split(',').length === 2, JSON.stringify(s));
+
+  // Dynamic import: the listed module runs (so dynamic import works at all); tampered, it is blocked.
+  await go('/dyn.html');
+  const dynHonest = await waitFor((x) => !!x.dyn);
+  fileOverrides['/dynmod.js'] = 'export const v = "evil";\n';
+  await go('/dyn.html');
+  s = await waitFor((x) => !!x.blocked);
+  delete fileOverrides['/dynmod.js'];
+  check('dynamic import: a listed module runs; tampered, it is blocked (modified_file) and never runs',
+    verified(dynHonest) && dynHonest.dyn === 'ran' && s.blocked === 'modified_file' && s.dyn !== 'evil', `honest=${JSON.stringify(dynHonest)} tampered=${JSON.stringify(s)}`);
+
+  // Module workers: a listed static import runs; tampered, blocked; another origin's, never fetched.
+  const hitsBeforeMw = otherHits.length;
+  await go('/mw.html');
+  const mwHonest = await waitFor((x) => !!x.mw && !!x.mwx);
+  fileOverrides['/mwdep.js'] = 'export const dep = "evil";\n';
+  await go('/mw.html');
+  s = await waitFor((x) => !!x.blocked);
+  delete fileOverrides['/mwdep.js'];
+  check('module worker: a listed import runs; tampered, it is blocked; another origin\'s import is never fetched',
+    verified(mwHonest) && mwHonest.mw === 'ran' && mwHonest.mwx === 'error' && s.blocked === 'modified_file' && s.mw !== 'evil' && otherHits.length === hitsBeforeMw,
+    `honest=${JSON.stringify(mwHonest)} tampered=${JSON.stringify(s)} otherHits=${JSON.stringify(otherHits.slice(hitsBeforeMw))}`);
 
   // A second release: the log grows to 2 and the page verifies against it.
   writeFileSync(join(site, 'v2.txt'), 'release two\n');

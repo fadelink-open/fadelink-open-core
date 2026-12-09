@@ -346,7 +346,7 @@
     },
     {
       "path": "tests/browser/firefox-extension.ts",
-      "sha256": "06baecb1279e19cb065fb6ad106915ea7f964621d8986c36b92af48a291b7a77"
+      "sha256": "b28655a43f28fae3d95b023fddc72a93bd1eef9a30394d4d70e7d77e475d42dc"
     },
     {
       "path": "tests/witnessPolicy.test.ts",
