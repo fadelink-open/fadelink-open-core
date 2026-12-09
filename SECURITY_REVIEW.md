@@ -115,7 +115,7 @@ log anchor the extension keeps for a site.
 | # | Severity | Finding | Status |
 |---|---|---|---|
 | (a) | — (stale) | Release-file hashes were said to be stale. | Already false when checked (`check-sync` 79/79 at v0.12.0). No change. |
-| (b) | Release blocker | **No private vulnerability-report channel** — `SECURITY.md` has a placeholder. | **Open — the owner's decision**: a monitored address or a form, or GitHub private reporting once a remote exists. Not fixable in code. |
+| (b) | Release blocker | **No private vulnerability-report channel** — `SECURITY.md` has a placeholder. | **Decided (v0.15.0):** GitHub private vulnerability reporting, also for conduct reports; no address published. It works only once the repository is public and the setting is on — the first item of the `GOVERNANCE.md` publish checklist. |
 | (c) | Low (docs) | The build stamp's `reproducible` is a flag the builder sets, but the docs read as if the log proved the served bytes were built from the named commit. | Reworded (README, SPEC §8, `waict-manifest`, `waict-log`): the log binds the served bytes to a logged manifest and to the commit the builder **claims**; `reproducible` is an attestation. Leaf format and vectors unchanged. |
 | A1 | Low–Medium | **Cross-origin frames.** The injected CSP had no frame directive, so a release's own cross-origin iframe ran code no log vouches for (a path-only manifest cannot list it). | `frame-src 'self'`. Same-origin frames load and are hash-checked; cross-origin frames are refused. Cost, by design: third-party players, maps and payment iframes do not load on an enrolled site. Browser-tested. **Incomplete until v0.14.0:** a listed same-origin frame could still nest another origin's frame or script (B3). |
 | A2 | **Medium** (most serious) | **Log-anchor race.** Two overlapping navigations to one origin could each evaluate against the same old anchor and commit in either order: an older result could overwrite a newer anchor (re-opening rollback), or two results could fork from each other. | A per-origin critical section (`KeyedQueue`) from reading the anchor to committing it, and `advanceAnchor` refuses to move the anchor backwards (`rolled_back`) or sideways (`forked`). Deterministic tests, including the audit's interleaving. |
@@ -153,7 +153,8 @@ suite 355/355 with **0 skipped** from a clean clone, not "stale hashes" or "306 
 failed, 9 skipped".
 
 **Still open, and not fixable in code:** CI has never run (there is no remote); the private
-vulnerability-report contact is a placeholder (owner); an independent security review and
+report channel exists only once the repository is published with the setting on (v0.15.0
+chose GitHub private vulnerability reporting); an independent security review and
 external interoperability vectors are still needed before "audited" or "standards-ready".
 **Option, not taken:** narrowing the extension's host permissions to per-origin optional
 grants. Cost: B3's request rule must see requests *to* other origins to cancel them, so the

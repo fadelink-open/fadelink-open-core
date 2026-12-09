@@ -29,6 +29,16 @@ to the other **by hand, with a note** — nothing syncs them automatically.
   `draft-ietf-lamps-pq-composite-sigs` is a standards-venue decision (`SPEC.md` §5,
   `PROTOCOL.md` roadmap).
 
+## Before publishing
+The repository is not public yet. Before it is:
+- [ ] Turn on GitHub **private vulnerability reporting** (Settings → Code security →
+      Private vulnerability reporting). `SECURITY.md` and `CODE_OF_CONDUCT.md` point to it.
+- [ ] Decide on the history rewrite: every commit carries a `Claude-Session` trailer,
+      and removing it rewrites every commit and tag (`SECURITY_REVIEW.md`, *Supply chain*).
+- [ ] Let CI (`.github/workflows/ci.yml`) run once on the remote and record the result.
+      Until then the claim is only that its steps pass in a clean container
+      (`npm run ci:local`).
+
 ## Growing up
 This file changes by the same review as code. As the project gains more maintainers,
 a public issue tracker and independent review, this document should grow with it.
