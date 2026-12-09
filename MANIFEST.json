@@ -31,7 +31,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "11f6c50ccf43db70b15f02b513adfa01f330d11a8e68975160f2c623f28a899f"
+      "sha256": "e9fc000d4c85bd5f2b2b8834d182a0912c28cc410d87cd73a220d31a3b751979"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -43,7 +43,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/sites.ts",
-      "sha256": "aca4e00c2e7f6afe09cf28c4629c7045e92be22b7618287d93d648f0697bbbd5"
+      "sha256": "9a6a4d4e91ec4a32e8ac232097f676dbb381a913e1c04f81917482389d77aaf0"
     },
     {
       "path": "extensions/fadelink-verify/style.css",
@@ -472,6 +472,10 @@
     {
       "path": "tests/verifyReleaseHostile.test.ts",
       "sha256": "522071eda58941e2b5024cc7bc138d6cb0fdeea210ce9ce681c91b8121186c74"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/engine.ts",
+      "sha256": "75d7d3eeec4812a06b91bf529bdcd52d3b723b7ff476312d81ddd5ca6ab716c4"
     }
   ]
 }

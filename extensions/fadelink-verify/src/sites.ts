@@ -5,7 +5,7 @@
  * test build presets its own (build.mjs --preset), so the end-to-end suite needs
  * no clicking.
  */
-import type { SiteProfile } from './background';
+import type { SiteProfile } from './engine';
 
 declare const __FL_PRESET_SITES__: string | undefined;
 

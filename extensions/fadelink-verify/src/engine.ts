@@ -1,0 +1,601 @@
+/**
+ * FadeLink Verify — the decisions, with no browser API in them. See PROTOCOL.md.
+ *
+ * A web app's server sends the code that holds the keys, so a server that is
+ * compromised, seized or compelled could send a different client to one person
+ * and nobody would know. For each FadeLink site this browser is enrolled in, the
+ * extension makes sure the code that arrives is a release the site's public log
+ * vouches for, and blocks anything else:
+ *
+ *   - the page's Integrity-Policy-WAICT-v1 header names the release's manifest;
+ *     the manifest, the log's checkpoint (signed, cosigned by witnesses) and its
+ *     entries are fetched and judged by the shared policy evaluator
+ *     (waict/policy.ts), against what this browser saw before — on first contact the
+ *     whole entry list, afterwards only the entry bundles appended since (SPEC §10b);
+ *   - every script, worker and stylesheet from the site is read as it arrives and
+ *     passed on only if its SHA-256 is the manifest's; anything else is withheld;
+ *   - the page's inline scripts and styles must be ones the manifest allows, and
+ *     a Content-Security-Policy allowing exactly those is written into the page
+ *     straight after its doctype — so whatever the server's own header says, no
+ *     other inline code, eval or other origin's script can run;
+ *   - the site's service workers are purged and their scripts refused: what a
+ *     worker serves would never pass through the check.
+ *
+ * Once a site is enrolled there is no downgrade: a page without the header, a
+ * log that went backwards or forked, a manifest nobody logged — each is blocked.
+ *
+ * How the bytes are read is the browser's part: `firefox.ts` (webRequest response
+ * filters) and `chromium.ts` (the debugger's Fetch domain). Both hand this module a
+ * response's bytes and a {@link Kind}, and pass on only what it returns.
+ */
+import {
+  advanceAnchor,
+  KeyedQueue,
+  CappedFetchError,
+  classifyInline,
+  classifyStyle,
+  bundlesFor,
+  checkCheckpoint,
+  documentVerdict,
+  evaluateFull,
+  evaluateIncremental,
+  viewProblem,
+  MAX_COSIGNATURE_AGE_SECONDS,
+  MIN_WITNESSES,
+  parseRoleKey,
+  parseVerifierKey,
+  servedPathOf,
+  verifyPolicy,
+  VERIFY_LIMITS,
+  fetchCapped,
+  witnessPolicyProblem,
+  type LogState,
+  type LogView,
+  type Trust,
+  type ViewDecision,
+  type WaictManifest,
+} from '../../../packages/core/src/waict/index';
+import { afterDoctype, inlineElements } from '../../../packages/core/src/waict/html';
+import { DEFAULT_SITES } from './sites';
+import { logBundleUrl, logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
+
+export interface SiteProfile {
+  origin: string;
+  logKeys: string[];
+  witnessKeys: string[];
+  minWitnesses?: number;
+  maxCosignatureAgeSeconds?: number;
+  /**
+   * Where this site serves its transparency log, relative to its origin.
+   * Optional; defaults to DEFAULT_LOG_PATH. The verifier is origin- AND
+   * path-generic: no site and no path is built in.
+   */
+  logPath?: string;
+}
+export interface SiteRecord extends SiteProfile {
+  /** The last tree accepted: a view (frontier + this site's leaves) since v0.15, a bare `{size, root}` before. */
+  state: LogView | LogState | null;
+}
+
+export type Status = 'checking' | 'verified' | 'tampered';
+interface TabStatus {
+  origin: string;
+  status: Status;
+  release?: string;
+  commit?: string;
+  logSize?: number;
+  witnesses?: string[];
+  reason?: string;
+  detail?: string;
+  blocked: string[];
+  manifest?: WaictManifest;
+  checkedAt: number;
+}
+
+/**
+ * What a response is, as far as checking goes. Each adapter maps its browser's own
+ * request types onto these, and anything it cannot name is `code`, never `passive`.
+ *   - `document`: a top-level page (judged as a whole, CSP written in);
+ *   - `frame`: a document in a frame (judged as code, and given the page's CSP);
+ *   - `code`: script, worker, stylesheet, object, XSLT (must be listed, byte for byte);
+ *   - `passive`: images, fonts, media, fetch() (judged only if the release lists the path).
+ */
+export type Kind = 'document' | 'frame' | 'code' | 'passive';
+export interface Req {
+  url: string;
+  tabId: number;
+  kind: Kind;
+}
+
+/** The browser, as this module needs it. */
+export interface Platform {
+  loadSites(): Promise<SiteRecord[]>;
+  saveSites(sites: SiteRecord[]): Promise<void>;
+  setBadge(tabId: number, status: Status): void;
+  reloadTab(tabId: number): void;
+  /** Unregister the origin's service workers and empty its caches. */
+  purgeWorkers(origin: string): Promise<void>;
+}
+
+let P: Platform;
+export const sites = new Map<string, SiteRecord>();
+const tabs = new Map<number, TabStatus>();
+const accepted = new Map<string, WaictManifest[]>(); // origin → manifests accepted lately (a rolling deploy serves two)
+const evidenceLog: Record<string, unknown>[] = [];
+
+const now = () => Math.floor(Date.now() / 1000);
+export const originOf = (url: string): string | null => {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+};
+
+export function record(entry: Record<string, unknown>): void {
+  evidenceLog.push({ at: new Date().toISOString(), ...entry });
+  if (evidenceLog.length > 200) evidenceLog.shift();
+}
+
+function trustFor(site: SiteRecord): Trust {
+  return {
+    origin: site.origin,
+    logs: site.logKeys.map(parseVerifierKey),
+    witnesses: site.witnessKeys.map(parseVerifierKey),
+    minWitnesses: site.minWitnesses ?? MIN_WITNESSES,
+    maxCosignatureAgeSeconds: site.maxCosignatureAgeSeconds ?? MAX_COSIGNATURE_AGE_SECONDS,
+  };
+}
+
+/**
+ * Saves run ONE AT A TIME, and each writes the sites as they are when it RUNS (not when it
+ * was asked for): checks for different origins commit concurrently, and a slow earlier
+ * write must never land over a later one carrying another origin's newer anchor. A failed
+ * save rejects for its caller and does not block the saves after it.
+ */
+let saveChain: Promise<void> = Promise.resolve();
+function saveSites(): Promise<void> {
+  const run = saveChain.then(() => P.saveSites([...sites.values()]));
+  saveChain = run.catch(() => {});
+  return run;
+}
+
+async function loadSites(): Promise<void> {
+  let stored: SiteRecord[] = [];
+  try {
+    stored = await P.loadSites();
+  } catch (err) {
+    record({ event: 'load_failed', err: String(err) }); // the built-in sites still load
+  }
+  for (const p of [...DEFAULT_SITES, ...stored]) {
+    const prev = sites.get(p.origin);
+    sites.set(p.origin, { ...p, state: (p as SiteRecord).state ?? prev?.state ?? null });
+  }
+}
+
+/** Unregister the origin's service workers and empty its caches; a failure is recorded. */
+export async function purgeWorkers(origin: string): Promise<void> {
+  try {
+    await P.purgeWorkers(origin);
+  } catch (err) {
+    record({ origin, event: 'purge_failed', err: String(err) });
+  }
+}
+
+/** A tab whose page loaded but sent a file that was withheld: its next load shows why. */
+const showOnReload = new Map<number, { reason: string; detail: string }>();
+
+/**
+ * Record a block. A page refused as a whole is replaced, there and then, by the
+ * notice (onDocument returns it). A file withheld from a page that already loaded
+ * leaves that page broken, so the tab is reloaded and the reload shows the notice
+ * — the tab stays at the site's address, which is where the person looks.
+ */
+export function block(tabId: number, origin: string, reason: string, detail: string, url?: string): void {
+  const t = tabs.get(tabId) ?? { origin, status: 'tampered' as Status, blocked: [], checkedAt: Date.now() };
+  t.status = 'tampered';
+  t.reason ??= reason;
+  t.detail ??= detail;
+  if (url) t.blocked.push(url);
+  tabs.set(tabId, t);
+  P.setBadge(tabId, 'tampered');
+  record({ origin, event: 'blocked', reason, detail, url });
+  if (url && tabId >= 0 && !showOnReload.has(tabId)) {
+    showOnReload.set(tabId, { reason, detail });
+    P.reloadTab(tabId);
+  }
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** What a blocked tab shows instead of the site: our own page, which runs nothing. */
+export function notice(origin: string, reason: string, detail: string): Uint8Array {
+  if (reason === 'withdrawn') {
+    // A verified withdrawal (SPEC §10 step 8): not an attack, but still no release to check
+    // the page against, so nothing runs. Turning checking off is the person's own act.
+    return encoder.encode(
+      `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
+        `<title>Withdrawn from verification</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#92400e}</style>` +
+        `<main data-fadelink-verify-blocked="withdrawn"><h1>This site withdrew from verification</h1>` +
+        `<p>${escapeHtml(origin)} has publicly withdrawn: its newest entry in its transparency log, signed and recently cosigned, says it no longer offers releases to check. So there is nothing to check this page against, and nothing it sent was run.</p>` +
+        `<p><strong>withdrawn</strong>: ${escapeHtml(detail)}</p>` +
+        `<p>To use the site without checks, open FadeLink Verify from the toolbar and choose <em>Stop checking this site</em>. Only do that if you expected the site to withdraw.</p></main>`,
+    );
+  }
+  return encoder.encode(
+    `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
+      `<title>Blocked by FadeLink Verify</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#b91c1c}</style>` +
+      `<main data-fadelink-verify-blocked="${escapeHtml(reason)}"><h1>FadeLink Verify blocked this page</h1>` +
+      `<p>${escapeHtml(origin)} sent code that is not a release its public log vouches for. Nothing it sent was run.</p>` +
+      `<p><strong>${escapeHtml(reason)}</strong>: ${escapeHtml(detail)}</p>` +
+      `<p>Do not enter anything into this site until it is explained. Its operator, or anyone you trust, can verify what it serves against its public transparency log.</p></main>`,
+  );
+}
+
+/** One check at a time per origin, from reading the log anchor to committing it. */
+const originChecks = new KeyedQueue();
+
+/** A refusal raised while judging, carrying its own reason (e.g. `log_too_large`). */
+class Refusal extends Error {
+  constructor(
+    readonly reason: string,
+    readonly detail: string,
+  ) {
+    super(detail);
+  }
+}
+
+/** Read an untrusted body with a byte cap and a deadline (core `fetchCapped`). */
+const fetchRaw = (url: string, maxBytes: number): Promise<Uint8Array> =>
+  fetchCapped(url, {
+    maxBytes,
+    timeoutMs: VERIFY_LIMITS.fetchTimeoutMs,
+    init: { cache: 'no-store', credentials: 'omit', redirect: 'error' },
+  });
+
+/** The same, as strict UTF-8 text. */
+const fetchBounded = async (url: string, maxBytes: number): Promise<string> => decoder.decode(await fetchRaw(url, maxBytes));
+
+/** Run the tasks, at most `limit` at a time; results in task order. */
+async function limited<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
+  const out: T[] = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      out[i] = await tasks[i]!();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return out;
+}
+
+/**
+ * Judge a release: the manifest the page names (already origin-checked), against the log.
+ * The checkpoint is checked first (steps 0–2): its size says which entries are new. A
+ * browser that has checked this site before reads only the entry bundles appended since
+ * (SPEC §10b — the same decision, from its remembered view); on first contact, after a
+ * v0.14 anchor, when further behind than `maxEntryBundles`, or when the log answers a
+ * bundle with an HTTP error (a log written before v0.15 serves none), it reads the whole
+ * list. That fallback IS §10, so it weakens nothing: a hostile server could already make
+ * a first-time visitor read the whole list. A malformed bundle is still `log_mismatch`.
+ */
+async function judge(site: SiteRecord, manifestHref: string): Promise<ViewDecision> {
+  const trust = trustFor(site);
+  const at = now();
+  const [body, checkpoint] = await Promise.all([
+    fetchBounded(manifestHref, VERIFY_LIMITS.manifestBytes),
+    fetchBounded(logUrl(site.origin, site.logPath, 'checkpoint'), VERIFY_LIMITS.checkpointBytes),
+  ]);
+  const manifest = body.split('\n')[0] ?? '';
+  const cp = checkCheckpoint(trust, checkpoint, at);
+  if (!cp.ok) return cp;
+  if (site.state && viewProblem(site.state, site.origin) === null) {
+    const view = site.state as LogView;
+    const wanted = cp.size > view.size ? bundlesFor(view.size, cp.size) : [];
+    if (wanted.length <= VERIFY_LIMITS.maxEntryBundles) {
+      let bundles: Uint8Array[] | null = null;
+      try {
+        bundles = await limited(
+          wanted.map((b) => () => fetchRaw(logBundleUrl(site.origin, site.logPath, b.path), VERIFY_LIMITS.entryBundleBytes)),
+          6,
+        );
+      } catch (err) {
+        if (!(err instanceof CappedFetchError && err.kind === 'status')) throw err;
+        record({ origin: site.origin, event: 'bundles_unavailable', detail: err.message });
+      }
+      if (bundles) {
+        record({ origin: site.origin, event: 'log_read', from: view.size, to: cp.size, bundles: wanted.length });
+        return evaluateIncremental(trust, { manifest, checkpoint, bundles }, view, at);
+      }
+    }
+  }
+  const entriesText = await fetchBounded(logUrl(site.origin, site.logPath, 'entries'), VERIFY_LIMITS.entriesBytes).catch((e: unknown) => {
+    // The whole list (first contact, or far behind): past the cap, say so.
+    throw e instanceof CappedFetchError && e.kind === 'too_large'
+      ? new Refusal('log_too_large', `the transparency log is over the ${VERIFY_LIMITS.entriesBytes}-byte limit this verifier reads on first contact`)
+      : e;
+  });
+  record({ origin: site.origin, event: 'log_read', whole: true, to: cp.size });
+  return evaluateFull(trust, { manifest, checkpoint, entries: JSON.parse(entriesText) as string[] }, site.state, at);
+}
+
+const decoder = new TextDecoder('utf-8', { fatal: true });
+const encoder = new TextEncoder();
+
+type Policed = { ok: true; html: string; at: number; scripts: string[]; styles: string[] } | { ok: false; reason: string; detail: string };
+
+/**
+ * The inline code of a document the release lists: each inline <script>/<style> must be
+ * one the release contains, and their hashes become the CSP this verifier injects. Shared
+ * by top-level pages and same-origin frames (a frame's CSP is NOT inherited from its parent).
+ */
+function policeDocument(bytes: Uint8Array, manifest: WaictManifest): Policed {
+  let html: string;
+  try {
+    html = decoder.decode(bytes);
+  } catch {
+    return { ok: false, reason: 'bad_document', detail: 'the document is not valid UTF-8' };
+  }
+  const at = afterDoctype(html);
+  if (at < 0) return { ok: false, reason: 'bad_document', detail: 'the document does not start with <!DOCTYPE html>' };
+  const scripts: string[] = [];
+  const styles: string[] = [];
+  for (const el of inlineElements(html)) {
+    if (el.kind === 'script' && (el.external || el.inert)) continue;
+    const v = el.kind === 'script' ? classifyInline(el.body, manifest) : classifyStyle(el.body, manifest);
+    if (!v.ok) {
+      return { ok: false, reason: el.kind === 'script' ? 'inline_script' : 'inline_style', detail: `an inline ${el.kind} the release does not contain: ${el.body.slice(0, 80)}` };
+    }
+    (el.kind === 'script' ? scripts : styles).push(v.cspHash);
+  }
+  return { ok: true, html, at, scripts, styles };
+}
+
+/** The verifier's CSP for a policed document (also written into it, below). */
+export const documentPolicy = (p: Extract<Policed, { ok: true }>): string => verifyPolicy(p.scripts, p.styles);
+
+/** The document with the verifier's CSP written in straight after its doctype. */
+const withPolicy = (p: Extract<Policed, { ok: true }>): Uint8Array =>
+  encoder.encode(p.html.slice(0, p.at) + `<meta http-equiv="Content-Security-Policy" content="${documentPolicy(p)}">` + p.html.slice(p.at));
+
+/**
+ * A top-level document, judged whole: the bytes to show instead — the release's page with
+ * the verifier's CSP written in, or a notice. `header` is the page's
+ * Integrity-Policy-WAICT-v1 response header (null when absent).
+ */
+export async function onDocument(req: { url: string; tabId: number }, header: string | null, bytes: Uint8Array): Promise<Uint8Array> {
+  const origin = originOf(req.url)!;
+  const siteAtStart = sites.get(origin)!;
+  const tabId = req.tabId;
+  const shown = showOnReload.get(tabId);
+  if (shown) {
+    showOnReload.delete(tabId);
+    return notice(origin, shown.reason, shown.detail);
+  }
+  tabs.set(tabId, { origin, status: 'checking', blocked: [], checkedAt: Date.now() });
+  P.setBadge(tabId, 'checking');
+  const refuse = (reason: string, detail: string) => {
+    block(tabId, origin, reason, detail);
+    return notice(origin, reason, detail);
+  };
+  const manifestPath = header ? /manifest="([^"]+)"/.exec(header)?.[1] : undefined;
+  if (!manifestPath) {
+    return refuse('no_policy', 'the page came without an integrity policy (Integrity-Policy-WAICT-v1)');
+  }
+  // The header is the server's word: its manifest URL must stay on this origin
+  // (same rule as the log path) before anything is fetched.
+  let manifestHref: string;
+  try {
+    manifestHref = manifestUrl(origin, manifestPath);
+  } catch (err) {
+    return refuse('bad_manifest_url', (err as Error).message);
+  }
+  // Per-origin critical section (audit finding 2): from reading the log anchor (judge →
+  // evaluate) through committing it and the accept list. Each check then runs against the
+  // latest committed anchor, so evaluate()'s prefix check makes consistency transitive;
+  // advanceAnchor never lets the stored anchor go backwards or fork.
+  return originChecks.run(origin, async () => {
+    const site = sites.get(origin) ?? siteAtStart;
+    let decision;
+    try {
+      decision = await judge(site, manifestHref);
+    } catch (err) {
+      if (err instanceof Refusal) return refuse(err.reason, err.detail);
+      return refuse('unreachable', `the release's manifest or log could not be read: ${(err as Error).message}`);
+    }
+    if (!decision.ok) {
+      return refuse(decision.reason, decision.detail);
+    }
+    // The document itself must be the release's (WAICT `mode-document`, an active
+    // category). Judged on the RAW bytes as received — before decoding, before the CSP is
+    // injected, and before this page can advance the log anchor or put its manifest on
+    // the subresource accept list below.
+    const dv = documentVerdict(bytes, new URL(req.url).pathname, decision.manifest);
+    if (!dv.ok) {
+      return refuse(dv.reason, dv.reason === 'no_manifest_match' ? 'the page is not the document the release lists' : 'this page is not part of the release');
+    }
+    const policed = policeDocument(bytes, decision.manifest);
+    if (!policed.ok) return refuse(policed.reason, policed.detail);
+    const step = advanceAnchor(site.state, decision.state);
+    if (!step.ok) return refuse(step.reason, step.detail);
+    // The accepted tree (never smaller, never an equal-size fork — just checked), with what
+    // checking the next one incrementally needs; an old `{size, root}` anchor becomes a view.
+    site.state = decision.view;
+    // Durable BEFORE the page is released: a verified page whose anchor was never stored
+    // would let a restart forget it, re-opening rollback to an older log.
+    try {
+      await saveSites();
+    } catch (err) {
+      return refuse('storage_failed', `the log anchor could not be saved: ${(err as Error).message}`);
+    }
+    const list = [decision.manifest, ...(accepted.get(origin) ?? []).filter((m) => m !== decision.manifest)].slice(0, 2);
+    accepted.set(origin, list);
+    tabs.set(tabId, {
+      origin,
+      status: 'verified',
+      release: decision.leaf.release,
+      commit: decision.leaf.commit,
+      logSize: decision.state.size,
+      witnesses: decision.witnesses,
+      blocked: [],
+      manifest: decision.manifest,
+      checkedAt: Date.now(),
+    });
+    P.setBadge(tabId, 'verified');
+    record({ origin, event: 'verified', release: decision.leaf.release, leaf: decision.leafIndex, size: decision.state.size });
+    return withPolicy(policed);
+  });
+}
+
+/** Is this response one the release lists, byte for byte? null = not judged (not code, not listed). */
+function judgeResource(req: Req, hash: string): { verdict: 'ok' | 'mismatch' | 'unlisted' | null; manifest?: WaictManifest } {
+  const origin = originOf(req.url)!;
+  const path = servedPathOf(new URL(req.url).pathname);
+  const notListed = { verdict: req.kind === 'code' || req.kind === 'frame' ? ('unlisted' as const) : null };
+  if (path === null) return notListed;
+  const tab = tabs.get(req.tabId);
+  const manifests = tab?.manifest ? [tab.manifest] : accepted.get(origin) ?? [];
+  const listing = manifests.filter((m) => typeof m.url_hashes[path] === 'string');
+  if (!listing.length) return notListed;
+  const match = listing.find((m) => m.url_hashes[path] === hash);
+  return match ? { verdict: 'ok', manifest: match } : { verdict: 'mismatch' };
+}
+
+async function sha256b64u(bytes: Uint8Array): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+  let s = '';
+  for (const b of h) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * A response from an enrolled origin that is not a top-level document: the bytes to pass
+ * on (a listed frame gets the page's CSP written in), or null when it is withheld (and
+ * recorded as a block).
+ */
+export async function onResponse(req: Req, bytes: Uint8Array): Promise<Uint8Array | null> {
+  const origin = originOf(req.url)!;
+  const path = new URL(req.url).pathname;
+  const { verdict, manifest } = judgeResource(req, await sha256b64u(bytes));
+  if (verdict === 'mismatch' || verdict === 'unlisted') {
+    block(req.tabId, origin, verdict === 'mismatch' ? 'modified_file' : 'unlisted_file', `${path} is ${verdict === 'mismatch' ? 'not the bytes the release lists' : 'not part of the release'}`, req.url);
+    return null;
+  }
+  if (req.kind === 'frame' && manifest) {
+    // A listed same-origin frame gets the page's CSP: a frame does not inherit its
+    // parent's, so without it it could nest another origin's frame or script, or eval.
+    // Not an HTML document (e.g. an SVG, which can run script): refused, as a page is.
+    const policed = policeDocument(bytes, manifest);
+    if (policed.ok) return withPolicy(policed);
+    block(req.tabId, origin, policed.reason, `${path}: ${policed.detail}`, req.url);
+    return null;
+  }
+  return bytes;
+}
+
+/** A response over the byte limit: the notice to show for a document, null for anything else (withheld). */
+export function onTooLarge(req: Req, maxBytes: number): Uint8Array | null {
+  const origin = originOf(req.url)!;
+  const detail = `${req.kind === 'document' ? 'the page' : new URL(req.url).pathname} is over the ${maxBytes}-byte limit a verifier will read`;
+  if (req.kind === 'document') {
+    block(req.tabId, origin, 'too_large', detail);
+    return notice(origin, 'too_large', detail);
+  }
+  block(req.tabId, origin, 'too_large', detail, req.url);
+  return null;
+}
+
+/** The byte limit a verifier reads for a response of this kind. */
+export const byteLimit = (kind: Kind): number => (kind === 'document' ? VERIFY_LIMITS.documentBytes : VERIFY_LIMITS.resourceBytes);
+
+/**
+ * The enrolled origin a request is made FROM, if it is loading code from a different
+ * origin: `from` is every URL the browser says it comes from (the page, frame or worker
+ * that asked, and the frames above it).
+ */
+export function enrolledInitiator(from: readonly (string | undefined)[], target: string | null): string | null {
+  for (const u of from) {
+    const o = typeof u === 'string' ? originOf(u) : null;
+    if (o && o !== target && sites.has(o)) return o;
+  }
+  return null;
+}
+
+/**
+ * A worker's policy comes from its script's RESPONSE, not from the page that started it, so
+ * every script from an enrolled origin carries the verifier's policy as a header: no eval,
+ * code only from this origin (whose bytes are checked). On a classic script the header has
+ * no effect; on a dedicated or shared worker it is that worker's policy.
+ */
+export const WORKER_POLICY = "script-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'";
+
+export async function enrol(p: SiteProfile): Promise<void> {
+  // Roles checked here, at the edge: a witness key pasted as a log key is named now,
+  // not discovered later as a confusing refusal.
+  for (const k of p.logKeys) parseRoleKey(k, 'log');
+  for (const k of p.witnessKeys) parseRoleKey(k, 'witness');
+  const origin = originOf(p.origin);
+  if (!origin) throw new Error('not an http(s) origin');
+  if (p.logPath !== undefined) logUrl(origin, p.logPath, 'checkpoint'); // reject cross-origin / malformed log paths at enrolment
+  // A policy that would fail open (minWitnesses 0/NaN, an infinite age) is refused here; one
+  // already stored stays enrolled and its pages are refused (`bad_policy`) — never un-enrolled.
+  const problem = witnessPolicyProblem({
+    minWitnesses: p.minWitnesses ?? MIN_WITNESSES,
+    maxCosignatureAgeSeconds: p.maxCosignatureAgeSeconds ?? MAX_COSIGNATURE_AGE_SECONDS,
+  });
+  if (problem) throw new Error(problem);
+  if (p.witnessKeys.length === 0) throw new Error('at least one witness key is required');
+  sites.set(origin, { ...p, origin, state: sites.get(origin)?.state ?? null });
+  await saveSites();
+  await purgeWorkers(origin);
+  record({ origin, event: 'enrolled' });
+}
+
+/** The popup's and options page's questions. `after` runs once an enrolment or a forget is saved. */
+export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotten', origin: string) => Promise<void>): Promise<unknown> {
+  switch (msg?.type) {
+    case 'status': {
+      const t = tabs.get(msg.tabId);
+      return { tab: t ? { ...t, manifest: undefined } : null, enrolled: t ? sites.has(t.origin) : false };
+    }
+    case 'sites':
+      return [...sites.values()].map(({ state, ...p }) => ({ ...p, logSize: state?.size ?? null }));
+    case 'enrol': {
+      await enrol(msg.profile as SiteProfile);
+      await after?.('enrolled', originOf((msg.profile as SiteProfile).origin)!);
+      return { ok: true };
+    }
+    case 'forget':
+      sites.delete(msg.origin);
+      await saveSites();
+      await after?.('forgotten', msg.origin);
+      return { ok: true };
+    case 'evidence':
+      return evidenceLog;
+    default:
+      return null;
+  }
+}
+
+export const forgetTab = (tabId: number): void => {
+  tabs.delete(tabId);
+};
+
+/**
+ * Until the enrolled sites and their stored log anchors are loaded, nothing is judged
+ * against an empty list (which would let an enrolled page through, or check it with no
+ * anchor): every listener WAITS for `ready`.
+ */
+export let loaded = false;
+let readyPromise: Promise<void> | null = null;
+export function start(platform: Platform): Promise<void> {
+  P = platform;
+  readyPromise ??= loadSites().finally(() => {
+    loaded = true;
+  });
+  return readyPromise;
+}
+export const purgeAll = async (): Promise<void> => {
+  for (const origin of sites.keys()) await purgeWorkers(origin);
+};
