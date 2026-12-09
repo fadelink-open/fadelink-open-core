@@ -146,7 +146,7 @@
     },
     {
       "path": "scripts/waict-manifest.ts",
-      "sha256": "e06667b0e2571e244ffc3cd28c9375ed1dfc1aa11d54c77206669460e84f8dec"
+      "sha256": "b8aeea6cba08511ce49a52dc1aff5470f5a905e0f55c4014602146ba8dcc3609"
     },
     {
       "path": "scripts/waict-witness.ts",
@@ -362,7 +362,7 @@
     },
     {
       "path": "tests/manifestBuilder.test.ts",
-      "sha256": "cfdf4fa977f3b0596dd9d87e0af1861cfce7a6ea396110e469df5a079e85d31c"
+      "sha256": "6a491ebc7bab2c08d0af7d0453689911f1a7bece7aaaab84188f111cecc80176"
     }
   ]
 }

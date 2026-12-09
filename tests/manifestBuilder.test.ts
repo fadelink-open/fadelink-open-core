@@ -60,3 +60,61 @@ describe('waict-manifest: only regular files really inside --dir', () => {
     expect(r.stderr).toMatch(/not a regular file/);
   });
 });
+
+describe('waict-manifest --reproducible and --expect-manifest', () => {
+  const git = (...a: string[]) => spawnSync('git', ['-C', site, ...a], { encoding: 'utf8' });
+  const commitAll = () => {
+    git('init', '-q');
+    git('config', 'user.email', 'b@example.test');
+    git('config', 'user.name', 'b');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'site');
+    return git('rev-parse', 'HEAD').stdout.trim();
+  };
+  const out = () => join(work, 'out');
+
+  it('a clean checkout at the named commit may attest reproducible', () => {
+    commitAll();
+    const r = build(['--dir', site, '--out', out(), '--reproducible']);
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(out(), 'build-public-env.json'), 'utf8')).reproducible).toBe(true);
+  });
+
+  it('refuses the attestation for uncommitted or untracked changes', () => {
+    commitAll();
+    writeFileSync(join(site, 'index.html'), '<!doctype html><p>changed, not committed</p>');
+    let r = build(['--dir', site, '--out', out(), '--reproducible']);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/uncommitted or untracked/);
+    git('checkout', '--', 'index.html');
+    writeFileSync(join(site, 'stray.js'), '2');
+    r = build(['--dir', site, '--out', out(), '--reproducible']);
+    expect(r.stderr).toMatch(/uncommitted or untracked/);
+  });
+
+  it('refuses the attestation for a commit other than the checkout', () => {
+    commitAll();
+    const r = build(['--dir', site, '--out', out(), '--reproducible', '--commit', 'b'.repeat(40)]);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/but the checkout is at/);
+  });
+
+  it('refuses the attestation outside a git checkout', () => {
+    const r = build(['--dir', site, '--out', out(), '--reproducible', ...COMMIT]);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/needs --dir inside the git checkout/);
+  });
+
+  it('--expect-manifest: a rebuild matches the logged hash, or nothing is written', () => {
+    const first = build(['--dir', site, '--out', out(), ...COMMIT]);
+    const hash = /manifest hash (\S+)/.exec(first.stdout)![1]!;
+    const again = build(['--dir', site, '--out', join(work, 'rebuilt'), ...COMMIT, '--expect-manifest', hash]);
+    expect(again.status, again.stderr).toBe(0);
+    expect(again.stdout).toMatch(/reproduced/);
+    writeFileSync(join(site, 'sub', 'a.js'), '1 // a different build');
+    const differs = build(['--dir', site, '--out', join(work, 'other'), ...COMMIT, '--expect-manifest', hash]);
+    expect(differs.status).not.toBe(0);
+    expect(differs.stderr).toMatch(/NOT reproduced/);
+    expect(spawnSync('ls', [join(work, 'other')]).status).not.toBe(0); // nothing written
+  });
+});

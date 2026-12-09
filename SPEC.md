@@ -108,6 +108,10 @@ and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
   commit (40 hex), manifest (base64url H of the manifest JSON), time (unix)}`. `commit` is
   the **builder's claim**: a logged leaf binds the served bytes (via the manifest hash) to
   that claim; it does not prove the bytes were built from that commit.
+  Anyone can TEST the claim by rebuilding that commit and running the reference builder
+  with `--expect-manifest <leaf.manifest>`, which succeeds only for a byte-identical
+  manifest. The reference builder refuses `--reproducible` unless its source checkout
+  is clean and at exactly that commit; even then it is an attestation until rebuilt.
 - **Checkpoint text** (C2SP tlog-checkpoint): `"<origin>\n<size>\n<base64(root)>\n"`
   then zero or more non-empty extension lines; `root` is 32 bytes.
 - **Manifest** (WAICT draft, canonical JSON): `{url_hashes:{<served path>:<base64url

@@ -7,7 +7,7 @@
  * approves them. See PROTOCOL.md.
  *
  *   node --import tsx scripts/waict-manifest.ts --dir <sitedir> [--out build] \
- *        [--release <name>] [--commit <40-hex>] [--reproducible]
+ *        [--release <name>] [--commit <40-hex>] [--reproducible] [--expect-manifest <hash>]
  *
  * Writes <out>/waict/manifest.json (the manifest) and <out>/build-public-env.json
  * (the build stamp), then tell the log about it with `waict-log.ts append --dist <out>`.
@@ -18,6 +18,15 @@
  * binds the served bytes to this manifest and to the commit the builder names — it does
  * not establish that the bytes were built from it. `commit` comes from --commit or
  * `git rev-parse` in --dir; it is never invented.
+ *
+ * --reproducible is refused unless --dir is inside a git checkout that is CLEAN (no
+ * uncommitted or untracked changes) and at exactly the named commit — still an
+ * attestation, but not one a modified tree or another commit can make.
+ *
+ * Checking someone's claim (rebuild and compare): check out the leaf's commit, run their
+ * build, then `waict-manifest.ts --dir <output> --commit <commit> --expect-manifest
+ * <the leaf's manifest hash>`. It exits non-zero, writing nothing, unless the rebuilt
+ * manifest is byte-identical to the logged one.
  */
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, lstatSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -102,12 +111,33 @@ const release = args.includes('--release') ? opt('release') : (() => {
   try { return execFileSync('git', ['-C', dir, 'describe', '--tags', '--always', '--dirty'], { encoding: 'utf8' }).trim() || 'unknown'; } catch { return 'unknown'; }
 })();
 
+const reproducible = args.includes('--reproducible');
+if (reproducible) {
+  let head = '';
+  let dirty = '';
+  try {
+    head = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    dirty = execFileSync('git', ['-C', dir, 'status', '--porcelain'], { encoding: 'utf8' }).trim();
+  } catch {
+    die('--reproducible needs --dir inside the git checkout the build came from');
+  }
+  if (dirty) die(`--reproducible refused: the checkout has uncommitted or untracked changes:\n${dirty.split('\n').slice(0, 5).join('\n')}`);
+  if (head !== commit) die(`--reproducible refused: --commit names ${commit}, but the checkout is at ${head}`);
+}
+
+const manifestHash = hashB64u(utf8ToBytes(manifestText));
+if (args.includes('--expect-manifest')) {
+  const want = opt('expect-manifest');
+  if (manifestHash !== want) die(`NOT reproduced: this build's manifest hash is ${manifestHash}; expected ${want}. Nothing written.`);
+  console.log(`✓ reproduced: the rebuilt manifest is byte-identical to the expected one (${manifestHash})`);
+}
+
 const stamp = {
   v: 1 as const,
   buildId: hashB64u(utf8ToBytes(manifestText)), // content-derived, deterministic
   release,
   commit,
-  reproducible: args.includes('--reproducible'),
+  reproducible,
   public: {},
 };
 
