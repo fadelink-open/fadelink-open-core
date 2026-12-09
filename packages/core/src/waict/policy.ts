@@ -19,7 +19,7 @@
  */
 import { parseCheckpoint } from './checkpoint';
 import { verifiedCosignatures } from './cosignature';
-import { distinctWitnessCount } from './witnessCount';
+import { distinctWitnessCount, witnessPolicyProblem } from './witnessCount';
 import { bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
 import { leafHashOf, parseLeaf, type ReleaseLeaf } from './leaf';
 import { hashB64u, parseManifest, type WaictManifest } from './manifest';
@@ -52,6 +52,7 @@ export interface LogState {
 }
 
 export type Refusal =
+  | 'bad_policy'
   | 'bad_checkpoint'
   | 'log_signature'
   | 'witness'
@@ -73,6 +74,9 @@ const FUTURE_SLACK_SECONDS = 600;
 const refuse = (reason: Refusal, detail: string): Decision => ({ ok: false, reason, detail });
 
 export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowSeconds: number): Decision {
+  // 0. A policy that would fail open is refused, not evaluated (e.g. minWitnesses 0 or NaN).
+  const problem = witnessPolicyProblem({ minWitnesses: trust.minWitnesses, maxCosignatureAgeSeconds: trust.maxCosignatureAgeSeconds, now: nowSeconds });
+  if (problem) return refuse('bad_policy', problem);
   // 1. The log's own signature.
   let text: string;
   let size: number;

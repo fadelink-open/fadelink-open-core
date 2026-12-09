@@ -14,6 +14,30 @@
  * `chainProof.ts` (WAICT prefix tree, 0x06/0xc6). Apply the no-downgrade filter
  * (drop a name's classical entries when it also has a hybrid entry) BEFORE counting.
  */
+/**
+ * Why a witness policy would FAIL OPEN, or null if it is sound. Both trust layers refuse
+ * (`bad_policy`) rather than evaluate with such a policy: `minWitnesses` of 0 (no witness
+ * needed), a negative, a fraction or NaN (`count < NaN` is false, so NaN passes); an age
+ * limit of Infinity (any cosignature is "recent") or NaN; a non-finite clock or slack
+ * (the freshness comparisons then pass vacuously).
+ */
+export function witnessPolicyProblem(p: {
+  minWitnesses: unknown;
+  maxCosignatureAgeSeconds: unknown;
+  now?: unknown;
+  futureSlackSeconds?: unknown;
+}): string | null {
+  const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  if (!Number.isSafeInteger(p.minWitnesses) || (p.minWitnesses as number) < 1)
+    return `minWitnesses must be a whole number ≥ 1 (got ${String(p.minWitnesses)})`;
+  if (!finite(p.maxCosignatureAgeSeconds) || p.maxCosignatureAgeSeconds <= 0)
+    return `maxCosignatureAgeSeconds must be a finite number > 0 (got ${String(p.maxCosignatureAgeSeconds)})`;
+  if ('now' in p && !finite(p.now)) return `now must be a finite number (got ${String(p.now)})`;
+  if (p.futureSlackSeconds !== undefined && (!finite(p.futureSlackSeconds) || p.futureSlackSeconds < 0))
+    return `futureSlackSeconds must be a finite number ≥ 0 (got ${String(p.futureSlackSeconds)})`;
+  return null;
+}
+
 export function distinctWitnessCount(cosigs: readonly { name: string; keyB64: string }[]): number {
   const parent = new Map<string, string>();
   const find = (x: string): string => {

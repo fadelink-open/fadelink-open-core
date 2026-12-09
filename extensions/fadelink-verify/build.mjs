@@ -18,6 +18,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : join(here, 'dist');
 const preset = args.includes('--preset') ? readFileSync(args[args.indexOf('--preset') + 1], 'utf8') : undefined;
+// A baked-in site whose witness policy would fail open is a build error, not a runtime surprise.
+for (const s of preset ? JSON.parse(preset) : []) {
+  const m = s.minWitnesses ?? 1;
+  const a = s.maxCosignatureAgeSeconds ?? 604800;
+  if (!Number.isSafeInteger(m) || m < 1) throw new Error(`--preset ${s.origin}: minWitnesses must be a whole number ≥ 1`);
+  if (typeof a !== 'number' || !Number.isFinite(a) || a <= 0) throw new Error(`--preset ${s.origin}: maxCosignatureAgeSeconds must be finite and > 0`);
+  if (!Array.isArray(s.witnessKeys) || s.witnessKeys.length === 0) throw new Error(`--preset ${s.origin}: at least one witness key is required`);
+}
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });

@@ -10,7 +10,7 @@
   "files": [
     {
       "path": "extensions/fadelink-verify/build.mjs",
-      "sha256": "c262d4fd6f551f765422783dd63b754e4010249dce3807c22682be0b995bd952"
+      "sha256": "d50469ab9dea3d25fb611ec8d785aed71cc2e4b92ba2132363a4416c047d31be"
     },
     {
       "path": "extensions/fadelink-verify/icon.svg",
@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "fcaaf5d6d6b939391534d1ea8753f5acd12ab4904b9bb898ac86f0502ab759ff"
+      "sha256": "f9a54617d3d8ae9acd6cb5b290391437d266c072c30395ec52ae9075df864535"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -58,7 +58,7 @@
     },
     {
       "path": "packages/core/src/waict/chainProof.ts",
-      "sha256": "37aed2ff632765fd903f32b1ea3bd16f281f51643cad6468b22e35bf54521ee2"
+      "sha256": "a7e8b2f12420414ba6e5b4c66a86e2b15eb4ac9851e79764bf66c1110ee08a16"
     },
     {
       "path": "packages/core/src/waict/checkpoint.ts",
@@ -106,7 +106,7 @@
     },
     {
       "path": "packages/core/src/waict/policy.ts",
-      "sha256": "701d344278116441b4e98a289418708f26c9589a3836091907eb2a77b27d24ff"
+      "sha256": "1cfd1bb0e135ae0a21216daec85ed21918c916a079334161c34c68e0ade0af11"
     },
     {
       "path": "packages/core/src/waict/trusted.ts",
@@ -138,7 +138,7 @@
     },
     {
       "path": "scripts/verify-release.ts",
-      "sha256": "3a838154f077775586f828755a433f916910578749fd6c2fa57ea44110cf2e0d"
+      "sha256": "552f145b5f13ec9d0be51e0f1ddde1a709cf857f7200ea1ad3d9b8d2d3649bea"
     },
     {
       "path": "scripts/waict-log.ts",
@@ -282,7 +282,7 @@
     },
     {
       "path": "packages/core/src/waict/witnessCount.ts",
-      "sha256": "2a8356c0641fca154c49f42d8f09f80e54b4557e20fcc3e4d0439508b47c2bd4"
+      "sha256": "e11efb6ee934c3014632c8a498257862f959c2a692cb1a5e2a80c8c22895391d"
     },
     {
       "path": "tests/witnessCount.test.ts",
@@ -347,6 +347,10 @@
     {
       "path": "tests/browser/firefox-extension.ts",
       "sha256": "578b784bd46995e6d487cf0df648eb14caf07068026a691f45dc8bc4cf6c9dd0"
+    },
+    {
+      "path": "tests/witnessPolicy.test.ts",
+      "sha256": "a0ad87fc394deb277b546f57ee812dc6d235c0d1cb265505ee66296bdc05ea15"
     }
   ]
 }

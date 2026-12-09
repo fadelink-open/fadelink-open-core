@@ -92,6 +92,8 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`✓ release ${d.leaf.release} (${d.leaf.commit.slice(0, 12)}), leaf ${d.leafIndex} of ${d.state.size}, witnessed by ${d.witnesses.join(', ')}`);
+  if (d.witnesses.length < 2)
+    console.log('  note: one witness is a single point of failure — if it colludes with the log, a split view goes unseen. Run ≥2 witnesses held by independent operators.');
 
   const paths = Object.entries(d.manifest.url_hashes);
   let bad = 0;

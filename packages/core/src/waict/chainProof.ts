@@ -25,7 +25,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { concatBytes, bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
 import { parseNote } from './note';
 import { verifyInclusion, MptMalformedError } from './mpt';
-import { distinctWitnessCount } from './witnessCount';
+import { distinctWitnessCount, witnessPolicyProblem } from './witnessCount';
 import {
   verifyWaictCosignatureEd25519,
   verifyWaictCosignatureHybrid,
@@ -228,6 +228,8 @@ function sigLine(name: string, keyHash: Uint8Array, body: Uint8Array): string {
  * the module header, enforcing the witness trust policy.
  */
 export function verifyChainHeadWithProof(bytes: Uint8Array, policy: ChwpPolicy): ChwpResult {
+  // A witness policy that would fail open is refused, not evaluated.
+  if (witnessPolicyProblem(policy)) return { status: 'rejected', reason: 'bad_policy' };
   // The caller's domain must already be the canonical browser host (not rewritten).
   if (!isCanonicalHost(policy.domain)) return { status: 'rejected', reason: 'bad_domain' };
   let parsed: ParsedChwp;

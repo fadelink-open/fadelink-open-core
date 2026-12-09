@@ -43,6 +43,7 @@ import {
   verifyPolicy,
   VERIFY_LIMITS,
   fetchCapped,
+  witnessPolicyProblem,
   type LogState,
   type Trust,
   type WaictManifest,
@@ -441,6 +442,14 @@ async function enrol(p: SiteProfile): Promise<void> {
   const origin = originOf(p.origin);
   if (!origin) throw new Error('not an http(s) origin');
   if (p.logPath !== undefined) logUrl(origin, p.logPath, 'checkpoint'); // reject cross-origin / malformed log paths at enrolment
+  // A policy that would fail open (minWitnesses 0/NaN, an infinite age) is refused here; one
+  // already stored stays enrolled and its pages are refused (`bad_policy`) — never un-enrolled.
+  const problem = witnessPolicyProblem({
+    minWitnesses: p.minWitnesses ?? MIN_WITNESSES,
+    maxCosignatureAgeSeconds: p.maxCosignatureAgeSeconds ?? MAX_COSIGNATURE_AGE_SECONDS,
+  });
+  if (problem) throw new Error(problem);
+  if (p.witnessKeys.length === 0) throw new Error('at least one witness key is required');
   sites.set(origin, { ...p, origin, state: sites.get(origin)?.state ?? null });
   await saveSites();
   await purgeWorkers(origin);

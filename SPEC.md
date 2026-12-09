@@ -150,6 +150,9 @@ A conforming site publishes:
 Given trusted log keys, trusted witness keys, `minWitnesses`, `maxCosignatureAgeSeconds`,
 the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last accepted
 `{size, root}` (or none), and `now`, **accept iff all hold** (else the named refusal):
+0. the policy cannot fail open: `minWitnesses` is a whole number ≥ 1, and
+   `maxCosignatureAgeSeconds` and `now` are finite (the age > 0) — else `bad_policy`, before
+   any evidence is read (a `minWitnesses` of 0 or NaN would accept an unwitnessed checkpoint);
 1. the checkpoint is a valid note signed by a trusted log key for its origin, honouring §5's no-downgrade rule — else `log_signature` (or `bad_checkpoint`);
 2. ≥ `minWitnesses` **distinct** trusted witnesses cosigned it, each with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`. **Distinct** means the number of **connected components** of the bipartite graph whose nodes are witness names and witness keys, with one edge per valid fresh cosignature `(name, key)`: a rotation (one name, two keys), an alias (one key, two names), or any chain of both is ONE witness. This is order-independent; a greedy "neither name nor key already counted" scan is NOT conforming (it counts `[A/K1, A/K2, B/K2]` as 2). **Witness no-downgrade:** if a witness name is enrolled as the post-quantum `0xc4`, its classical `0x04` entries are ignored, so a line stripped to its Ed25519 half cannot satisfy it (the §5 rule, applied to witnesses). The anti-split-view guarantee is post-quantum only when every counted witness is enrolled `0xc4`;
 3. `entries` are that tree (same size and root) — else `log_mismatch`;
@@ -158,7 +161,11 @@ the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last acce
 6. no later `revoke` leaf for it — else `revoked`;
 7. it is within the newest `KEEP_RELEASES = 2` releases for the origin — else `outdated`.
 Constants: `MIN_WITNESSES = 1`, `MAX_COSIGNATURE_AGE_SECONDS = 604800` (7 days),
-future slack `= 600`, `KEEP_RELEASES = 2`.
+future slack `= 600`, `KEEP_RELEASES = 2`. `MIN_WITNESSES = 1` is a **floor**, not a
+recommendation: one witness that colludes with the log can present a split view unseen.
+A deployment SHOULD run ≥ 2 witnesses held by **operationally independent** parties and
+set `minWitnesses` ≥ 2; two keys held by one operator are not independent witnesses.
+The `ChainHeadWithProof` verifier applies the same policy check (`bad_policy`).
 
 ### 10a. Document integrity (normative)
 After §10 accepts, the **navigated document itself** — every top-level navigation to the
