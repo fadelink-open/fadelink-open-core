@@ -335,7 +335,7 @@
     },
     {
       "path": "scripts/bench-evaluate.ts",
-      "sha256": "dd1789856a8f75371504deab03b459c0167f5dda81d2c47b219eb9ee9b4d18f1"
+      "sha256": "26b9767f196fcfe8375e4dd05ffd3c85a0e0d893555c3a805f021aedef046622"
     },
     {
       "path": "tests/browser/firefox-extension.ts",

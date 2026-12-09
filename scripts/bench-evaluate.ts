@@ -7,13 +7,14 @@
  * Builds a log of N release leaves spread over many origins (the site under test logs
  * near the end), signs a checkpoint and one witness cosignature, then reports what one
  * page check costs: the size of the `entries` array a verifier downloads on first contact
- * and the time `evaluate()` takes — first visit (no anchor) and a returning visit with only
+ * (and gzipped, as it would cross the network) and the time `evaluate()` takes — first visit (no anchor) and a returning visit with only
  * a `{size, root}` anchor at N-1 (v0.14 and earlier: every check O(N)) — and, since v0.15,
  * a returning visit with a remembered VIEW 10 leaves behind (SPEC §10b): the entry-bundle
  * bytes it downloads instead, and the time `evaluateIncremental()` takes.
  */
+import { gzipSync } from 'node:zlib';
 import {
-  ALG_COSIGNATURE_V1,
+  ALG_COSIGNATURE_MLDSA44,
   addCosignatures,
   buildManifest,
   cosignLine,
@@ -44,7 +45,7 @@ const LOG = 'log.bench.example/releases';
 const SITE = 'https://site.bench.example';
 const NOW = 1_795_000_000;
 const logKey = signerFromSeed(LOG, new Uint8Array(32).fill(1));
-const witness = signerFromSeed('witness.bench.example', new Uint8Array(32).fill(2), ALG_COSIGNATURE_V1);
+const witness = signerFromSeed('witness.bench.example', new Uint8Array(32).fill(2), ALG_COSIGNATURE_MLDSA44); // v0.18 default
 const manifest = serializeManifest(buildManifest({ files: [['/app.js', utf8ToBytes('console.log(1)')]] }));
 const trust: Trust = {
   origin: SITE,
@@ -80,7 +81,7 @@ function time(f: () => void, runs = 5): number {
 }
 
 const NEW = 10; // leaves appended since a returning visitor's last check
-console.log(`entries   | entries JSON | first visit | returning, anchor only | returning with a view, ${NEW} new: bundles read, time`);
+console.log(`entries   | entries JSON (gzip) | first visit | returning, anchor only | returning with a view, ${NEW} new: bundles read, time`);
 for (const n of SIZES) {
   const entries = Array.from({ length: n }, (_, i) => leafFor(i, n));
   const body = formatCheckpoint({ origin: LOG, size: n, root: rootHash(entries.map(leafHashOf)) });
@@ -94,6 +95,7 @@ for (const n of SIZES) {
   const first = time(() => evaluate(trust, ev, null, NOW));
   const again = time(() => evaluate(trust, ev, last, NOW));
   const mib = (jsonBytes / 1024 / 1024).toFixed(1);
+  const gz = (gzipSync(JSON.stringify(entries)).length / 1024 / 1024).toFixed(1);
   // A returning visitor that remembers the view of the tree NEW leaves ago (none of them its site's).
   const prefix = entries.slice(0, n - NEW).map(leafHashOf);
   const view: LogView = { size: n - NEW, root: toBase64(rootHash(prefix)), origin: SITE, frontier: frontierOf(prefix).map(toBase64), siteLeaves: [] };
@@ -103,5 +105,5 @@ for (const n of SIZES) {
   if (!incOk.ok) throw new Error(`bench incremental did not verify: ${incOk.reason} ${incOk.detail}`);
   const inc = time(() => evaluateIncremental(trust, incEv, view, NOW));
   const kib = (bundles.reduce((a, b) => a + b.length, 0) / 1024).toFixed(0);
-  console.log(`${String(n).padStart(8)}  | ${mib.padStart(8)} MiB | ${first.toFixed(0).padStart(8)} ms | ${again.toFixed(0).padStart(18)} ms | ${kib.padStart(6)} KiB in ${bundles.length} bundle(s), ${inc.toFixed(0)} ms`);
+  console.log(`${String(n).padStart(8)}  | ${mib.padStart(6)} MiB (${gz} MiB) | ${first.toFixed(0).padStart(8)} ms | ${again.toFixed(0).padStart(18)} ms | ${kib.padStart(6)} KiB in ${bundles.length} bundle(s), ${inc.toFixed(0)} ms`);
 }

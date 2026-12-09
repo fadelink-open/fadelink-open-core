@@ -57,9 +57,36 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 
 ## Then: close the honest limits
 
-- **Bounded first contact.** A first visit still reads the whole log. The fix is a
-  verifiable per-origin map; WAICT's prefix tree is implemented and verified here but not
-  yet wired into the extension.
+- **Bounded first contact.** A first visit still reads the whole log; a returning visit
+  reads only what is new. Measured with `scripts/bench-evaluate.ts` (i5-10300H, Node 22,
+  ML-DSA-44 witness, 2026-12-09):
+
+  | Releases in the log | First visit downloads (gzipped) | First visit check | Returning, 10 new |
+  |---|---|---|---|
+  | 1,000 | 0.3 MiB (0.1 MiB) | 48 ms | 12 ms |
+  | 10,000 | 2.8 MiB (0.8 MiB) | 312 ms | 4 KiB, 14 ms |
+  | 100,000 | 28.5 MiB (7.9 MiB) | 2.9 s | 42 KiB, 8 ms |
+
+  A log run by one site stays near the first row for years. A log shared by many sites
+  reaches the last row, and that is where this matters.
+
+  **Design (not built).** The log appends, every so often, an *index leaf*: the root of a
+  per-origin map (WAICT's Merkle prefix tree, already implemented and checked against
+  WAICT's own test vectors here) from each origin to its newest release and revocation
+  entries. A first visitor fetches the newest index leaf with an inclusion proof, the
+  map proof for its origin, and only that origin's entries. The index must be a leaf,
+  not a checkpoint extension line: C2SP's ML-DSA-44 cosignature does not cover extension
+  lines, so a witness would not vouch for it.
+
+  **The new trust assumption, stated plainly.** Reading the whole log, a visitor checks
+  for itself that no newer release or revocation of its site exists. With the index it
+  trusts that one: a log could publish an index that leaves out a revocation, and the
+  checkpoint would still be consistent. It is caught only by someone who replays the log
+  and recomputes the index. So the design needs *verifying witnesses* (witnesses that
+  recompute the index before cosigning, which C2SP witnesses do not do today) or
+  monitors, and a visitor's guarantee becomes "at least one witness I trust verified the
+  index" instead of "I verified it". Until that exists, a first visit reads the whole log.
+  It should stay an option a site turns on, never the default.
 - **An independent security review**, scoped to the `0xc0` construction and the policy
   evaluator, published in full.
 - **Chromium.** Manifest V3 cannot filter response bodies the way Firefox can; write down
