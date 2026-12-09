@@ -15,11 +15,23 @@
  *   node --import tsx scripts/waict-log.ts revoke --key <file> --origin <…> --manifest <manifest.json>
  *       A release with a known flaw: a revocation leaf, after which Verify refuses it.
  *
+ *   node --import tsx scripts/waict-log.ts recover --key <file> [--log transparency/log]
+ *       After a crash between the two writes of an append: re-sign the checkpoint so it
+ *       covers every entry again (an append does the same automatically).
+ *
  * The log directory holds `entries.json` (every leaf, in order) and `checkpoint`
  * (the latest signed checkpoint, with whatever cosignatures it has gathered).
  * Appending replaces the checkpoint: cosignatures are for one tree only.
+ *
+ * Every write holds the log directory's lock (`.lock`; witnesses take it too), and each
+ * file is replaced atomically, `entries.json` FIRST, then `checkpoint`. A crash between
+ * the two leaves more entries than the checkpoint covers: verifiers refuse that log
+ * (`log_mismatch`, fail-closed) until the next append or `recover` re-signs it. A
+ * checkpoint covering MORE entries than exist, or a different first N, is corruption:
+ * nothing is written.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { CliFailure, failpoint, withLock, writeAtomic } from './lib/logFiles';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
@@ -27,10 +39,13 @@ import {
   ALG_HYBRID_ED25519_MLDSA65,
   formatCheckpoint,
   formatPrivateKey,
+  bytesEqual,
   formatVerifierKey,
   hashB64u,
   leafHashOf,
+  parseCheckpoint,
   parseManifest,
+  parseNote,
   parsePrivateKey,
   rootHash,
   serializeLeaf,
@@ -58,13 +73,32 @@ function readLog(dir: string): string[] {
   return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as string[]) : [];
 }
 
+/**
+ * Is the stored log whole? 'ok', or 'behind' (more entries than the checkpoint covers — a
+ * crash between an append's two writes; re-signing finishes that append). Anything else
+ * is corruption and is refused.
+ */
+function checkLog(dir: string, entries: string[]): { status: 'ok' | 'behind'; signedSize: number } {
+  const f = join(dir, 'checkpoint');
+  if (!existsSync(f)) return { status: entries.length ? 'behind' : 'ok', signedSize: 0 };
+  const cp = parseCheckpoint(parseNote(readFileSync(f, 'utf8')).text);
+  if (cp.size > entries.length) {
+    throw new CliFailure(`corrupt log: the checkpoint covers ${cp.size} entries but entries.json has ${entries.length}. Nothing written — restore entries.json from a backup.`);
+  }
+  if (!bytesEqual(rootHash(entries.slice(0, cp.size).map(leafHashOf)), cp.root)) {
+    throw new CliFailure(`corrupt log: the first ${cp.size} entries are not the tree the checkpoint signed. Nothing written.`);
+  }
+  return { status: cp.size < entries.length ? 'behind' : 'ok', signedSize: cp.size };
+}
+
+/** Under the lock: entries first, then the checkpoint that covers them. */
 function writeLog(dir: string, keyFile: string, entries: string[]): string {
   const signer = parsePrivateKey(readFileSync(keyFile, 'utf8'));
   const body = formatCheckpoint({ origin: signer.name, size: entries.length, root: rootHash(entries.map(leafHashOf)) });
   const note = signNote(body, [signer]);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'entries.json'), `${JSON.stringify(entries, null, 1)}\n`);
-  writeFileSync(join(dir, 'checkpoint'), note);
+  writeAtomic(join(dir, 'entries.json'), `${JSON.stringify(entries, null, 1)}\n`);
+  failpoint('log-after-entries');
+  writeAtomic(join(dir, 'checkpoint'), note);
   return note;
 }
 
@@ -109,13 +143,40 @@ if (cmd === 'new-key') {
   if (cmd === 'append' && stamp.reproducible === false && !args.includes('--allow-unreproducible')) {
     die('the builder did not attest this build as reproducible (waict-manifest --reproducible). The log would bind these bytes to the commit the builder names, but nothing would show they were built from it. Pass --allow-unreproducible to log it anyway.');
   }
-  const entries = readLog(dir);
   const leaf = leafFor(cmd === 'append' ? 'release' : 'revoke', manifest, stamp, opt('origin'));
-  if (cmd === 'append' && entries.includes(leaf)) die('this release is already logged');
-  entries.push(leaf);
-  writeLog(dir, opt('key'), entries);
-  console.log(`${cmd === 'append' ? 'logged' : 'revoked'}: leaf ${entries.length - 1}, ${stamp.release} (${stamp.commit?.slice(0, 12)}), manifest ${hashB64u(utf8ToBytes(manifest))}`);
-  console.log(`checkpoint: size ${entries.length} → ${join(dir, 'checkpoint')} — now have the witnesses cosign it.`);
+  const keyFile = opt('key');
+  mkdirSync(dir, { recursive: true });
+  try {
+    const size = withLock(join(dir, '.lock'), () => {
+      const entries = readLog(dir);
+      const { status, signedSize } = checkLog(dir, entries);
+      if (status === 'behind') console.log(`recovering: ${entries.length} entries, but the checkpoint covers ${signedSize} — a previous run stopped between its two writes; this checkpoint covers them all.`);
+      if (cmd === 'append' && entries.includes(leaf)) throw new CliFailure('this release is already logged');
+      entries.push(leaf);
+      writeLog(dir, keyFile, entries);
+      return entries.length;
+    });
+    console.log(`${cmd === 'append' ? 'logged' : 'revoked'}: leaf ${size - 1}, ${stamp.release} (${stamp.commit?.slice(0, 12)}), manifest ${hashB64u(utf8ToBytes(manifest))}`);
+    console.log(`checkpoint: size ${size} → ${join(dir, 'checkpoint')} — now have the witnesses cosign it.`);
+  } catch (err) {
+    if (err instanceof CliFailure) die(err.message);
+    throw err;
+  }
+} else if (cmd === 'recover') {
+  const dir = opt('log', join('transparency', 'log'));
+  const keyFile = opt('key');
+  try {
+    withLock(join(dir, '.lock'), () => {
+      const entries = readLog(dir);
+      const { status, signedSize } = checkLog(dir, entries);
+      if (status === 'ok') return console.log(`consistent: the checkpoint covers all ${entries.length} entries. Nothing to do.`);
+      writeLog(dir, keyFile, entries);
+      console.log(`recovered: re-signed the checkpoint from ${signedSize} to ${entries.length} entries — now have the witnesses cosign it.`);
+    });
+  } catch (err) {
+    if (err instanceof CliFailure) die(err.message);
+    throw err;
+  }
 } else {
-  die('usage: waict-log.ts new-key | append | revoke (see the header of this file)');
+  die('usage: waict-log.ts new-key | append | revoke | recover (see the header of this file)');
 }

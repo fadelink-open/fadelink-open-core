@@ -142,7 +142,7 @@
     },
     {
       "path": "scripts/waict-log.ts",
-      "sha256": "1a4732b6495b0b15e21a47bb2eff41e4f6d332fab2c8ec3788c12a6a0949e122"
+      "sha256": "8e7195fa6eca687258892e334d1335c3849d7482e7a67cc957632dede544b3a1"
     },
     {
       "path": "scripts/waict-manifest.ts",
@@ -150,7 +150,7 @@
     },
     {
       "path": "scripts/waict-witness.ts",
-      "sha256": "338619c1637f518da24df3b005ea3696aa4430a45e5c4dd091ecfb861019ce11"
+      "sha256": "0c38db67038bcfd22405778c0aa2599665464e53be63b6b244644f73dd824be3"
     },
     {
       "path": "tests/cryptoInventory.test.ts",
@@ -351,6 +351,14 @@
     {
       "path": "tests/witnessPolicy.test.ts",
       "sha256": "a0ad87fc394deb277b546f57ee812dc6d235c0d1cb265505ee66296bdc05ea15"
+    },
+    {
+      "path": "scripts/lib/logFiles.ts",
+      "sha256": "d33ff7e1fcd8448650fa46f21ea791bf32c571c5e20d6ae15a6ca7fee616ca45"
+    },
+    {
+      "path": "tests/logCrashSafety.test.ts",
+      "sha256": "0b687cbfb9c180ae990eafecd0650617ce654a3bfe4d3dac8b0d44e16ca15caf"
     }
   ]
 }

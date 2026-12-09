@@ -16,8 +16,17 @@
  * last; only then does it add its cosignature to the checkpoint and remember the
  * new size and root. A rollback or a fork is refused, loudly, and nothing is
  * signed. Its state file is its memory: keep it.
+ *
+ * Crash-safety and concurrency: a run holds its state file's lock (`<state>.lock`), then
+ * the log directory's lock (`.lock`, shared with waict-log). It records the new size and
+ * root in its state DURABLY BEFORE publishing the cosignature — so a crash in between
+ * leaves a witness that remembers the tree it signed and refuses any fork of it (re-running
+ * re-signs that same tree, which is safe). Publishing re-reads the checkpoint under the
+ * lock and merges: other witnesses' cosignatures are kept, this witness's older line for
+ * the same key is replaced, and if the signed text changed nothing is written.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { CliFailure, failpoint, withLock, writeAtomic } from './lib/logFiles';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
@@ -53,6 +62,16 @@ function die(msg: string, code = 1): never {
   process.exit(code);
 }
 
+/** The checkpoint with this witness's line added — its own older line for the same key dropped. */
+function mergeCosignature(note: string, text: string, line: string, name: string): string {
+  const mine = parseNote(`${text}\n${line}`).signatures[0]!;
+  const cut = note.lastIndexOf('\n\n');
+  const lines = note.slice(cut + 2, -1).split('\n');
+  const sigs = parseNote(note).signatures;
+  const kept = lines.filter((_, i) => !(sigs[i]!.name === name && bytesEqual(sigs[i]!.keyHash, mine.keyHash)));
+  return addCosignatures(`${note.slice(0, cut + 2)}${kept.map((l) => `${l}\n`).join('')}`, [line]);
+}
+
 if (args[0] === 'new-key') {
   const out = opt('out');
   if (existsSync(out)) die(`${out} exists — refusing to overwrite a witness key`);
@@ -76,24 +95,40 @@ if (args[0] === 'new-key') {
   }
   const dir = opt('log', join('transparency', 'log'));
   const stateFile = opt('state');
-  const note = readFileSync(join(dir, 'checkpoint'), 'utf8');
-  const entries = JSON.parse(readFileSync(join(dir, 'entries.json'), 'utf8')) as string[];
-  const { text } = parseNote(note);
-  const cp = parseCheckpoint(text);
-  if (cp.origin !== logKey.name || verifiedSigners(note, [logKey]).length === 0) die('the checkpoint is not signed by that log key');
-  const hashes = entries.map(leafHashOf);
-  if (entries.length !== cp.size || !bytesEqual(rootHash(hashes), cp.root)) die('the entries are not the tree the checkpoint describes');
-  const state = existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, 'utf8')) as { origin: string; size: number; root: string }) : null;
-  if (state) {
-    if (state.origin !== cp.origin) die(`this state is for ${state.origin}, not ${cp.origin}`);
-    if (cp.size < state.size) die(`ROLLBACK: the log is at ${cp.size}; this witness cosigned ${state.size}. Not signing.`, 3);
-    if (!bytesEqual(rootHash(hashes.slice(0, state.size)), fromBase64(state.root))) die(`FORK: the first ${state.size} entries are not the ones this witness cosigned. Not signing.`, 3);
+  const checkpointFile = join(dir, 'checkpoint');
+  try {
+    const msg = withLock(`${stateFile}.lock`, () =>
+      withLock(join(dir, '.lock'), () => {
+        const note = readFileSync(checkpointFile, 'utf8');
+        const entries = JSON.parse(readFileSync(join(dir, 'entries.json'), 'utf8')) as string[];
+        const { text } = parseNote(note);
+        const cp = parseCheckpoint(text);
+        if (cp.origin !== logKey.name || verifiedSigners(note, [logKey]).length === 0) throw new CliFailure('the checkpoint is not signed by that log key');
+        const hashes = entries.map(leafHashOf);
+        if (entries.length !== cp.size || !bytesEqual(rootHash(hashes), cp.root)) throw new CliFailure('the entries are not the tree the checkpoint describes');
+        const state = existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, 'utf8')) as { origin: string; size: number; root: string }) : null;
+        if (state) {
+          if (state.origin !== cp.origin) throw new CliFailure(`this state is for ${state.origin}, not ${cp.origin}`);
+          if (cp.size < state.size) throw new CliFailure(`ROLLBACK: the log is at ${cp.size}; this witness cosigned ${state.size}. Not signing.`, 3);
+          if (!bytesEqual(rootHash(hashes.slice(0, state.size)), fromBase64(state.root))) throw new CliFailure(`FORK: the first ${state.size} entries are not the ones this witness cosigned. Not signing.`, 3);
+        }
+        const now = Math.floor(Date.now() / 1000);
+        const line = witness.alg === ALG_COSIGNATURE_HYBRID ? cosignLineHybrid(witness, text, now) : cosignLine(witness, text, now);
+        // Remember BEFORE publishing: a crash after this still refuses any fork of this tree.
+        writeAtomic(stateFile, `${JSON.stringify({ origin: cp.origin, size: cp.size, root: toBase64(cp.root), cosignedAt: now })}\n`);
+        failpoint('witness-after-state');
+        // Publish: merge into the checkpoint as it is NOW (another witness may have added a line).
+        const current = readFileSync(checkpointFile, 'utf8');
+        if (parseNote(current).text !== text) throw new CliFailure('the checkpoint changed while signing (a new release?) — run cosign again');
+        writeAtomic(checkpointFile, mergeCosignature(current, text, line, witness.name));
+        return `cosigned ${cp.origin} at size ${cp.size} (${state ? `extends ${state.size}` : 'first checkpoint seen'}) as ${witness.name}`;
+      }),
+    );
+    console.log(msg);
+  } catch (err) {
+    if (err instanceof CliFailure) die(err.message, err.code);
+    throw err;
   }
-  const now = Math.floor(Date.now() / 1000);
-  const line = witness.alg === ALG_COSIGNATURE_HYBRID ? cosignLineHybrid(witness, text, now) : cosignLine(witness, text, now);
-  writeFileSync(join(dir, 'checkpoint'), addCosignatures(note, [line]));
-  writeFileSync(stateFile, `${JSON.stringify({ origin: cp.origin, size: cp.size, root: toBase64(cp.root), cosignedAt: now })}\n`);
-  console.log(`cosigned ${cp.origin} at size ${cp.size} (${state ? `extends ${state.size}` : 'first checkpoint seen'}) as ${witness.name}`);
 } else {
   die('usage: waict-witness.ts new-key | cosign (see the header of this file)');
 }
