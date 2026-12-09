@@ -227,8 +227,28 @@ its own: run it behind a reverse proxy that adds them. The most a client can mak
 cosign the log's real, consistent checkpoints, which is its job. `0xc4` witness
 cosignatures predate C2SP's post-quantum witness cosignature (ML-DSA-44 over a subtree
 statement, editor's copy read 2026-12-09) and differ from it; alignment is on the roadmap.
+*(Superseded in v0.18: `0xc4` was replaced by C2SP's ML-DSA-44; see the next section.)*
 One person wrote both §10 implementations, so their agreement shows the spec is complete
 enough to implement, not that two teams read it the same way.
+
+## C2SP's ML-DSA-44 witness cosignature (v0.18)
+
+`0xc4`, this project's own post-quantum witness cosignature, is gone. Witnesses sign
+with C2SP tlog-cosignature's ML-DSA-44 (`0x06`), alone or paired with Ed25519 (`0x04`)
+under one name.
+
+| Item | What changed | Evidence |
+|---|---|---|
+| The signed bytes | FIPS 204 ML-DSA-44, pure, empty context, over C2SP's `CosignedSubtree` (label, cosigner name, timestamp, origin, `0`, size, root). It commits to the cosigner's name, so a relabelled line fails | a byte-layout test; a frozen vector both implementations verify; the name, timestamp, signature and checkpoint each tampered and refused |
+| Third-party check | OpenSSL 3.5.4 derives the same public key from the vector's seed, verifies our signature, refuses a one-bit change, and signs a line that both of our implementations accept | `npm run check:openssl` (exits 2 without OpenSSL 3.5) |
+| The pairing rule | A name with an ML-DSA-44 key enrolled counts only on a fresh `0x06` line, and also needs a fresh `0x04` line if Ed25519 is enrolled too. Neither line alone stands in for a paired witness; the pair is one witness | six policy tests and four new hand-written policy vectors (75 in all), both implementations |
+| Two meanings of `0x06` | C2SP gives `0x06` to ML-DSA-44; WAICT's draft uses `0x06` for its Ed25519 cosignature. Each path checks key and body lengths | a test each way: neither is accepted as the other |
+| Extension lines | An ML-DSA-44 cosignature covers only origin, size and root, not extension lines (C2SP's choice). Nothing in §10 reads an extension line, and the log's signature covers the whole text | SPEC §6a |
+| The CLI | `waict-witness` takes several `--key`/`--witness-key`, returns or merges every line, and `submit` fails unless every key's line is valid; `--alg hybrid` stops with what replaced it | the network and end-to-end tests run a paired witness; Firefox 30/30 with an ML-DSA-44 witness |
+
+**Limits.** C2SP publishes no vectors for `CosignedSubtree`, so the signed bytes rest on
+our reading of the spec text: OpenSSL checks the ML-DSA encoding, not that layout. A key
+made with `--alg hybrid` before v0.18 no longer parses; its witness makes an ML-DSA-44 key.
 
 ## Documented gaps — NOT fixed here (by design)
 
@@ -241,6 +261,9 @@ enough to implement, not that two teams read it the same way.
   **no external vectors**; and this was an **owner-authorised open-core fork** of the
   shared crypto (2026-12-08) — main keeps Ed25519 witnesses by design, so a main→open-core
   port must preserve `0xc4`. (The checkpoint's own signature was already `0xc0` hybrid.)
+  *(Superseded in v0.18: the post-quantum witness algorithm is now C2SP's ML-DSA-44,
+  `0x06`, with the pairing rule in SPEC §10 step 2. The guarantee is post-quantum only
+  when every counted witness has an ML-DSA-44 key enrolled.)*
 - **WAICT integrity coverage — security is fail-closed; compatibility is partial.**
   The CSP synthesised for a verified page is `script-src 'self' <approved-hashes>;
   style-src 'self' <hashes>; style-src-attr 'unsafe-inline'; worker-src 'self';
@@ -268,6 +291,9 @@ enough to implement, not that two teams read it the same way.
 - **Domain separation of keys — closed (v0.11.0).** `0xc0`, `0xc4` and `0xc6` each derive
   their halves with their own HKDF salt, so one seed reused across roles yields unrelated
   keys (asserted by a test). The `0xc6` frozen vectors were regenerated accordingly.
+  *(v0.18: `0xc4` is gone; the ML-DSA-44 witness key comes straight from its seed, as
+  FIPS 204 specifies, and its signed message names it as a cosignature, so it cannot be
+  replayed as a note or WAICT-root signature.)*
 - **CHWP layer above the primitive.** `ChainNode` key-derivation transport, and the
   `asset_hosts_hash` serialization widths, rest on assumptions (filed as clarifications).
 - **Fork at a *larger* tree size.** Equivocation detection (finding #8) covers a conflict

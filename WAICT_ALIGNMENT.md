@@ -128,7 +128,9 @@ vectors. The remaining move is to offer it to the WG — a draft (ready to file 
   own KATs** — strong, cross-implementation interop. `waictCosignature.ts` is built
   **from WAICT's spec text only**: WAICT ships no cosignature KATs, so it is checked
   by round-trip and adversarial tests, not against another implementation. The `0xc6`
-  hybrid is a private-use *profile*, not a registered codepoint.
+  hybrid is a self-assigned *profile*, not a registered codepoint. WAICT's `0x06` is not
+  C2SP's `0x06` (ML-DSA-44, which this project's own log uses for witnesses since v0.18);
+  see clarification question 12.
 - **No-downgrade is now enforced for the WAICT format too.** `waict/chainProof.ts`'s
   `verifyChainHeadWithProof` runs the witness trust policy (≥ `minWitnesses` distinct
   trusted cosigners; a hybrid-enrolled witness is satisfied ONLY by a `0xc6` line,

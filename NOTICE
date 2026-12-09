@@ -13,5 +13,6 @@ Third-party dependencies (not included here; resolved at install time):
   - @noble/post-quantum (MIT)  — ML-DSA-65 (FIPS 204)
 
 The transparency-log note format follows the C2SP signed-note conventions.
-Algorithm id 0xc0 (hybrid Ed25519 + ML-DSA-65 composite) is a private-use
-extension documented in PROTOCOL.md.
+Algorithm id 0xc0 (hybrid Ed25519 + ML-DSA-65 composite) is a self-assigned,
+unregistered extension documented in PROTOCOL.md. Witness cosignatures use C2SP's
+registered algorithms 0x04 (Ed25519) and 0x06 (ML-DSA-44).

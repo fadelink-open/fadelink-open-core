@@ -14,6 +14,7 @@ post-quantum extension:
 | Browser enforcement | `Integrity-Policy-WAICT-v1` response header (WAICT **integrity** draft, v2 2026-04-15) | implemented in the Verify extension |
 | Transparency log | RFC 6962 Merkle tree + C2SP signed notes / checkpoints / witness cosignatures | implemented in `waict/` — **differs** from WAICT's prefix-tree transparency draft; see `WAICT_ALIGNMENT.md` |
 | Signature on long-lived checkpoints | **hybrid Ed25519 + ML-DSA-65 composite** (this project's extension) | implemented; see below |
+| Witness cosignatures | C2SP tlog-cosignature: Ed25519 (`0x04`) and **ML-DSA-44** (`0x06`) | implemented; ML-DSA-44 agrees with OpenSSL's (`npm run check:openssl`) |
 | Crypto inventory | CycloneDX-style CBOM | `crypto/inventory.ts` |
 | Build + log + verify tooling | generic manifest builder, log, witness, verify CLIs | `scripts/*` |
 
@@ -23,7 +24,8 @@ plus a post-quantum signature the WAICT drafts do not have anywhere.* The whole
 chain runs end to end in `tests/waictEndToEnd.test.ts`, including five refusal
 cases. It is **not** byte-conformant to WAICT end to end: it tracks the integrity
 draft closely, but uses an RFC-6962 log where WAICT's *transparency* draft uses a
-domain-keyed Merkle Patricia prefix tree, and a `0x04`/`0xc0` checkpoint where WAICT
+domain-keyed Merkle Patricia prefix tree, and a `0xc0` checkpoint with `0x04`/`0x06`
+witness cosignatures where WAICT
 uses a `0x06` `waict-cosignature` over a prefix-tree root. A term-by-term map —
 same / differs / extends, against the real `waict-wg` drafts — is in
 [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
@@ -108,17 +110,20 @@ A checkpoint is a C2SP signed note. In addition to the existing algorithm ids
   `M' = 0x00 || len(ctx) || ctx || M` with context `fadelink/hybrid-note/v1`, so a
   conforming independent ML-DSA verifier accepts it. (Validated upstream against
   NIST ACVP sigVer vectors.)
-- **`0xc4` — hybrid witness cosignature.** The post-quantum counterpart of `0x04`:
-  the same composite over the `cosignature/v1` statement, with a **role-specific** HKDF
-  salt (`fadelink/hybrid-cosignature/v1`) and ML-DSA context (`fadelink/cosignature-hybrid/v1`),
-  so it is domain-separated from `0xc0`/`0xc6`. It is a **witness only** (never a log
-  signer); `0x04` stays accepted for migration, under a witness no-downgrade +
-  distinct-count rule (`tests/pqWitnessCosign.test.ts`). The anti-split-view guarantee
-  is post-quantum only when every counted witness is enrolled `0xc4`.
+- **`0x06` — ML-DSA-44 witness cosignature (C2SP).** The post-quantum witness
+  cosignature C2SP standardised in tlog-cosignature: FIPS 204 ML-DSA-44, pure, empty
+  context, over the `CosignedSubtree` bytes (label, cosigner name, timestamp, origin,
+  `0`, tree size, root). A witness may hold it alone, or paired with an Ed25519 `0x04`
+  key under the same name; a paired witness counts only when both lines are valid and
+  fresh, so an Ed25519 line alone never stands in for it (SPEC §10 step 2,
+  `tests/pqWitnessCosign.test.ts`). The anti-split-view guarantee is post-quantum only
+  when every counted witness has an ML-DSA-44 key enrolled. Until v0.17 this project
+  used its own composite here (`0xc4`); v0.18 replaced it with C2SP's.
 
-**`0xc0`/`0xc4` are private-use ids, not registered ones.** They are documented here so
-they are unambiguous, not claimed as standard. `0xc4` is an open-core-only extension
-(owner-authorised 2026-12-08); the main product keeps Ed25519 witnesses by design.
+**`0xc0` is self-assigned and unregistered.** The signed-note registry has no
+private-use range, so it could assign `0xc0` to something else; it is documented here so
+it is unambiguous, not claimed as standard. The witness cosignatures (`0x04`, `0x06`)
+are C2SP's own.
 
 ## Reproducibility and the pinned ML-DSA dependency
 
@@ -178,7 +183,7 @@ standardisation effort (e.g. a fellowship) would carry out in the open.
    — ROADMAP.** The IETF LAMPS working group is standardising composite
    (classical + PQ) signatures. Moving `0xc0`'s encoding to that structure, or
    registering an id, is the step that makes the signature interoperable beyond
-   this project rather than private-use.
+   this project rather than self-assigned.
 3. **Submit the post-quantum profile to the WAICT WG — ROADMAP.** The `waict-wg`
    drafts name **no** post-quantum algorithm anywhere (`ML-DSA`/`Dilithium`/
    `post-quantum` = 0 occurrences in the spec text on `main`, and no PQ issue or PR
@@ -194,12 +199,14 @@ standardisation effort (e.g. a fellowship) would carry out in the open.
    verifier's trust-policy evaluator want attack and review by people other than
    the author before the "checkable" claim is earned, not just self-asserted. A
    second implementation of the whole §10 decision exists (`scripts/independent-
-   verifier.mjs`, 71 hand-written vectors in `vectors/policy/`); it was written by the
+   verifier.mjs`, 75 hand-written vectors in `vectors/policy/`); it was written by the
    same author, so it shows the spec is implementable, not that others read it alike.
-5. **Witness cosignature alignment with C2SP — ROADMAP.** The witness protocol is
-   C2SP tlog-witness. C2SP's own post-quantum witness cosignature (ML-DSA-44 over a
-   subtree statement, editor's copy read 2026-12-09) differs from `0xc4`; adopt it, or
-   make the case for a hybrid alongside it.
+5. **Witness cosignature alignment with C2SP — DONE in v0.18, one check open.** The
+   witness protocol is C2SP tlog-witness and the post-quantum witness cosignature is now
+   C2SP's ML-DSA-44 (`0x06`, editor's copy read 2026-12-09). OpenSSL 3.5's ML-DSA-44
+   agrees with our keys and signatures (`npm run check:openssl`). Still open: C2SP
+   publishes no vectors, so the `CosignedSubtree` layout rests on our reading of the
+   spec text until another tlog-cosignature implementation is tested against ours.
 6. **Adoption by a project other than the first deployer — ROADMAP.** A format in
    a working group and running in more than one place is a protocol; a format in
    one repo is a feature.

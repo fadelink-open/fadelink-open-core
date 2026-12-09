@@ -1,4 +1,4 @@
-# Verifiable-delivery format — specification (v0.5-draft)
+# Verifiable-delivery format — specification (v0.6-draft)
 
 This is the normative wire-format specification for the mechanism this project
 implements: a browser (or an auditor) checks that the code a site serves is a
@@ -11,14 +11,20 @@ is exactly that, and it is checked against the committed conformance vectors
 **Status.** A *candidate* specification of this reference. It composes three
 existing drafts — C2SP signed notes / tlog-checkpoint / tlog-cosignature (and the
 entry-bundle layout of tlog-tiles), the RFC 6962 / RFC 9162 Merkle tree, and the WAICT
-integrity-manifest draft — with one **private-use** post-quantum extension (algorithm
-`0xc0`, §5). v0.4-draft added entry bundles (§9 item 4) and incremental verification
+integrity-manifest draft — with one post-quantum extension of its own (algorithm `0xc0`,
+§5), self-assigned and unregistered: the signed-note registry has no private-use range.
+v0.4-draft added entry bundles (§9 item 4) and incremental verification
 (§10b); a v0.3 verifier still works against a v0.4 log (it reads the whole list).
 v0.5-draft adds the **withdrawal** (§8, §10 step 8: WAICT's tombstone, decided only after
 every other check, and never an acceptance). A v0.4 verifier, which lacks step 8, accepts
 a withdrawal at §10 but then refuses every document under it by §10a
 (`missing_from_manifest`: a withdrawal lists none), so its page does not run there either. `0xc0` claims **no**
 IETF-LAMPS-composite compatibility; aligning or registering it is roadmap.
+v0.6-draft replaces this project's own post-quantum witness cosignature (`0xc4`) with
+the one C2SP standardised: the ML-DSA-44 checkpoint cosignature, `0x06` (§6a), and
+states how a witness enrolled with both an ML-DSA-44 and an Ed25519 key is counted (§10
+step 2). A `0xc4` key no longer parses: a witness that used one makes an ML-DSA-44 key,
+and verifiers enrol that.
 
 Notation: `‖` is concatenation; `H` is SHA-256; byte values are hex. "base64" is
 standard base64 (with `+/` and `=` padding); "base64url" is URL-safe, unpadded. A
@@ -49,9 +55,11 @@ the manifest (§8).
   Base64 may contain `+`, so only the first two `+` separate fields.
 - **Private key** string (Go-note compatible):
   `"PRIVATE+KEY+<name>+<keyHash as 8 hex>+<base64(alg ‖ seed)>"`, `seed` = 32 bytes.
-- Algorithm bytes: `0x01` Ed25519, `0x04` cosignature/v1 (§6), `0xc0` hybrid (§5),
-  `0xc4` hybrid cosignature (§6, private-use). For `0x01`/`0x04`, `alg ‖ pub` is 33
-  bytes; for `0xc0`/`0xc4`, `1 + 1984` bytes.
+- Algorithm bytes: `0x01` Ed25519, `0x04` cosignature/v1 (§6), `0x06` ML-DSA-44
+  cosignature (§6a), `0xc0` hybrid (§5, self-assigned). For `0x01`/`0x04`, `alg ‖ pub`
+  is 33 bytes; for `0x06`, `1 + 1312`; for `0xc0`, `1 + 1984`. Any other byte, or any
+  other length, is not a key. For `0x06` the private key's 32-byte seed is FIPS 204's
+  key-generation seed ξ.
 
 ## 4. Signed notes (C2SP signed-note)
 ```
@@ -93,19 +101,34 @@ line body      = keyHash(4) ‖ timestamp(8, big-endian) ‖ Ed25519.sign(signed
 `body` after the keyHash is exactly 72 bytes. A witness promises it cosigns a
 checkpoint only if its tree extends every tree the witness cosigned before.
 
-### 6a. Hybrid cosignature `0xc4` (post-quantum witness) — private-use extension
-The post-quantum counterpart of `0x04`, as `0xc0` is of `0x01`. The witness key is a
-`1984`-byte composite derived from a 32-byte master seed with a **role-specific** salt
-(so a `0xc4` key differs from a `0xc0` key for the same seed):
+### 6a. ML-DSA-44 cosignature (C2SP tlog-cosignature, algorithm `0x06`)
+The post-quantum witness cosignature, as C2SP specifies it
+([tlog-cosignature](https://c2sp.org/tlog-cosignature),
+[tlog-checkpoint](https://c2sp.org/tlog-checkpoint)). The key is an ML-DSA-44 public key
+(1312 bytes) from `ML-DSA-44.KeyGen(ξ)`. The signed message is the `CosignedSubtree`
+structure for the whole tree:
 ```
-edSeed/mldsaSeed = HKDF-SHA256(seed, salt="fadelink/hybrid-cosignature/v1", info="ed25519" | "ml-dsa-65", L=32)
-line body        = keyHash(4) ‖ timestamp(8, BE) ‖ Ed25519.sign(signed message)(64) ‖ ML-DSA-65.sign(M')(3309)
-M'               = 0x00 ‖ len(ctx) ‖ ctx ‖ signed message ,  ctx = "fadelink/cosignature-hybrid/v1"
+signed message = "subtree/v1\n\0"                 ; 12 bytes, the last one 0x00
+               ‖ len(name)(1) ‖ utf8(name)          ; the cosigner's key name, 1..255 bytes
+               ‖ timestamp(8, BE)
+               ‖ len(origin)(1) ‖ utf8(origin)      ; the checkpoint's origin, 1..255 bytes
+               ‖ 0(8, BE) ‖ size(8, BE)             ; start = 0, end = tree size
+               ‖ root(32)
+line body      = keyHash(4) ‖ timestamp(8, BE) ‖ ML-DSA-44.Sign(sk, signed message)(2420)
 ```
-`body` after the keyHash is exactly `8 + 64 + 3309 = 3381` bytes. Valid **iff BOTH**
-halves verify (Ed25519 strict). `ctx` differs from the `0xc0` and `0xc6` contexts, so a
-note or WAICT-root signature cannot be replayed here. **Role separation (normative):**
-`0xc4` is a witness only — never a log signer — and `0xc0` is never a witness.
+ML-DSA-44 is used **pure, with an empty context** (FIPS 204's external interface with
+`ctx` = empty, so the message given to the internal algorithm is `0x00 ‖ 0x00 ‖ signed
+message`). `body` after the keyHash is exactly `8 + 2420 = 2428` bytes. A name or origin
+longer than 255 bytes cannot be cosigned this way.
+
+Unlike `0x04`, this signature covers only the checkpoint's first three lines (origin,
+size, root), not its extension lines. That is harmless here: nothing in §10 reads an
+extension line, and the log's own signature (§4, §5) still covers the whole text.
+
+**Role separation (normative):** `0x04` and `0x06` are witness algorithms only, never
+log signers; `0x01` and `0xc0` are never witnesses. WAICT's draft uses the byte `0x06`
+for its own Ed25519 `waict-cosignature/v1` (§12); the two never meet, since the key
+lengths (1312 vs 32 bytes) and body lengths differ and each is checked.
 
 ## 7. Merkle tree (RFC 6962 / RFC 9162)
 ```
@@ -208,9 +231,27 @@ the site `origin`, the evidence `{manifest, checkpoint, entries}`, the last acce
    algorithm `0x01` or `0xc0` (never a witness algorithm, §6a), validly signs it,
    honouring §5's no-downgrade rule (if any trusted log key with that name is `0xc0`, only
    a valid `0xc0` signature counts) — else `log_signature`;
-2. ≥ `minWitnesses` **distinct** trusted witnesses cosigned it (a cosignature counts when
-   its line's name and keyHash match a trusted witness key of algorithm `0x04` or `0xc4`
-   and it verifies per §6 / §6a, `t` being its 8-byte timestamp), each with `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600` — else `witness`. **Distinct** means the number of **connected components** of the bipartite graph whose nodes are witness names and witness keys, with one edge per valid fresh cosignature `(name, key)`: a rotation (one name, two keys), an alias (one key, two names), or any chain of both is ONE witness. This is order-independent; a greedy "neither name nor key already counted" scan is NOT conforming (it counts `[A/K1, A/K2, B/K2]` as 2). **Witness no-downgrade:** if a witness name is enrolled as the post-quantum `0xc4`, its classical `0x04` entries are ignored, so a line stripped to its Ed25519 half cannot satisfy it (the §5 rule, applied to witnesses). The anti-split-view guarantee is post-quantum only when every counted witness is enrolled `0xc4`;
+2. ≥ `minWitnesses` **distinct** trusted witnesses cosigned it — else `witness`. A
+   witness key here is a trusted key of algorithm `0x04` or `0x06`; keys of other
+   algorithms are ignored. Three steps:
+   - **Valid, fresh keys.** A trusted witness key is *good* when some cosignature line's
+     name and keyHash match it, the line verifies per §6 or §6a, and its 8-byte timestamp
+     `t` has `now − t ≤ maxCosignatureAgeSeconds` and `t ≤ now + 600`.
+   - **Per name (the pairing rule).** If a name has an `0x06` key among the trusted
+     keys, it counts only when it has a good `0x06` key **and**, if it also has a trusted
+     `0x04` key, a good `0x04` key. A name with no trusted `0x06` key counts when it has
+     a good `0x04` key. So a witness enrolled with ML-DSA-44 is never satisfied by an
+     Ed25519 line alone (**witness no-downgrade**, §5's rule applied to witnesses), and a
+     witness enrolled with both needs both.
+   - **Distinct.** Draw one edge `(name, key)` for every good key whose name counts. The
+     number of distinct witnesses is the number of **connected components** of the
+     bipartite graph of names and keys with those edges: a rotation (one name, two keys),
+     an alias (one key, two names), a paired witness (one name, an `0x04` and an `0x06`
+     key), or any chain of these is ONE witness. This is order-independent; a greedy
+     "neither name nor key already counted" scan is NOT conforming (it counts
+     `[A/K1, A/K2, B/K2]` as 2).
+   The anti-split-view guarantee is post-quantum only when every counted witness has an
+   `0x06` key enrolled;
 3. `entries` are that tree (same size and root) — else `log_mismatch`;
 4. the tree extends the last accepted one (never smaller `rolled_back`, never a different
    prefix `forked`: the root of its first `last.size` entries is `last.root`); then every
@@ -300,11 +341,12 @@ leaves) pins §9 item 4 and §10b; both the reference and the independent verifi
 reproduce it, and its generator must reproduce the committed file.
 `vectors/document/vectors.json` (13 deterministic SHA-256 cases, outcomes written from
 §10a) pins the document-integrity rule; both the reference and the independent verifier
-must reproduce every expected verdict. `vectors/policy/vectors.json` (71 cases, outcomes
+must reproduce every expected verdict. `vectors/policy/vectors.json` (75 cases, outcomes
 written by hand from §10, frozen signatures) pins the whole §10 decision, including the
 witness count, both no-downgrade rules, the withdrawal and precedence; both the reference
 and the independent verifier must give every expected decision. Further self-generated, verify-only vectors for the
-WAICT-path and `0xc4` formats live under `vectors/` with their provenance.
+WAICT-path formats and the `0x06` ML-DSA-44 cosignature live under `vectors/` with their
+provenance; `npm run check:openssl` checks the `0x06` vector against OpenSSL's ML-DSA-44.
 
 ## 12. WAICT interop modules (non-normative)
 Sections 1–11 define this project's **own** format. Two further modules implement
@@ -314,11 +356,11 @@ WAICT's *own* transparency structures for interoperability; they are documented 
   (root / prove / verify), verified against WAICT's own known-answer tests
   (`vectors/waict-mpt/`, `tests/waictMpt.test.ts`).
 - `packages/core/src/waict/waictCosignature.ts` — WAICT's `0x06` `waict-cosignature/v1`
-  and a private-use post-quantum `0xc6` hybrid profile of it (built from WAICT spec
+  and a self-assigned, unregistered post-quantum `0xc6` hybrid profile of it (built from WAICT spec
   text; no upstream KATs exist for this format). The `0xc6` key is derived with its own
   HKDF salt `fadelink/hybrid-waict-cosignature/v1` (ML-DSA context
-  `fadelink/waict-cosignature-hybrid/v1`), so one seed yields unrelated `0xc0`, `0xc4`
-  and `0xc6` keys. Signing side only: verifiers use published keys.
+  `fadelink/waict-cosignature-hybrid/v1`), so one seed yields unrelated `0xc0`
+  and `0xc6` keys. Its `0x06` is WAICT's byte, not C2SP's ML-DSA-44 (§6a). Signing side only: verifiers use published keys.
 - `packages/core/src/waict/chainProof.ts` — WAICT's `ChainNode` hashing/serialization
   and an end-to-end `ChainHeadWithProof` verifier (`waict-proofs.md`), under the
   self-consistent reading documented in `WAICT_ALIGNMENT.md`; open ambiguities are

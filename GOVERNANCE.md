@@ -25,7 +25,8 @@ to the other **by hand, with a note** — nothing syncs them automatically.
 ## Decisions that are not the maintainer's alone
 - The open licence is **proposed** as MPL-2.0; under a standards or funding body it is
   settled with that body.
-- Algorithm id `0xc0` is **private-use**; registering or aligning it with
+- Algorithm id `0xc0` is **self-assigned and unregistered** (the signed-note registry has
+  no private-use range); registering it, moving it to `0xff` plus an identifier, or aligning it with
   `draft-ietf-lamps-pq-composite-sigs` is a standards-venue decision (`SPEC.md` §5,
   `PROTOCOL.md` roadmap).
 

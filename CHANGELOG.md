@@ -4,6 +4,36 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## Unreleased (v0.18.0-draft in progress)
+Witnesses use C2SP's post-quantum cosignature.
+- **ML-DSA-44 witness cosignatures** (C2SP tlog-cosignature, registry byte `0x06`;
+  SPEC v0.6-draft §6a). FIPS 204 ML-DSA-44, pure with an empty context, over the
+  `CosignedSubtree` bytes: label, cosigner name, timestamp, origin, `0`, tree size, root.
+  It replaces this project's own `0xc4` (Ed25519 + ML-DSA-65 over `cosignature/v1`),
+  which no longer parses; `waict-witness new-key` makes ML-DSA-44 keys by default, and
+  `--alg hybrid` stops with what replaced it.
+- **The pairing rule** (SPEC §10 step 2, both implementations). A witness may hold an
+  ML-DSA-44 key alone or paired with an Ed25519 key under the same name. A name with an
+  ML-DSA-44 key enrolled counts only on a fresh `0x06` line, and also needs a fresh `0x04`
+  line if Ed25519 is enrolled too; neither line alone stands in, and the pair is one
+  witness. The witness CLI takes `--key` and `--witness-key` more than once, answers with
+  every line, and `submit` fails unless every key's line is valid.
+- **Checked against OpenSSL.** `npm run check:openssl` (OpenSSL 3.5 or later): OpenSSL
+  derives the same key from the vector's seed, verifies our signature, refuses a one-bit
+  change, and signs a line both of our implementations accept. That checks the ML-DSA
+  encoding; the `CosignedSubtree` layout is from the spec text, and C2SP publishes no
+  vectors. New frozen vector `vectors/cosignature-mldsa44/` replaces
+  `vectors/cosignature-hybrid/`.
+- **"Private-use" was wrong.** The signed-note registry has no private-use range, so
+  `0xc0` and `0xc6` are now described as self-assigned and unregistered. Moving them to
+  `0xff` plus an identifier is on the roadmap.
+- **`0x06` has two meanings**, C2SP's ML-DSA-44 and WAICT's Ed25519
+  `waict-cosignature/v1`. A test each way shows neither is accepted as the other, and the
+  question is clarification 12 in `proposals/waict-proofs-clarifications.md`. The
+  post-quantum profile proposal now suggests C2SP's form for WAICT's witness cosignature.
+- Policy vectors 71 → 75 (the pairing rule); ML-DSA-44 in the CBOM; Firefox 30/30 with an
+  ML-DSA-44 witness.
+
 ## v0.17.0-draft
 A site can withdraw, witnesses work over the network, and the verify decision is written
 twice.

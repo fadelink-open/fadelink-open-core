@@ -19,7 +19,7 @@ body:
         - label: vectors/vectors.json policy cases (SPEC §10)
         - label: vectors/tiles (entry bundles, frontier)
         - label: vectors/document (SPEC §10a)
-        - label: vectors/cosignature-hybrid (0xc4)
+        - label: vectors/cosignature-mldsa44 (C2SP ML-DSA-44 cosignature, 0x06)
         - label: vectors/waict-* (WAICT prefix tree, chain heads, cosignatures)
   - type: textarea
     id: notes

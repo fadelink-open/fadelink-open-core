@@ -73,5 +73,15 @@ points read as cross-file staleness between `merkle-patricia-tree.md` (updated
     reference and a from-scratch verifier that shares no code with it — **consistency**
     evidence, not cross-implementation interop. They are offered as a starting point.
 
+12. **The cosignature byte `0x06`.** `waict-apis.md` (*Upload cosignature*) sets the
+    signature type of `waict-cosignature/v1` to `0x06`, an Ed25519 signature, with "TODO:
+    request this codepoint from C2SP". C2SP's signed-note registry now lists `0x06` as
+    "Timestamped ML-DSA-44 checkpoint cosignatures" (tlog-checkpoint / tlog-cosignature).
+    So the same byte names a 32-byte Ed25519 key in WAICT and a 1312-byte ML-DSA-44 key in
+    C2SP, and a verifier that handles both tells them apart only by length. Will WAICT
+    request a different codepoint for `waict-cosignature/v1`, or adopt C2SP's
+    cosignature form? (Our implementation keeps the two on separate code paths and checks
+    key and body lengths on each.)
+
 A reference implementation of the CHWP verifier under our reading of (1), (2) and (5),
 with the first end-to-end CHWP test vector, is available if useful.

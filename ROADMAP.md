@@ -3,16 +3,25 @@
 Where this goes next, in order. Each item ships something anyone can check. Dates are
 not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 
+## Done (v0.18)
+
+- **Witnesses sign with C2SP's post-quantum cosignature.** ML-DSA-44 (`0x06`) over the
+  `CosignedSubtree` bytes, as tlog-cosignature specifies, alone or paired with Ed25519
+  under one name (a paired witness counts only with both). It replaces this project's own
+  `0xc4`. OpenSSL 3.5 derives the same keys and accepts our signatures, and we accept its
+  (`npm run check:openssl`); C2SP publishes no vectors for the signed bytes.
+
 ## Done (v0.17)
 
 - A browser extension that enforces the integrity rule in Firefox, checked in a real
   Firefox by 30 checks (`SECURITY_REVIEW.md` says which were also run with their guard
   removed, and failed).
 - A post-quantum log: checkpoints signed Ed25519 **and** ML-DSA-65, valid only if both
-  verify; post-quantum witness cosignatures too.
+  verify; post-quantum witness cosignatures too (C2SP's ML-DSA-44 since v0.18).
 - A returning visitor reads only new log entries (C2SP tlog-tiles entry bundles).
 - A normative spec, conformance vectors and WAICT interop vectors, and a second
   implementation of the whole verify decision that agrees with the reference on 71 cases
+  (75 since v0.18)
   whose outcomes were written by hand. Writing it found eight places where the spec was
   silent; it now says them.
 - Witnesses over the network: a C2SP tlog-witness `add-checkpoint` endpoint
@@ -35,12 +44,14 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 
 - Align the composite signature identifier with the IETF LAMPS composite-signature draft;
   ask C2SP for a codepoint; take the post-quantum profile in `proposals/` to the WAICT
-  working group.
-- **Align the post-quantum witness cosignature with C2SP.** C2SP tlog-cosignature now
-  says witnesses SHOULD sign with ML-DSA-44 over a subtree statement (editor's copy, read
-  2026-12-09). This project's `0xc4` signs the `cosignature/v1` message with Ed25519 and
-  ML-DSA-65, both required. Either adopt C2SP's form or write down, with the WG, why a
-  hybrid is worth a second codepoint.
+  working group. `0xc0` and `0xc6` are self-assigned: the signed-note registry has no
+  private-use range, so until one is registered, moving them to `0xff` plus an
+  identifier (the registry's escape for longer identifiers) is the safe step. Deferred
+  because it changes frozen vectors and every enrolled key.
+- **Test the ML-DSA-44 cosignature against another tlog-cosignature implementation.**
+  The signature encoding agrees with OpenSSL's; the signed bytes rest on our reading of
+  the spec text until a second implementation (Go's, when one ships) is tested against
+  `vectors/cosignature-mldsa44/`.
 - Answer the WAICT proofs-spec questions in `proposals/waict-proofs-clarifications.md`
   with the editors, and keep the interop vectors in step.
 

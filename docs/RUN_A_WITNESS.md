@@ -21,12 +21,17 @@ whenever the log grows.
 ## Set up once
 
 ```bash
-# A post-quantum witness key (Ed25519 + ML-DSA-65, algorithm 0xc4). Keep the file secret.
-node --import tsx scripts/waict-witness.ts new-key --name witness.example.org --out ~/witness-key --alg hybrid
+# A post-quantum witness key: ML-DSA-44, C2SP's algorithm 0x06 (the default). Keep it secret.
+node --import tsx scripts/waict-witness.ts new-key --name witness.example.org --out ~/witness-key
+# Optional, under the SAME name: an Ed25519 key (0x04), which every C2SP verifier knows.
+node --import tsx scripts/waict-witness.ts new-key --name witness.example.org --out ~/witness-key-ed --alg ed25519
 ```
 
-The command prints your **verifier key**. Send it to the log operator, and publish it
-where site owners can find it: sites list the witness keys they trust.
+Each command prints a **verifier key**. Send them to the log operator, and publish them
+where site owners can find them: sites list the witness keys they trust. With both keys,
+your witness signs every checkpoint twice, and a site that enrols both counts you only
+when both signatures are there and fresh. Pass every key file below with one `--key`
+each.
 
 ## As a service (recommended)
 
@@ -37,14 +42,14 @@ cosigned, and the proof is the evidence.
 
 ```bash
 node --import tsx scripts/waict-witness.ts serve \
-  --key ~/witness-key \
+  --key ~/witness-key --key ~/witness-key-ed \
   --log-key "<the log's verifier key>" \
   --state-dir ~/witness-state \
   --host 127.0.0.1 --port 7380
 ```
 
-Give `--log-key` once per log you watch. It answers `POST /add-checkpoint` with a
-cosignature line, or refuses: `409` (the log is not starting from the size you last
+Give `--log-key` once per log you watch. It answers `POST /add-checkpoint` with one
+cosignature line per key, or refuses: `409` (the log is not starting from the size you last
 cosigned; the answer says which), `422` (not a consistent extension: a fork, or a bad
 proof; nothing is signed), `403` (not signed by the log key you trust), `404` (a log you
 do not watch). It records the new size and root on disk **before** it answers. Anyone
@@ -59,11 +64,12 @@ The log operator then runs, whenever the log grows:
 
 ```bash
 node --import tsx scripts/waict-witness.ts submit --log <log directory> \
-  --witness https://witness.example.org/ --witness-key "<your verifier key>"
+  --witness https://witness.example.org/ \
+  --witness-key "<your ML-DSA-44 verifier key>" --witness-key "<your Ed25519 verifier key>"
 ```
 
-which checks your answer against your verifier key and merges your line into the log's
-checkpoint.
+which checks that your answer has a valid line for every key it was given, and merges
+them into the log's checkpoint. An ML-DSA-44 line is about 3.3 KB.
 
 ## Or: each time the log grows, by hand
 
@@ -71,7 +77,7 @@ If you can read the log's directory, you can cosign there instead:
 
 ```bash
 node --import tsx scripts/waict-witness.ts cosign \
-  --key ~/witness-key \
+  --key ~/witness-key --key ~/witness-key-ed \
   --log-key "<the log's verifier key>" \
   --state ~/witness-state \
   --log <log directory>
@@ -84,10 +90,12 @@ rollback or a fork is refused, loudly, and nothing is signed. It records the new
 
 ## Today's limits, honestly
 
-- **The protocol is C2SP's; the post-quantum cosignature is not yet.** A `--alg hybrid`
-  witness signs with this project's `0xc4` (Ed25519 and ML-DSA-65, both required). C2SP
-  now specifies its own post-quantum witness cosignature (ML-DSA-44); aligning the two is
-  on the roadmap. A classical witness (`0x04`) is C2SP's `cosignature/v1`.
+- **The protocol and both signatures are C2SP's.** ML-DSA-44 (`0x06`) and Ed25519
+  (`0x04`), from tlog-cosignature. Our ML-DSA-44 keys and signatures agree with OpenSSL's
+  (`npm run check:openssl`), but C2SP publishes no test vectors, so the exact signed
+  bytes rest on our reading of the spec until another implementation is tested against
+  ours. A key made before v0.18 with `--alg hybrid` no longer works: make an ML-DSA-44
+  key.
 - **No authentication or rate limit in the service** (see above).
 - **Independence is the whole point.** A witness run by the log operator proves nothing
   about that log. Say who runs yours.

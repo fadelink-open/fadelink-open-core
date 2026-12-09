@@ -6,7 +6,8 @@ A server that is hacked, seized or quietly ordered to can send one person a back
 version of a web app, and nobody else would ever see it. FadeLink Verify, a Firefox
 extension, refuses to run a page's code unless those exact bytes are in a public,
 append-only transparency log, signed with Ed25519 **and** ML-DSA-65 (both must verify)
-and cosigned by independent witnesses. To backdoor one visitor, an attacker first has to
+and cosigned by independent witnesses (with ML-DSA-44, C2SP's post-quantum witness
+cosignature). To backdoor one visitor, an attacker first has to
 publish the backdoor where anyone can see it.
 
 **Try to break it in your browser, with nothing to install: the [Tamper Lab](https://fadelink-open.github.io/fadelink-open-core/).**
@@ -73,10 +74,10 @@ default; an operator enrols the log and witness keys they choose.
 | `packages/core/src/waict/chainProof.ts` | WAICT `ChainNode` hashing + an end-to-end **`ChainHeadWithProof` verifier** (enforces the witness trust policy, tombstone-after-verification). |
 | `packages/core/src/waict/witnessProtocol.ts` | The witness side of C2SP **tlog-witness** `add-checkpoint`: every status rule (400/403/404/409/422), pure, so `waict-witness.ts serve` can run a witness over HTTP. |
 | `packages/core/src/crypto/encoding.ts` | Base64 / byte helpers the above depends on. |
-| `packages/core/src/crypto/inventory.ts` | The **Cryptographic Bill of Materials** (CBOM): the four primitives this core uses (Ed25519, ML-DSA-65, HKDF, SHA-256) and their FIPS standing — scoped to the open core and machine-checked by `tests/cryptoInventory.test.ts`. |
+| `packages/core/src/crypto/inventory.ts` | The **Cryptographic Bill of Materials** (CBOM): the five primitives this core uses (Ed25519, ML-DSA-65, ML-DSA-44, HKDF, SHA-256) and their FIPS standing — scoped to the open core and machine-checked by `tests/cryptoInventory.test.ts`. |
 | `packages/core/src/workspace/canonical.ts` | Canonical JSON used when hashing a note body. |
 | `extensions/fadelink-verify/` | The `Integrity-Policy-WAICT-v1` verifier (Firefox extension). **Origin- and path-generic:** it watches all sites, a release build bakes in **no** trusted sites, and each enrolled site brings its own log keys and (optionally) its own `logPath` — the default is the neutral `/.well-known/transparency/v1`; nothing vendor-specific is hard-coded. Maintained by FadeLink (hence the name), but **not** FadeLink-locked. `PROTOCOL.md` lists the remaining conformance gap (aligning the composite-signature id with the IETF LAMPS draft). |
-| `scripts/` | The **whole chain, as CLIs**: `waict-manifest.ts` (build a manifest + build stamp from *any* directory of static files — framework-agnostic), `waict-log.ts` (mint a log key, append a release, revoke one, or publicly withdraw a site), `waict-witness.ts` (independent witness cosignatures, classical `0x04` or `--alg hybrid` post-quantum `0xc4`, from the log directory or over HTTP: `serve` is a C2SP tlog-witness endpoint, `submit` asks one), `verify-release.ts` (check a live site from outside, the way the browser extension does), `check-sync.mjs` (integrity), `gen-vectors.ts` and `gen-policy-vectors.ts` (the conformance vectors; the policy cases' outcomes are written by hand and checked against the reference), `build-lab.ts` (the Tamper Lab), and `independent-verifier.mjs` (a from-scratch verifier that imports **no** core code and decides the whole §10 policy itself). |
+| `scripts/` | The **whole chain, as CLIs**: `waict-manifest.ts` (build a manifest + build stamp from *any* directory of static files — framework-agnostic), `waict-log.ts` (mint a log key, append a release, revoke one, or publicly withdraw a site), `waict-witness.ts` (independent witness cosignatures, C2SP's post-quantum ML-DSA-44 `0x06` by default or classical Ed25519 `0x04` with `--alg ed25519`, one key or both under one name, from the log directory or over HTTP: `serve` is a C2SP tlog-witness endpoint, `submit` asks one), `verify-release.ts` (check a live site from outside, the way the browser extension does), `check-sync.mjs` (integrity), `gen-vectors.ts` and `gen-policy-vectors.ts` (the conformance vectors; the policy cases' outcomes are written by hand and checked against the reference), `build-lab.ts` (the Tamper Lab), and `independent-verifier.mjs` (a second implementation of the verifier, by the same author, that imports **no** core code and decides the whole §10 policy itself), and `check-openssl-mldsa44.ts` (`npm run check:openssl`: our ML-DSA-44 witness signatures against OpenSSL's). |
 | `SPEC.md` + `vectors/` | The **normative wire-format spec** (keys, signed notes, the `0xc0` hybrid signature, checkpoints, cosignatures, the Merkle tree, the manifest, the serving contract, and the verify algorithm) and **language-neutral conformance vectors** any implementation can check itself against. |
 | `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM, log-path, **conformance-vector** and **independent-verifier** suites **and a full end-to-end test** (`waictEndToEnd.test.ts`: build → mint → log → cosign → serve → verify, plus its refusal cases) — 527 tests in all — with the known-good composite checkpoint fixture; and `tests/browser/` (the extension in a real Firefox, opt-in). |
 
@@ -148,12 +149,16 @@ What the tests actually prove, among other things:
 - the C2SP note / checkpoint / cosignature round-trips and strict-Ed25519
   (zip215:false) rejections hold (`tests/waictCore.test.ts`);
 - a second implementation of the whole §10 decision, which imports no core code, gives
-  the same answer as the reference on 71 cases whose outcomes were written by hand
+  the same answer as the reference on 75 cases whose outcomes were written by hand
   (`tests/policyVectors.test.ts`, `vectors/policy/`);
 - a withdrawal is honoured only after every other check, only as the site's newest
   release, and never runs a page (`tests/withdrawal.test.ts`);
 - a network witness refuses a forked log (422) and signs nothing
-  (`tests/witnessProtocol.test.ts`).
+  (`tests/witnessProtocol.test.ts`);
+- a witness enrolled with ML-DSA-44 is never satisfied by an Ed25519 line alone, and one
+  enrolled with both needs both (`tests/pqWitnessCosign.test.ts`); OpenSSL 3.5 derives
+  the same ML-DSA-44 keys and accepts our signatures, and we accept its
+  (`npm run check:openssl`).
 
 The ML-DSA-65 half uses the **FIPS 204 external** signing interface (context
 `fadelink/hybrid-note/v1`), so a conforming independent ML-DSA verifier accepts

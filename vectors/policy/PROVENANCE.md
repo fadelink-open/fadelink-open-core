@@ -1,11 +1,13 @@
 # Provenance — SPEC §10 decision vectors
 
-**Self-generated — NOT upstream.** 71 cases for the whole trust-policy decision of SPEC
+**Self-generated — NOT upstream.** 75 cases for the whole trust-policy decision of SPEC
 §10: accept, and every refusal (`bad_policy`, `bad_checkpoint`, `log_signature`,
 `witness`, `log_mismatch`, `rolled_back`, `forked`, `bad_manifest`, `not_logged`,
 `revoked`, `outdated`, `withdrawn`), with boundaries (cosignature age exactly at the
 limit, 600 and 601 seconds in the future), the witness-counting cases (`[A/K1, A/K2,
-B/K2]`, an alias, a rotation), both no-downgrade rules, the withdrawal rules, and
+B/K2]`, an alias, a rotation), both no-downgrade rules, the pairing rule for a witness
+enrolled with ML-DSA-44 and Ed25519 (v0.18: either line alone, a stale ML-DSA-44 line,
+and the pair counting as one), the withdrawal rules, and
 precedence (which refusal wins when two things are wrong).
 
 - `vectors.json`: each case is `{name, trust, evidence, last, now, expect}`. `trust.logs`
@@ -17,7 +19,10 @@ precedence (which refusal wins when two things are wrong).
   and refuses to write the file if any decision differs. So the reference is tested
   against the spec's intent, not against itself.
 - TEST-ONLY keys from fixed seeds. The default log key is Ed25519 (`0x01`) to keep the
-  file small; the post-quantum cases use the `0xc0` log composite and a `0xc4` witness.
+  file small; the post-quantum cases use the `0xc0` log composite and an ML-DSA-44
+  (`0x06`) witness, alone or paired with an Ed25519 key under the same name. (Until v0.17
+  they used this project's `0xc4` witness; v0.18 replaced it, and the 71 earlier
+  decisions are unchanged.)
   Signatures are frozen: regenerating changes their bytes (ML-DSA signing is hedged), never
   a decision.
 
@@ -52,7 +57,7 @@ reference, on eight points. SPEC v0.5-draft now states each:
    The reference now counts bytes. SPEC also says which white space and control
    characters are meant.
 7. **Which key algorithms count where:** only `0x01`/`0xc0` keys sign checkpoints, and
-   only `0x04`/`0xc4` keys cosign them.
+   only `0x04`/`0x06` keys cosign them (`0x04`/`0xc4` until v0.18).
 8. **Manifest hashes** are 43 characters of the base64url alphabet, trailing bits
    unchecked. A strict decoder would have refused manifests the reference accepts, so two
    conforming verifiers would have disagreed.
