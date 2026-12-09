@@ -78,7 +78,7 @@
     },
     {
       "path": "packages/core/src/waict/index.ts",
-      "sha256": "ec511268be6cd388429b3bf4b41a5fa230d5290bc76b333831803c11455498f9"
+      "sha256": "8e0422522c1cf6014c1ab810827ed92531e8ad5bb70f65038ff91922f4385085"
     },
     {
       "path": "packages/core/src/waict/inline.ts",
@@ -150,7 +150,7 @@
     },
     {
       "path": "scripts/waict-witness.ts",
-      "sha256": "0c38db67038bcfd22405778c0aa2599665464e53be63b6b244644f73dd824be3"
+      "sha256": "7bd86f147a335e530b8b47ef9ea2332602ac1dadcd424278796899b4a5d8d72a"
     },
     {
       "path": "tests/cryptoInventory.test.ts",
@@ -423,6 +423,14 @@
     {
       "path": "tests/withdrawal.test.ts",
       "sha256": "848acb54b2f23d07b7fd69df3656d295ea4695a44501fb4f7aef0d69a62374a1"
+    },
+    {
+      "path": "packages/core/src/waict/witnessProtocol.ts",
+      "sha256": "a7bde64fce94839f9694b6d53b910052941ec19ea5c625f7f5b86ffac755bf19"
+    },
+    {
+      "path": "tests/witnessProtocol.test.ts",
+      "sha256": "8826de0504c0e711a99078d425d8a4ed065d97f89cf5f1c34e6493d4dccac56e"
     }
   ]
 }

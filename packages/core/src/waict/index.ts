@@ -16,3 +16,4 @@ export * from './leaf';
 export * from './policy';
 export * from './tiles';
 export * from './trusted';
+export * from './witnessProtocol';
