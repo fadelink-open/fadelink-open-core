@@ -58,6 +58,13 @@ export const CRYPTO_INVENTORY: readonly PrimitiveEntry[] = [
     usedFor: 'Post-quantum half of the hybrid (Ed25519 + ML-DSA-65) composite checkpoint signature, via the FIPS 204 external interface.',
   },
   {
+    name: 'ml_dsa44',
+    module: '@noble/post-quantum/ml-dsa',
+    standard: 'FIPS 204 (ML-DSA)',
+    status: 'approved-algorithm',
+    usedFor: 'Post-quantum witness cosignatures (C2SP tlog-cosignature, algorithm 0x06), pure with an empty context.',
+  },
+  {
     name: 'sha256',
     module: '@noble/hashes/sha256',
     standard: 'FIPS 180-4',

@@ -9,19 +9,19 @@
  *   node --import tsx scripts/gen-policy-vectors.ts
  *
  * TEST-ONLY keys from fixed seeds. The default log key is Ed25519 (0x01), to keep the
- * file small; the post-quantum cases use the 0xc0 composite and a 0xc4 witness.
+ * file small; the post-quantum cases use the 0xc0 composite and a C2SP ML-DSA-44 (0x06)
+ * witness, alone or paired with an Ed25519 (0x04) key under the same name.
  * Regenerating changes signature bytes (ML-DSA signing is hedged), never a decision.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ALG_COSIGNATURE_HYBRID,
+  ALG_COSIGNATURE_MLDSA44,
   ALG_COSIGNATURE_V1,
   ALG_ED25519,
   buildManifest,
   cosignLine,
-  cosignLineHybrid,
   evaluate,
   formatCheckpoint,
   formatPrivateKey,
@@ -60,8 +60,8 @@ const W2 = w('w2.example', 0x42);
 const W1rotated = w('w1.example', 0x43); // one name, a second key
 const W1alias = w('w1-alias.example', 0x41); // one key, a second name
 const WB = w('wb.example', 0x43); // shares W1rotated's key under another name
-const WPQ = parsePrivateKey(formatPrivateKey('wpq.example', seed(0x44), ALG_COSIGNATURE_HYBRID));
-const WPQclassical = w('wpq.example', 0x45); // the same NAME, enrolled classically too
+const WPQ = parsePrivateKey(formatPrivateKey('wpq.example', seed(0x44), ALG_COSIGNATURE_MLDSA44));
+const WPQclassical = w('wpq.example', 0x45); // the same NAME's Ed25519 key: with WPQ, one paired witness
 const stranger = w('stranger.example', 0x46);
 const vk = (s: Signer) => formatVerifierKey(s);
 
@@ -83,7 +83,7 @@ type Cosigner = [Signer, number];
 function note(entries: string[], opts: { signers?: Signer[]; cosigners?: Cosigner[]; text?: string } = {}): string {
   const text = opts.text ?? formatCheckpoint({ origin: LOG, size: entries.length, root: rootHash(entries.map(leafHashOf)) });
   let n = signNote(text, opts.signers ?? [edLog]);
-  for (const [s, at] of opts.cosigners ?? [[W1, NOW - 50]]) n += s.alg === ALG_COSIGNATURE_HYBRID ? cosignLineHybrid(s, text, at) : cosignLine(s, text, at);
+  for (const [s, at] of opts.cosigners ?? [[W1, NOW - 50]]) n += cosignLine(s, text, at);
   return n;
 }
 
@@ -103,7 +103,9 @@ const one = [rel(M.v1, 'v1')];
 add('accept: one release, Ed25519 log, one fresh witness', ok, one, M.v1);
 add('accept: the vendor\'s generic release', ok, [rel(M.v1, 'v1', 'generic')], M.v1);
 add('accept: the post-quantum composite (0xc0) log key', ok, one, M.v1, { trust: { logs: [vk(pqLog)] }, noteOpts: { signers: [pqLog] } });
-add('accept: a post-quantum (0xc4) witness', ok, one, M.v1, { trust: { witnesses: [vk(WPQ)] }, noteOpts: { cosigners: [[WPQ, NOW - 50]] } });
+add('accept: a post-quantum witness (ML-DSA-44, 0x06) enrolled alone', ok, one, M.v1, { trust: { witnesses: [vk(WPQ)] }, noteOpts: { cosigners: [[WPQ, NOW - 50]] } });
+add('accept: a paired witness (ML-DSA-44 + Ed25519, one name) with both lines', ok, one, M.v1,
+  { trust: { witnesses: [vk(WPQ), vk(WPQclassical)] }, noteOpts: { cosigners: [[WPQ, NOW - 50], [WPQclassical, NOW - 40]] } });
 add('accept: two independent witnesses, minWitnesses 2', ok, one, M.v1, { trust: { witnesses: [vk(W1), vk(W2)], minWitnesses: 2 }, noteOpts: { cosigners: [[W1, NOW - 50], [W2, NOW - 40]] } });
 const two = [rel(M.v1, 'v1'), rel(M.v2, 'v2')];
 add('accept: the previous release (second newest; a rolling deploy)', ok, two, M.v1);
@@ -162,8 +164,14 @@ add('witness: one key under two names is one witness, minWitnesses 2', no('witne
   { trust: { witnesses: [vk(W1), vk(W1alias)], minWitnesses: 2 }, noteOpts: { cosigners: [[W1, NOW - 50], [W1alias, NOW - 50]] } });
 add('witness: one name with two keys is one witness, minWitnesses 2', no('witness'), one, M.v1,
   { trust: { witnesses: [vk(W1), vk(W1rotated)], minWitnesses: 2 }, noteOpts: { cosigners: [[W1, NOW - 50], [W1rotated, NOW - 50]] } });
-add('witness: DOWNGRADE, a classical line from a witness name enrolled as post-quantum (0xc4)', no('witness'), one, M.v1,
+add('witness: DOWNGRADE, only the Ed25519 line of a witness enrolled with ML-DSA-44 too', no('witness'), one, M.v1,
   { trust: { witnesses: [vk(WPQclassical), vk(WPQ)] }, noteOpts: { cosigners: [[WPQclassical, NOW - 50]] } });
+add('witness: only the ML-DSA-44 line of a witness enrolled with Ed25519 too (both are needed)', no('witness'), one, M.v1,
+  { trust: { witnesses: [vk(WPQclassical), vk(WPQ)] }, noteOpts: { cosigners: [[WPQ, NOW - 50]] } });
+add('witness: a paired witness whose ML-DSA-44 line is stale', no('witness'), one, M.v1,
+  { trust: { witnesses: [vk(WPQ), vk(WPQclassical)] }, noteOpts: { cosigners: [[WPQ, NOW - MAX_AGE - 1], [WPQclassical, NOW - 50]] } });
+add('witness: a paired witness is ONE witness, minWitnesses 2', no('witness'), one, M.v1,
+  { trust: { witnesses: [vk(WPQ), vk(WPQclassical)], minWitnesses: 2 }, noteOpts: { cosigners: [[WPQ, NOW - 50], [WPQclassical, NOW - 50]] } });
 add('accept: the same classical line when the name is enrolled only classically (control)', ok, one, M.v1,
   { trust: { witnesses: [vk(WPQclassical)] }, noteOpts: { cosigners: [[WPQclassical, NOW - 50]] } });
 

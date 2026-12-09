@@ -1,6 +1,6 @@
 /**
  * distinctWitnessCount — the shared distinct-witness rule for both trust layers
- * (policy.ts 0x04/0xc4 and chainProof.ts 0x06/0xc6). It counts connected components
+ * (policy.ts 0x04/0x06 C2SP and chainProof.ts WAICT 0x06/0xc6). It counts connected components
  * of the name↔key graph, so a rotation (one name, two keys), an alias (one key, two
  * names), or a chain of both is one witness — and it is order-independent, unlike a
  * greedy "neither name nor key seen" scan that over-counts.

@@ -93,11 +93,12 @@ import type { LabData, LabScenario, Served } from './scenarios';
     } else {
       facts.push(['Log signature', 'No signature from the trusted hybrid key', 'bad']);
     }
-    const fresh = r.cosignatures.filter((c) => c.ageSeconds <= data.maxCosignatureAgeSeconds);
+    // The witness counts only when BOTH of its lines (ML-DSA-44 and Ed25519) are valid and recent.
+    const fresh = new Set(r.cosignatures.filter((c) => c.ageSeconds <= data.maxCosignatureAgeSeconds).map((c) => c.alg));
     facts.push([
       'Witness cosignatures',
-      r.cosignatures.length === 0 ? 'None valid for this checkpoint' : r.cosignatures.map((c) => `${age(c.ageSeconds)} old`).join(', ') + ' (limit 7 days)',
-      fresh.length >= data.minWitnesses ? 'ok' : 'bad',
+      r.cosignatures.length === 0 ? 'None valid for this checkpoint' : r.cosignatures.map((c) => `${c.alg}, ${age(c.ageSeconds)} old`).join('; ') + ' (both needed, limit 7 days)',
+      fresh.has('ML-DSA-44') && fresh.has('Ed25519') ? 'ok' : 'bad',
     ]);
     facts.push(['Your browser remembered', currentLast ? `A ${currentLast.size}-entry log` : 'Nothing: a first visit', '']);
     nodeFacts(facts);

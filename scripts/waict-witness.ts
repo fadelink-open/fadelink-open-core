@@ -8,10 +8,15 @@
  * others would need its witnesses to lie. A witness run by the log operator
  * proves nothing of the kind — choose one who is independent.
  *
- *   node --import tsx scripts/waict-witness.ts new-key --name witness.example --out ~/witness-key
- *   node --import tsx scripts/waict-witness.ts cosign --key <file> --log-key <verifier key> --state <file> [--log transparency/log]
- *   node --import tsx scripts/waict-witness.ts serve --key <file> --log-key <verifier key> [--log-key …] --state-dir <dir> [--host 127.0.0.1] [--port 7380] [--prefix /]
- *   node --import tsx scripts/waict-witness.ts submit --log <dir> --witness <url prefix> --witness-key <verifier key>
+ *   node --import tsx scripts/waict-witness.ts new-key --name witness.example --out ~/witness-key [--alg ml-dsa-44|ed25519]
+ *   node --import tsx scripts/waict-witness.ts cosign --key <file> [--key <file>] --log-key <verifier key> --state <file> [--log transparency/log]
+ *   node --import tsx scripts/waict-witness.ts serve --key <file> [--key <file>] --log-key <verifier key> [--log-key …] --state-dir <dir> [--host 127.0.0.1] [--port 7380] [--prefix /]
+ *   node --import tsx scripts/waict-witness.ts submit --log <dir> --witness <url prefix> --witness-key <verifier key> [--witness-key …]
+ *
+ * Keys are C2SP's two witness algorithms: ML-DSA-44 (0x06, post-quantum, the default and
+ * C2SP's recommendation) and Ed25519 (0x04). A post-quantum witness that also wants the
+ * classical safety net makes one key of each, WITH THE SAME NAME, and passes both `--key`s:
+ * it then adds two lines, and a verifier that enrolls both counts it only when both verify.
  *
  * `cosign` checks the log's signature and that the entries ARE the signed tree,
  * then that its first `state.size` entries are exactly the tree this witness saw
@@ -49,7 +54,7 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
   ALG_COSIGNATURE_V1,
-  ALG_COSIGNATURE_HYBRID,
+  ALG_COSIGNATURE_MLDSA44,
   MAX_ADD_CHECKPOINT_BYTES,
   addCosignatures,
   consistencyProof,
@@ -57,9 +62,10 @@ import {
   verifiedCosignatures,
   witnessAddCheckpoint,
   type WitnessLogState,
+  type Signer,
+  type VerifierKey,
   bytesEqual,
   cosignLine,
-  cosignLineHybrid,
   formatPrivateKey,
   formatVerifierKey,
   fromBase64,
@@ -87,6 +93,19 @@ function die(msg: string, code = 1): never {
   process.exit(code);
 }
 
+/** This witness's keys (`--key`, repeatable): witness algorithms only, all under one name. */
+function loadWitnessKeys(): Signer[] {
+  const files = optAll('key');
+  if (files.length === 0) die('--key is required');
+  const keys = files.map((f) => parsePrivateKey(readFileSync(f, 'utf8')));
+  for (const k of keys) {
+    if (k.alg !== ALG_COSIGNATURE_V1 && k.alg !== ALG_COSIGNATURE_MLDSA44) die(`${k.name}: not a witness key (algorithm 0x04 or 0x06)`);
+  }
+  if (new Set(keys.map((k) => k.name)).size !== 1) die('every --key of one witness must have the same name');
+  if (new Set(keys.map((k) => k.alg)).size !== keys.length) die('give at most one key per algorithm');
+  return keys;
+}
+
 /** The checkpoint with this witness's line added — its own older line for the same key dropped. */
 function mergeCosignature(note: string, text: string, line: string, name: string): string {
   const mine = parseNote(`${text}\n${line}`).signatures[0]!;
@@ -100,18 +119,17 @@ function mergeCosignature(note: string, text: string, line: string, name: string
 if (args[0] === 'new-key') {
   const out = opt('out');
   if (existsSync(out)) die(`${out} exists — refusing to overwrite a witness key`);
-  // --alg hybrid mints a post-quantum (0xc4) witness; default is classical (0x04).
-  const algName = opt('alg', 'classical');
-  if (algName !== 'classical' && algName !== 'hybrid') die('--alg must be classical or hybrid');
-  const alg = algName === 'hybrid' ? ALG_COSIGNATURE_HYBRID : ALG_COSIGNATURE_V1;
+  // C2SP's two witness algorithms; ML-DSA-44 is the default (C2SP: SHOULD for new witnesses).
+  const algName = opt('alg', 'ml-dsa-44');
+  if (algName === 'hybrid') die('the 0xc4 hybrid witness key was replaced by C2SP\'s ML-DSA-44: make an ml-dsa-44 key and an ed25519 key with the same --name, and pass both');
+  if (algName !== 'ml-dsa-44' && algName !== 'ed25519' && algName !== 'classical') die('--alg must be ml-dsa-44 or ed25519');
+  const alg = algName === 'ml-dsa-44' ? ALG_COSIGNATURE_MLDSA44 : ALG_COSIGNATURE_V1;
   writeFileSync(out, `${formatPrivateKey(opt('name'), new Uint8Array(randomBytes(32)), alg)}\n`, { mode: 0o600, flag: 'wx' });
   console.log(`Witness PRIVATE key (${algName}) written to ${out} (mode 600). It is not shown here.\n`);
   console.log(`Witness verifier key:\n  ${formatVerifierKey(parsePrivateKey(readFileSync(out, 'utf8')))}`);
 } else if (args[0] === 'cosign') {
-  const witness = parsePrivateKey(readFileSync(opt('key'), 'utf8'));
-  if (witness.alg !== ALG_COSIGNATURE_V1 && witness.alg !== ALG_COSIGNATURE_HYBRID) {
-    die('that is not a witness key (algorithm 0x04 or 0xc4)');
-  }
+  const keys = loadWitnessKeys();
+  const witness = keys[0]!;
   let logKey;
   try {
     logKey = parseRoleKey(opt('log-key'), 'log');
@@ -138,14 +156,14 @@ if (args[0] === 'new-key') {
           if (!bytesEqual(rootHash(hashes.slice(0, state.size)), fromBase64(state.root))) throw new CliFailure(`FORK: the first ${state.size} entries are not the ones this witness cosigned. Not signing.`, 3);
         }
         const now = Math.floor(Date.now() / 1000);
-        const line = witness.alg === ALG_COSIGNATURE_HYBRID ? cosignLineHybrid(witness, text, now) : cosignLine(witness, text, now);
+        const lines = keys.map((k) => cosignLine(k, text, now));
         // Remember BEFORE publishing: a crash after this still refuses any fork of this tree.
         writeAtomic(stateFile, `${JSON.stringify({ origin: cp.origin, size: cp.size, root: toBase64(cp.root), cosignedAt: now })}\n`);
         failpoint('witness-after-state');
         // Publish: merge into the checkpoint as it is NOW (another witness may have added a line).
         const current = readFileSync(checkpointFile, 'utf8');
         if (parseNote(current).text !== text) throw new CliFailure('the checkpoint changed while signing (a new release?) — run cosign again');
-        writeAtomic(checkpointFile, mergeCosignature(current, text, line, witness.name));
+        writeAtomic(checkpointFile, lines.reduce((n, l) => mergeCosignature(n, text, l, witness.name), current));
         return `cosigned ${cp.origin} at size ${cp.size} (${state ? `extends ${state.size}` : 'first checkpoint seen'}) as ${witness.name}`;
       }),
     );
@@ -155,8 +173,8 @@ if (args[0] === 'new-key') {
     throw err;
   }
 } else if (args[0] === 'serve') {
-  const witness = parsePrivateKey(readFileSync(opt('key'), 'utf8'));
-  if (witness.alg !== ALG_COSIGNATURE_V1 && witness.alg !== ALG_COSIGNATURE_HYBRID) die('that is not a witness key (algorithm 0x04 or 0xc4)');
+  const keys = loadWitnessKeys();
+  const witness = keys[0]!;
   const logKeys = optAll('log-key');
   if (logKeys.length === 0) die('--log-key is required (one per log this witness watches)');
   let logs;
@@ -215,7 +233,8 @@ if (args[0] === 'new-key') {
           const a = witnessAddCheckpoint(body, logs!, readState);
           if (a.status !== 200) return a;
           const now = Math.floor(Date.now() / 1000);
-          const line = witness.alg === ALG_COSIGNATURE_HYBRID ? cosignLineHybrid(witness, a.text, now) : cosignLine(witness, a.text, now);
+          // One line per key (C2SP: "one or more signature lines"), all from this witness.
+          const line = keys.map((k) => cosignLine(k, a.text, now)).join('');
           const note = body.slice(body.indexOf('\n\n') + 2);
           writeAtomic(stateFile(a.origin), `${JSON.stringify({ ...a.next, cosignedAt: now, checkpoint: addCosignatures(note, [line]) })}\n`, 0o600);
           return { ...a, line };
@@ -238,12 +257,14 @@ if (args[0] === 'new-key') {
   process.on('SIGTERM', () => server.close(() => process.exit(0)));
 } else if (args[0] === 'submit') {
   const dir = opt('log', join('transparency', 'log'));
-  let witnessKey;
+  let witnessKeys: VerifierKey[] = [];
   try {
-    witnessKey = parseRoleKey(opt('witness-key'), 'witness');
+    witnessKeys = optAll('witness-key').map((k) => parseRoleKey(k, 'witness'));
   } catch (err) {
     die((err as Error).message, 2);
   }
+  if (witnessKeys.length === 0) die('--witness-key is required (one per key of that witness)');
+  if (new Set(witnessKeys.map((k) => k.name)).size !== 1) die('every --witness-key must be the same witness (one name)');
   const base = opt('witness');
   const endpoint = new URL('add-checkpoint', base.endsWith('/') ? base : `${base}/`).toString();
   const checkpointFile = join(dir, 'checkpoint');
@@ -256,7 +277,7 @@ if (args[0] === 'new-key') {
   const hashes = entries.slice(0, cp.size).map(leafHashOf);
   if (hashes.length !== cp.size || !bytesEqual(rootHash(hashes), cp.root)) die('the entries are not the tree the checkpoint describes');
   // Send only the log's own signature lines (named for its origin): other witnesses'
-  // cosignatures mean nothing to this one, and at ~4.5 KB per post-quantum line they would
+  // cosignatures mean nothing to this one, and at ~3.3 KB per post-quantum line they would
   // soon exceed a witness's request limit.
   const sigLines = note.slice(note.lastIndexOf('\n\n') + 2, -1).split('\n');
   const logOnly = `${text}\n${sigLines.filter((l) => l.startsWith(`— ${cp.origin} `)).map((l) => `${l}\n`).join('')}`;
@@ -277,13 +298,20 @@ if (args[0] === 'new-key') {
     }
     if (r.status !== 200) die(`the witness refused (${r.status}): ${r.body.trim()}`, r.status === 422 ? 3 : 1);
     const lines = r.body.split('\n').filter(Boolean).map((l) => `${l}\n`);
-    const line = lines.find((l) => verifiedCosignatures(addCosignatures(note, [l]), [witnessKey!]).length > 0);
-    if (!line) die('the witness answered, but with no valid cosignature from that witness key for this checkpoint');
+    // Every key we were given must come back with a valid line: a post-quantum witness
+    // that answers with its Ed25519 line alone would not count where both are enrolled.
+    const good: string[] = [];
+    for (const k of witnessKeys) {
+      const line = lines.find((l) => verifiedCosignatures(addCosignatures(note, [l]), [k]).length > 0);
+      if (!line) die(`the witness answered, but with no valid cosignature from its 0x${k.alg.toString(16).padStart(2, '0')} key for this checkpoint`);
+      good.push(line);
+    }
+    const name = witnessKeys[0]!.name;
     const msg = withLock(join(dir, '.lock'), () => {
       const current = readFileSync(checkpointFile, 'utf8');
       if (parseNote(current).text !== text) throw new CliFailure('the checkpoint changed while the witness was asked (a new release?): run submit again');
-      writeAtomic(checkpointFile, mergeCosignature(current, text, line, witnessKey!.name));
-      return `cosigned by ${witnessKey!.name} over the network: ${cp.origin} at size ${cp.size}`;
+      writeAtomic(checkpointFile, good.reduce((n, l) => mergeCosignature(n, text, l, name), current));
+      return `cosigned by ${name} over the network (${good.length} line${good.length === 1 ? '' : 's'}): ${cp.origin} at size ${cp.size}`;
     });
     console.log(msg);
   })().catch((err) => die(err instanceof CliFailure ? err.message : `could not reach the witness: ${(err as Error).message}`));

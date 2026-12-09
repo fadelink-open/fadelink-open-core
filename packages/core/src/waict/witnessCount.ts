@@ -10,9 +10,9 @@
  * already seen" scan, which over-counts and disagrees between implementations: for
  * `[A/K1, A/K2, B/K2]` the greedy scan yields 2, but A–K1–K2–B is one component → 1.
  *
- * Both trust-policy layers use it: `policy.ts` (own RFC-6962 log, 0x04/0xc4) and
- * `chainProof.ts` (WAICT prefix tree, 0x06/0xc6). Apply the no-downgrade filter
- * (drop a name's classical entries when it also has a hybrid entry) BEFORE counting.
+ * Both trust-policy layers use it: `policy.ts` (own RFC-6962 log, C2SP 0x04/0x06) and
+ * `chainProof.ts` (WAICT prefix tree, WAICT's 0x06/0xc6). Apply each layer's
+ * no-downgrade rule (`countableCosignatures` for the own log) BEFORE counting.
  */
 /**
  * Why a witness policy would FAIL OPEN, or null if it is sound. Both trust layers refuse

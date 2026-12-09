@@ -154,17 +154,25 @@ describe('verifiable-delivery chain, end to end (open core, no product)', () => 
     expect(r.status).toBe(0);
   });
 
-  it('ACCEPTS a post-quantum (0xc4) witness cosignature (CLI mint --alg hybrid → cosign → verify)', async () => {
-    const hwKey = join(work, 'hybrid-witness-key');
-    const hnk = run('waict-witness.ts', ['new-key', '--name', 'witness.pq', '--out', hwKey, '--alg', 'hybrid']);
-    expect(hnk.status, hnk.stderr).toBe(0);
-    expect(hnk.stdout).toMatch(/hybrid/);
-    const hvkey = vkeyOf(hnk.stdout);
-    const co = run('waict-witness.ts', ['cosign', '--key', hwKey, '--log-key', logVkey, '--state', join(work, 'hwstate'), '--log', join(work, 'logdir')]);
+  it('ACCEPTS a paired post-quantum witness (CLI: ML-DSA-44 + Ed25519 keys, one name → cosign → verify), and refuses it with one line stripped', async () => {
+    const pqKey = join(work, 'pq-witness-key');
+    const edKey = join(work, 'pq-witness-ed-key');
+    const pnk = run('waict-witness.ts', ['new-key', '--name', 'witness.pq', '--out', pqKey]);
+    expect(pnk.status, pnk.stderr).toBe(0);
+    expect(pnk.stdout).toMatch(/ml-dsa-44/);
+    const enk = run('waict-witness.ts', ['new-key', '--name', 'witness.pq', '--out', edKey, '--alg', 'ed25519']);
+    expect(enk.status, enk.stderr).toBe(0);
+    const pvkey = vkeyOf(pnk.stdout);
+    const evkey = vkeyOf(enk.stdout);
+    const co = run('waict-witness.ts', ['cosign', '--key', pqKey, '--key', edKey, '--log-key', logVkey, '--state', join(work, 'pqstate'), '--log', join(work, 'logdir')]);
     expect(co.status, co.stderr).toBe(0);
-    const r = await verifyRun(['--log-key', logVkey, '--witness-key', hvkey]);
+    const r = await verifyRun(['--log-key', logVkey, '--witness-key', pvkey, '--witness-key', evkey]);
     expect(r.output).toMatch(/all \d+ served files are the release/);
     expect(r.status).toBe(0);
+    // The old composite key type is gone, with a message saying what replaced it.
+    const old = run('waict-witness.ts', ['new-key', '--name', 'witness.old', '--out', join(work, 'old-key'), '--alg', 'hybrid']);
+    expect(old.status).not.toBe(0);
+    expect(old.stderr).toMatch(/ML-DSA-44/);
   });
 
   it('REFUSES when "/" serves a different document than the release lists, even if /index.html is intact (document integrity)', async () => {

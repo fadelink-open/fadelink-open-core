@@ -74,9 +74,9 @@ describe('crypto inventory (CBOM)', () => {
     expect(approvedAlgorithms().length).toBeGreaterThan(0);
   });
 
-  it('the exact primitive set is the four this core uses, all approved', () => {
+  it('the exact primitive set is the five this core uses, all approved', () => {
     // A NEW name here is a change that needs a decision, not a test update.
-    expect(CRYPTO_INVENTORY.map((p) => p.name).sort()).toEqual(['ed25519', 'hkdf', 'ml_dsa65', 'sha256']);
+    expect(CRYPTO_INVENTORY.map((p) => p.name).sort()).toEqual(['ed25519', 'hkdf', 'ml_dsa44', 'ml_dsa65', 'sha256']);
     expect(nonApprovedAlgorithms()).toEqual([]); // this core uses only FIPS-approved algorithms
   });
 });

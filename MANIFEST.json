@@ -1,9 +1,10 @@
 {
   "schema": "fadelink-open-core-manifest/v1",
-  "note": "Release-file inventory + SHA-256; check-sync.mjs re-verifies them. Complete chain + normative conformance vectors + from-scratch independent verifier. See SPEC.md.",
+  "note": "Release-file inventory + SHA-256; check-sync.mjs re-verifies them. Complete chain + normative conformance vectors + a second implementation of the verifier (same author, no core imports). See SPEC.md.",
   "primitivesUsed": [
     "ed25519 (FIPS 186-5)",
     "ml_dsa65 (FIPS 204, external interface)",
+    "ml_dsa44 (FIPS 204, pure, empty context)",
     "hkdf (SP 800-56C)",
     "sha256 (FIPS 180-4)"
   ],
@@ -54,7 +55,7 @@
     },
     {
       "path": "packages/core/src/crypto/inventory.ts",
-      "sha256": "c8d4622bf505da2a0fdb2c947b90a85089cb000eb48a7df5a5134112d31e4970"
+      "sha256": "e47305206a1a3bcbee892955f28bfc6bfdd96d371c3e373dfaa0da5c78f0b55e"
     },
     {
       "path": "packages/core/src/waict/chainProof.ts",
@@ -66,7 +67,7 @@
     },
     {
       "path": "packages/core/src/waict/cosignature.ts",
-      "sha256": "613131f3fbea568cadf3096a4ecd4a7f583201199bd2c1ff30a9d5dc7bdb39d5"
+      "sha256": "83266f662766446afbf48573287cb70c9d0c124223d3c65d5695c3b24ad75945"
     },
     {
       "path": "packages/core/src/waict/encoding.ts",
@@ -102,11 +103,11 @@
     },
     {
       "path": "packages/core/src/waict/note.ts",
-      "sha256": "c4f1c2f255ca34dc0dbf5da751da0f01a27230dea78765a46458fa7d92a642f5"
+      "sha256": "03d13636e315900a334cdcdfe57655cafcb351c7912e0cbff43de21d10e7f072"
     },
     {
       "path": "packages/core/src/waict/policy.ts",
-      "sha256": "3ba500f784cee3f37cf26f5511b31c63686d80bc8516c9342d362d680ef91f1f"
+      "sha256": "1948d274a990482a6ae61e3f5920cc7d5980e8bec26c1044316898f594ad1574"
     },
     {
       "path": "packages/core/src/waict/trusted.ts",
@@ -114,7 +115,7 @@
     },
     {
       "path": "packages/core/src/waict/waictCosignature.ts",
-      "sha256": "73b43dc0aa5679421ccb6823cda388885267c438e972f3971467fa7b128c9340"
+      "sha256": "6bb86aa2c8ae73fc93031a71fed5e9eba70fc7f963afa5c6160918e71ccadc52"
     },
     {
       "path": "packages/core/src/waict/wellknown.ts",
@@ -134,7 +135,7 @@
     },
     {
       "path": "scripts/independent-verifier.mjs",
-      "sha256": "63971aa7a6f3ad658800590ed0c3d8b8d6cb4f468363bb44442ff1614d582f1f"
+      "sha256": "f2717315fc6f9fa76ae9de71ef3963a6ac719212eec868a3a860c2c6d9d265fc"
     },
     {
       "path": "scripts/verify-release.ts",
@@ -150,11 +151,11 @@
     },
     {
       "path": "scripts/waict-witness.ts",
-      "sha256": "c9d299f64eb952bfc2e0237fdb9179d7ad0d04c8da56082e8db8d1fa18676ed0"
+      "sha256": "8ebc21e074b7e3e0c48530a20fabf47f7b7173118842f7e0aa8c42aa7f7f1438"
     },
     {
       "path": "tests/cryptoInventory.test.ts",
-      "sha256": "085f31128c0f18be22e70f5574700531453fc2ada2a505a0106f4b7ca59507f6"
+      "sha256": "9ccab219d623cd63f7ce9ef4f1886994d83910cc364cd76c5ec57ca0d157c161"
     },
     {
       "path": "tests/ed25519Strict.test.ts",
@@ -174,7 +175,7 @@
     },
     {
       "path": "tests/independentConsumer.test.ts",
-      "sha256": "4e40e5cad7e45fed621969c8b60370ba0769e0b62847aabac3c706048299592b"
+      "sha256": "a96b9ce0e11298a73484f964835e32c95a3acbf96e66b231a9bc88354f6bee57"
     },
     {
       "path": "tests/logUrl.test.ts",
@@ -202,7 +203,7 @@
     },
     {
       "path": "tests/waictCosignature.test.ts",
-      "sha256": "48c868d75c18b3b221758aec8c4f09d5bb604f255da950500b9d0e6ea9d7e0c8"
+      "sha256": "d06ddaca01bccb934c9bb13af508dee3dc42f8776ec8c338d446eaed255dcf3b"
     },
     {
       "path": "tests/waictCosignatureFixture.test.ts",
@@ -210,7 +211,7 @@
     },
     {
       "path": "tests/waictEndToEnd.test.ts",
-      "sha256": "396204e5201c072f12dbd3bfd781ec09a7934416898d0359708e9ce85bf91a1b"
+      "sha256": "e01edd2debb2ee8e803968fc3bbedaf31b3a52c15fd581b486706ac3370e73af"
     },
     {
       "path": "tests/waictFuzz.test.ts",
@@ -278,23 +279,15 @@
     },
     {
       "path": "tests/pqWitnessCosign.test.ts",
-      "sha256": "60c81421e38fcb149d774326c02129d7053e9e3e84e6ed5e5408e8193b97148b"
+      "sha256": "f21975bc6f0680cf220f5ab420cf09246cc2586fb417fa003aa0e8c4859992d2"
     },
     {
       "path": "packages/core/src/waict/witnessCount.ts",
-      "sha256": "e11efb6ee934c3014632c8a498257862f959c2a692cb1a5e2a80c8c22895391d"
+      "sha256": "eb0c609e124018a37e2e9f28355ac6a4918a8d7a74252996c89b3b69555f63fb"
     },
     {
       "path": "tests/witnessCount.test.ts",
-      "sha256": "e433aa81a111249079c44083f6d943107f95d7ad8c62918e21d3c898f9bba545"
-    },
-    {
-      "path": "vectors/cosignature-hybrid/vectors.json",
-      "sha256": "ce2efda3e5e40d1c1699a2c4aa5ff627e8b478819483959743f45491bdb85355"
-    },
-    {
-      "path": "vectors/cosignature-hybrid/PROVENANCE.md",
-      "sha256": "2b831d8ecffb4a629b8af0eb8b1538d59a84f52e2fe4ad6df260e2552a276d8f"
+      "sha256": "672fc26d48a1f6cec2ca4e915667515ea8d7f33cf580a397a2b1676f62b8b15f"
     },
     {
       "path": "tests/documentVerdict.test.ts",
@@ -314,11 +307,11 @@
     },
     {
       "path": "packages/core/src/waict/keyRoles.ts",
-      "sha256": "0398acb34b35e08a7a815ecc0347095a6a39e55c6546fa3ff1334e7e1b314895"
+      "sha256": "12c7ad267cd1b4d393ee00967df2e03abea5a78afc8fcb432fd6ff92211f2d2a"
     },
     {
       "path": "tests/keyRoles.test.ts",
-      "sha256": "a1a07d395a478b695e1b3235dd718c68c2078332676166d247c5abccbcefab61"
+      "sha256": "011d74ea4f0af1399469d7196d6914066ccdef0785ffbb63cab46616327372f1"
     },
     {
       "path": "tests/serviceWorker.test.ts",
@@ -358,7 +351,7 @@
     },
     {
       "path": "tests/logCrashSafety.test.ts",
-      "sha256": "1a52638117e7e660e3ac6b9b98c956f8e20116edc47b0b7dfcbe3f8f8a18dc89"
+      "sha256": "0f17908ac8594ee5272090c8db7b75d6069f722d1dd5b4f5299d6e7a9e3b48c7"
     },
     {
       "path": "tests/manifestBuilder.test.ts",
@@ -394,15 +387,15 @@
     },
     {
       "path": "site/lab/scenarios.ts",
-      "sha256": "a732eaf773d1dace78d73e6c212704008dc5e9e64e7a2409c1f560a28252a4be"
+      "sha256": "0108b23b9ce411c90ce402d2efca3ccdf5598922c6ff5204346e2a9d2b8e354e"
     },
     {
       "path": "site/lab/judge.ts",
-      "sha256": "d3731a7c909271bad672efae751f81a79241aa57a7cde0722acbe220e1b5d9bf"
+      "sha256": "e92a61b614ca6415e4aa97873e8c2f2f6daeba2c20b4adb0ced1fe921fa5b2b5"
     },
     {
       "path": "site/lab/page.ts",
-      "sha256": "972bdbb0a6f0a7c054e16746ade682d2d26b2c9e8cdfe3780313c0589f37d98c"
+      "sha256": "e474fe6072b2de469bd8686ff43d156846a539ad99b1d1f0bcd18e1eafa7889f"
     },
     {
       "path": "site/lab/template.html",
@@ -430,11 +423,11 @@
     },
     {
       "path": "tests/witnessProtocol.test.ts",
-      "sha256": "537870873942fa2c4a1c92c4266dbc7dcc39c8e3edb1610faa09d500395dd5b5"
+      "sha256": "72988408a2d6bd65cf7c1e769e42eb6468a8b0dea329885ba8bce9734b5a1140"
     },
     {
       "path": "scripts/gen-policy-vectors.ts",
-      "sha256": "a05f3c1d3fc24767cc14ba946fbbe588d0e5de45ad21e2cc1bddb3914dc2bc12"
+      "sha256": "18bbfa181a258e2dacb28308c6b9363ffe46d6d7ba7475bce23604147266ff6c"
     },
     {
       "path": "tests/policyVectors.test.ts",
@@ -446,7 +439,19 @@
     },
     {
       "path": "vectors/policy/vectors.json",
-      "sha256": "1dac121b3be689694ede904285da986dc9621e189b1b4fd5bc9835c4ef12b91c"
+      "sha256": "f993f619bdb17e0a81f491e62980b6beb33c1446d3edf4eabaeb0da8ba11c133"
+    },
+    {
+      "path": "scripts/check-openssl-mldsa44.ts",
+      "sha256": "2bcd8f7a84d34381c06301bf78f5c037e99fe1271b94a953c06775cfe26c20ad"
+    },
+    {
+      "path": "vectors/cosignature-mldsa44/PROVENANCE.md",
+      "sha256": "35d5a85cf0a88cd3edd9cb03f354dbbf4f76869c121113d67759d5b8707532aa"
+    },
+    {
+      "path": "vectors/cosignature-mldsa44/vectors.json",
+      "sha256": "2c01d39bd80600572a2b6cacc0ef861ff5f4b292e5e4c0d8e486ed300f6e60f5"
     }
   ]
 }

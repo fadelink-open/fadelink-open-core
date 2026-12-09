@@ -52,7 +52,7 @@ export interface LabResult {
   detail: string;
   /** Each half of the log's hybrid signature, if the checkpoint carries one from the trusted key. */
   halves: { ed25519: boolean; mlDsa65: boolean } | null;
-  cosignatures: { witness: string; ageSeconds: number }[];
+  cosignatures: { witness: string; alg: string; ageSeconds: number }[];
   release: string | null;
   logSize: number | null;
 }
@@ -61,7 +61,7 @@ export function trustOf(data: LabData): Trust {
   return {
     origin: data.origin,
     logs: [parseRoleKey(data.logKey, 'log')],
-    witnesses: [parseRoleKey(data.witnessKey, 'witness')],
+    witnesses: data.witnessKeys.map((k) => parseRoleKey(k, 'witness')),
     minWitnesses: data.minWitnesses,
     maxCosignatureAgeSeconds: data.maxCosignatureAgeSeconds,
   };
@@ -76,7 +76,11 @@ export function judge(data: LabData, served: Served, last: LogState | null, cloc
     const key = trust.logs[0]!;
     const line = signatures.find((s) => s.keyHash.every((b, i) => b === key.keyHash[i]));
     if (line) halves = hybridSignatureHalves(key.pub, utf8ToBytes(text), line.body);
-    cosignatures = verifiedCosignatures(served.checkpoint, trust.witnesses).map((c) => ({ witness: c.witness, ageSeconds: clock - c.timestamp }));
+    cosignatures = verifiedCosignatures(served.checkpoint, trust.witnesses).map((c) => ({
+      witness: c.witness,
+      alg: c.alg === 0x06 ? 'ML-DSA-44' : 'Ed25519',
+      ageSeconds: clock - c.timestamp,
+    }));
   } catch {
     /* an unparseable note: evaluate() names the problem */
   }

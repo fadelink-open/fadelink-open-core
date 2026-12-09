@@ -20,9 +20,12 @@
  *   0x06  sig = ed25519(64)                       keyHash alg byte 0x06
  *   0xc6  sig = ed25519(64) ‖ ml-dsa-65(3309)     keyHash alg byte 0xc6, over the 1984-byte composite key
  *
- * NOTE: `0x06` is WAICT's own (codepoint TODO from C2SP); `0xc6` is a private-use
- * id for this profile. These are NOT registered. The format matches WAICT's spec
- * text but has no cross-implementation KATs yet (unlike the MPT, which does).
+ * NOTE: `0x06` is the byte WAICT's draft uses (its codepoint is a TODO there). C2SP's
+ * signed-note registry assigns `0x06` to the ML-DSA-44 checkpoint cosignature, which
+ * this repository uses on its own log (note.ts); the two never meet, since each path
+ * checks key and body lengths. `0xc6` is self-assigned and unregistered (the registry
+ * has no private-use range). The format matches WAICT's spec text but has no
+ * cross-implementation KATs yet (unlike the MPT, which does).
  */
 import { ed25519 } from '@noble/curves/ed25519';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
@@ -32,7 +35,7 @@ import { bytesEqual, concatBytes, fromBase64, toBase64, utf8ToBytes } from './en
 import { keyHash, verifyEd25519 } from './note';
 
 export const ALG_WAICT_COSIGNATURE_V1 = 0x06;
-/** Private-use: hybrid Ed25519 + ML-DSA-65 cosignature. Not registered. */
+/** Self-assigned, unregistered: hybrid Ed25519 + ML-DSA-65 cosignature (this project's proposal). */
 export const ALG_WAICT_COSIGNATURE_HYBRID = 0xc6;
 
 const ED_SIG_LEN = 64;
@@ -71,9 +74,9 @@ export function waictCosignedMessage(
 
 /**
  * Role-specific HKDF salt for the 0xc6 witness key. Distinct from the 0xc0 note key
- * (`fadelink/hybrid-note/v1`) and the 0xc4 own-log witness key
- * (`fadelink/hybrid-cosignature/v1`), so one master seed reused across roles still
- * yields unrelated keys in each role. (Signing side only: verifiers use published keys.)
+ * (`fadelink/hybrid-note/v1`), so one master seed reused across roles still yields
+ * unrelated keys in each role. (The own-log witness key is ML-DSA-44, generated
+ * directly from its seed as FIPS 204 specifies.) (Signing side only: verifiers use published keys.)
  */
 const WAICT_COSIG_KEY_SALT = utf8ToBytes('fadelink/hybrid-waict-cosignature/v1');
 

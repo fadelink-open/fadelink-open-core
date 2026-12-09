@@ -57,7 +57,7 @@ beforeAll(() => {
   writeFileSync(join(site, 'index.html'), '<!doctype html><p>x</p>');
   logKey = join(work, 'log-key');
   logVkey = vkeyOf(run('waict-log.ts', ['new-key', '--name', 'log.crash.test/releases', '--out', logKey]).stdout);
-  for (const [name, alg] of [['w1.crash.test', 'classical'], ['w2.crash.test', 'hybrid']] as const) {
+  for (const [name, alg] of [['w1.crash.test', 'ed25519'], ['w2.crash.test', 'ml-dsa-44']] as const) {
     const key = join(work, `${name}-key`);
     witnesses.push({ key, name, vkey: vkeyOf(run('waict-witness.ts', ['new-key', '--name', name, '--out', key, '--alg', alg]).stdout) });
   }

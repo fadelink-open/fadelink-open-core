@@ -24,14 +24,14 @@
  *      came back cannot even produce the `withdrawn` message.
  */
 import { parseCheckpoint } from './checkpoint';
-import { verifiedCosignatures } from './cosignature';
+import { countableCosignatures, verifiedCosignatures } from './cosignature';
 import { distinctWitnessCount, witnessPolicyProblem } from './witnessCount';
 import { bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
 import { leafHashOf, parseLeaf, type ReleaseLeaf } from './leaf';
 import { hashB64u, listsCode, parseManifest, type WaictManifest } from './manifest';
 import { frontierLength, frontierOf, frontierPush, frontierRoot, leafHash, rootHash } from './merkle';
 import { entriesFromBundles, entryText } from './tiles';
-import { ALG_COSIGNATURE_V1, ALG_COSIGNATURE_HYBRID, ALG_HYBRID_ED25519_MLDSA65, parseNote, verifiedSigners, type VerifierKey } from './note';
+import { ALG_HYBRID_ED25519_MLDSA65, parseNote, verifiedSigners, type VerifierKey } from './note';
 
 export interface Trust {
   /** The site, e.g. "https://fadelink.example". */
@@ -145,26 +145,21 @@ export function checkCheckpoint(trust: Trust, checkpoint: string, nowSeconds: nu
     );
   }
 
-  // 2. Witnesses, recent — with no-downgrade and distinct-witness counting.
-  // No-downgrade: if a witness NAME is enrolled as the post-quantum composite (0xc4), its
-  // classical 0x04 entries are dropped, so a line stripped to its Ed25519 half cannot
-  // satisfy it — the same rule as the log key above, applied to witnesses.
-  const hybridWitnessNames = new Set(
-    trust.witnesses.filter((w) => w.alg === ALG_COSIGNATURE_HYBRID).map((w) => w.name),
-  );
-  const effectiveWitnesses = trust.witnesses.filter(
-    (w) => !(w.alg === ALG_COSIGNATURE_V1 && hybridWitnessNames.has(w.name)),
-  );
-  const fresh = verifiedCosignatures(checkpoint, effectiveWitnesses).filter(
+  // 2. Witnesses, recent — with the pairing rule (no downgrade) and distinct counting.
+  // A witness NAME enrolled with an ML-DSA-44 (0x06) key counts only if its 0x06 line
+  // verified, and its 0x04 line too when it also has an Ed25519 key enrolled: stripping
+  // either line removes the witness — the same rule as the log key above.
+  const fresh = verifiedCosignatures(checkpoint, trust.witnesses).filter(
     (c) => nowSeconds - c.timestamp <= trust.maxCosignatureAgeSeconds && c.timestamp <= nowSeconds + FUTURE_SLACK_SECONDS,
   );
+  const counted = countableCosignatures(fresh, trust.witnesses);
   // Distinct witnesses = connected components of the name↔key graph (one key under two
   // names, one name under two keys, or a chain of both, is one entity). Order-independent.
-  const witnessCount = distinctWitnessCount(fresh.map((c) => ({ name: c.witness, keyB64: c.keyB64 })));
+  const witnessCount = distinctWitnessCount(counted.map((c) => ({ name: c.witness, keyB64: c.keyB64 })));
   if (witnessCount < trust.minWitnesses) {
     return refuse('witness', `${witnessCount} distinct recent cosignature(s) from trusted witnesses; ${trust.minWitnesses} needed`);
   }
-  return { ok: true, size, root, witnesses: [...new Set(fresh.map((c) => c.witness))] };
+  return { ok: true, size, root, witnesses: [...new Set(counted.map((c) => c.witness))] };
 }
 
 /** A site's leaves, parsed, with their log indexes. */

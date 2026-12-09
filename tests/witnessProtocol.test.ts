@@ -8,12 +8,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  ALG_COSIGNATURE_HYBRID,
+  ALG_COSIGNATURE_MLDSA44,
   ALG_COSIGNATURE_V1,
   MAX_PROOF_LINES,
   TLOG_SIZE_CONTENT_TYPE,
   consistencyProof,
-  cosignLineHybrid,
+  cosignLine,
   evaluate,
   formatAddCheckpoint,
   formatCheckpoint,
@@ -145,8 +145,9 @@ const cliAsync = (script: string, a: string[]) =>
   });
 const vkeyOf = (out: string) => out.trim().split('\n').map((l) => l.trim()).filter(Boolean).at(-1)!;
 
-async function serve(keyFile: string, logVkey: string, stateDir: string): Promise<string> {
-  const p = spawn('node', ['--import', 'tsx', join(SCRIPTS, 'waict-witness.ts'), 'serve', '--key', keyFile, '--log-key', logVkey, '--state-dir', stateDir, '--port', '0'], { cwd: ROOT });
+async function serve(keyFiles: string | string[], logVkey: string, stateDir: string): Promise<string> {
+  const keys = (Array.isArray(keyFiles) ? keyFiles : [keyFiles]).flatMap((k) => ['--key', k]);
+  const p = spawn('node', ['--import', 'tsx', join(SCRIPTS, 'waict-witness.ts'), 'serve', ...keys, '--log-key', logVkey, '--state-dir', stateDir, '--port', '0'], { cwd: ROOT });
   procs.push(p);
   return new Promise((resolve, reject) => {
     let out = '';
@@ -177,33 +178,39 @@ describe('waict-witness serve + submit, over HTTP', () => {
     expect(a.status, a.stderr).toBe(0);
   };
 
-  it('a hybrid witness cosigns over the network; the checkpoint then satisfies the verifier; then it follows the log', async () => {
+  it('a paired witness (ML-DSA-44 + Ed25519, one name) cosigns over the network; the checkpoint then satisfies the verifier; then it follows the log', async () => {
     spawnSync('mkdir', ['-p', site]);
     writeFileSync(join(site, 'index.html'), '<!doctype html><p>net</p>');
     spawnSync('git', ['-C', site, 'init', '-q']);
     spawnSync('git', ['-C', site, 'config', 'user.email', 'net@example.test']);
     spawnSync('git', ['-C', site, 'config', 'user.name', 'net']);
     logVkey = vkeyOf(cli('waict-log.ts', ['new-key', '--name', 'log.net.example/releases', '--out', logKey, '--alg', 'hybrid']).stdout);
-    const wKey = join(work, 'w-key');
-    const wVkey = vkeyOf(cli('waict-witness.ts', ['new-key', '--name', 'witness.net.example', '--out', wKey, '--alg', 'hybrid']).stdout);
+    const wKeyPq = join(work, 'w-key-pq');
+    const wKeyEd = join(work, 'w-key-ed');
+    const wVkeyPq = vkeyOf(cli('waict-witness.ts', ['new-key', '--name', 'witness.net.example', '--out', wKeyPq]).stdout); // default: ML-DSA-44
+    const wVkeyEd = vkeyOf(cli('waict-witness.ts', ['new-key', '--name', 'witness.net.example', '--out', wKeyEd, '--alg', 'ed25519']).stdout);
     appendRelease('one');
-    const url = await serve(wKey, logVkey, join(work, 'w-state'));
+    const url = await serve([wKeyPq, wKeyEd], logVkey, join(work, 'w-state'));
+    const wKeys = ['--witness-key', wVkeyPq, '--witness-key', wVkeyEd];
 
-    const first = await cliAsync('waict-witness.ts', ['submit', '--log', logDir, '--witness', url, '--witness-key', wVkey]);
+    const first = await cliAsync('waict-witness.ts', ['submit', '--log', logDir, '--witness', url, ...wKeys]);
     expect(first.status, first.out).toBe(0);
-    const trust = { origin: 'https://net.example', logs: [parseRoleKey(logVkey, 'log')], witnesses: [parseRoleKey(wVkey, 'witness')], minWitnesses: 1, maxCosignatureAgeSeconds: 600 };
+    expect(first.out).toMatch(/2 lines/);
+    const trust = { origin: 'https://net.example', logs: [parseRoleKey(logVkey, 'log')], witnesses: [parseRoleKey(wVkeyPq, 'witness'), parseRoleKey(wVkeyEd, 'witness')], minWitnesses: 1, maxCosignatureAgeSeconds: 600 };
     const manifest = readFileSync(join(build, 'waict', 'manifest.json'), 'utf8');
     const entries = () => JSON.parse(readFileSync(join(logDir, 'entries.json'), 'utf8')) as string[];
     const checkpoint = () => readFileSync(join(logDir, 'checkpoint'), 'utf8');
     expect(evaluate(trust, { manifest, checkpoint: checkpoint(), entries: entries() }, null, Math.floor(Date.now() / 1000)).ok).toBe(true);
-    expect(trust.witnesses[0]!.alg).toBe(ALG_COSIGNATURE_HYBRID);
+    expect(trust.witnesses.map((w) => w.alg)).toEqual([ALG_COSIGNATURE_MLDSA44, ALG_COSIGNATURE_V1]);
 
     // Two more releases: the second submit learns size 1 from the 409 and proves 1 → 3.
     appendRelease('two');
     appendRelease('three');
-    const second = await cliAsync('waict-witness.ts', ['submit', '--log', logDir, '--witness', url, '--witness-key', wVkey]);
+    const second = await cliAsync('waict-witness.ts', ['submit', '--log', logDir, '--witness', url, ...wKeys]);
     expect(second.status, second.out).toBe(0);
-    expect(verifiedCosignatures(checkpoint(), trust.witnesses)).toHaveLength(1);
+    expect(verifiedCosignatures(checkpoint(), trust.witnesses)).toHaveLength(2); // one line per key, older ones replaced
+    const latest = readFileSync(join(build, 'waict', 'manifest.json'), 'utf8'); // release three's manifest
+    expect(evaluate(trust, { manifest: latest, checkpoint: checkpoint(), entries: entries() }, null, Math.floor(Date.now() / 1000)).ok).toBe(true);
     // The monitoring endpoint serves the latest checkpoint it cosigned.
     const hex = (await import('node:crypto')).createHash('sha256').update('log.net.example/releases').digest('hex');
     const mon = await fetch(`${url}${hex}/checkpoint`);
@@ -215,7 +222,7 @@ describe('waict-witness serve + submit, over HTTP', () => {
 
   it('a fork of the log is refused (422) and nothing is merged; the witness still answers for the real log', async () => {
     const wKey = join(work, 'w2-key');
-    const wVkey = vkeyOf(cli('waict-witness.ts', ['new-key', '--name', 'witness2.net.example', '--out', wKey]).stdout);
+    const wVkey = vkeyOf(cli('waict-witness.ts', ['new-key', '--name', 'witness2.net.example', '--out', wKey, '--alg', 'ed25519']).stdout);
     expect(parseRoleKey(wVkey, 'witness').alg).toBe(ALG_COSIGNATURE_V1);
     const url = await serve(wKey, logVkey, join(work, 'w2-state'));
     url2 = url;
@@ -237,14 +244,14 @@ describe('waict-witness serve + submit, over HTTP', () => {
     expect((await cliAsync('waict-witness.ts', ['submit', '--log', logDir, '--witness', url, '--witness-key', wVkey])).status).toBe(0);
   }, 60_000);
 
-  it('submit sends only the log’s own signature: 16 post-quantum cosignatures already on the checkpoint (~72 KB) do not hit the 64 KiB request limit', async () => {
+  it('submit sends only the log’s own signature: 24 post-quantum cosignatures already on the checkpoint (~80 KB) do not hit the 64 KiB request limit', async () => {
     const crowded = join(work, 'crowded');
     spawnSync('cp', ['-r', logDir, crowded]);
     const cpFile = join(crowded, 'checkpoint');
     const before = readFileSync(cpFile, 'utf8');
     const text = parseNote(before).text;
-    const extra = Array.from({ length: 16 }, (_, k) =>
-      cosignLineHybrid(parsePrivateKey(formatPrivateKey(`pq${k}.witness.example`, new Uint8Array(32).fill(100 + k), ALG_COSIGNATURE_HYBRID)), text, Math.floor(Date.now() / 1000)));
+    const extra = Array.from({ length: 24 }, (_, k) =>
+      cosignLine(parsePrivateKey(formatPrivateKey(`pq${k}.witness.example`, new Uint8Array(32).fill(100 + k), ALG_COSIGNATURE_MLDSA44)), text, Math.floor(Date.now() / 1000)));
     writeFileSync(cpFile, before + extra.join(''));
     expect(readFileSync(cpFile, 'utf8').length).toBeGreaterThan(64 * 1024);
     const r = await cliAsync('waict-witness.ts', ['submit', '--log', crowded, '--witness', url2, '--witness-key', wVkey2]);

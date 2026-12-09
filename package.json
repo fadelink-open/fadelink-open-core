@@ -14,6 +14,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check-sync": "node scripts/check-sync.mjs",
+    "check:openssl": "node --import tsx scripts/check-openssl-mldsa44.ts",
     "build:verify": "node extensions/fadelink-verify/build.mjs --out dist/verify",
     "build:lab": "node --import tsx scripts/build-lab.ts --out dist/lab",
     "lab": "node --import tsx scripts/build-lab.ts --out dist/lab --repo https://github.com/fadelink-open/fadelink-open-core",

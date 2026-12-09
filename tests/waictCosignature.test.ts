@@ -13,7 +13,7 @@ import {
   verifyWaictCosignatureEd25519,
   verifyWaictCosignatureHybrid,
 } from '@fadelink/core/waict/waictCosignature';
-import { hybridSignerFromSeed, hybridPublicKey, hybridCosignPublicKey, signNote } from '@fadelink/core/waict/note';
+import { hybridSignerFromSeed, hybridPublicKey, signNote } from '@fadelink/core/waict/note';
 import { ed25519 } from '@noble/curves/ed25519';
 
 const SEED = new Uint8Array(32).fill(7);
@@ -113,13 +113,12 @@ describe('WAICT cosignature — cross-protocol domain separation', () => {
   const pub = waictHybridWitnessPublicKey(SEED);
   const key = { name: NAME, pub };
 
-  it('ROLE SEPARATION: one seed yields unrelated 0xc0 / 0xc4 / 0xc6 keys (distinct HKDF salts)', () => {
+  it('ROLE SEPARATION: one seed yields unrelated 0xc0 / 0xc6 keys (distinct HKDF salts)', () => {
     const c0 = toBase64(hybridPublicKey(SEED));
-    const c4 = toBase64(hybridCosignPublicKey(SEED));
     const c6 = toBase64(pub);
-    expect(new Set([c0, c4, c6]).size).toBe(3);
+    expect(new Set([c0, c6]).size).toBe(2);
     // Not even the Ed25519 halves coincide.
-    expect(new Set([c0, c4, c6].map((k) => Buffer.from(k, 'base64').subarray(0, 32).toString('hex'))).size).toBe(3);
+    expect(new Set([c0, c6].map((k) => Buffer.from(k, 'base64').subarray(0, 32).toString('hex'))).size).toBe(2);
   });
 
   it('a 0xc0 hybrid NOTE signature cannot be replayed as a 0xc6 cosignature', () => {

@@ -83,13 +83,16 @@ describe('SPEC §10a document-integrity vectors: reference AND independent verif
   });
 });
 
-describe('independent verifier agrees on the 0xc4 own-log cosignature vector', () => {
-  const H = JSON.parse(readFileSync(new URL('../vectors/cosignature-hybrid/vectors.json', import.meta.url), 'utf8'));
+describe('independent verifier agrees on the C2SP ML-DSA-44 (0x06) cosignature vector', () => {
+  const H = JSON.parse(readFileSync(new URL('../vectors/cosignature-mldsa44/vectors.json', import.meta.url), 'utf8'));
   const b64 = (s: string) => new Uint8Array(Buffer.from(s, 'base64'));
-  const key = { name: H.name, pub: b64(H.compositePubBase64) };
+  const key = { name: H.name, pub: b64(H.publicKeyBase64) };
 
-  it('verifies the frozen 0xc4 line and rejects a different checkpoint', () => {
-    expect(iv.verifyOwnLogCosigHybrid(H.line, key, H.checkpointText)).toBe(true);
-    expect(iv.verifyOwnLogCosigHybrid(H.line, key, H.checkpointText + 'x')).toBe(false);
+  it('rebuilds the exact CosignedSubtree bytes, verifies the frozen line, and rejects a different checkpoint', () => {
+    const [origin, size, root] = H.checkpointText.split('\n');
+    expect(Buffer.from(iv.cosignedSubtree(H.name, H.timestamp, origin, Number(size), b64(root))).toString('hex')).toBe(H.cosignedSubtreeHex);
+    expect(iv.verifyOwnLogCosigMlDsa44(H.line, key, H.checkpointText)).toBe(true);
+    expect(iv.verifyOwnLogCosigMlDsa44(H.line, key, H.checkpointText.replace('\n2\n', '\n3\n'))).toBe(false);
+    expect(iv.verifyOwnLogCosigMlDsa44(H.line, { ...key, name: 'witness.other.example' }, H.checkpointText)).toBe(false);
   });
 });

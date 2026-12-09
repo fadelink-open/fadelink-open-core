@@ -14,7 +14,7 @@
  * vectors/policy/PROVENANCE.md).
  */
 import { ed25519 } from '@noble/curves/ed25519';
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
+import { ml_dsa44, ml_dsa65 } from '@noble/post-quantum/ml-dsa';
 import { sha256 } from '@noble/hashes/sha256';
 
 const utf8 = (s) => new TextEncoder().encode(s);
@@ -164,25 +164,39 @@ export function documentVerdict(bytes, pathname, manifest) {
   return { ok: false, reason: 'missing_from_manifest' };
 }
 
-// --- OWN-LOG post-quantum witness cosignature (0xc4) — a DISTINCT statement + context ---
-const ALG_COSIG_HYBRID = 0xc4;
-const MLDSA_OWN_COSIGN_CTX = utf8('fadelink/cosignature-hybrid/v1');
-const mldsaExternalOwnCosign = (m) => cat(new Uint8Array([0x00, MLDSA_OWN_COSIGN_CTX.length]), MLDSA_OWN_COSIGN_CTX, m);
+// --- OWN-LOG post-quantum witness cosignature: C2SP ML-DSA-44 (0x06), from tlog-cosignature ---
+// FIPS 204 ML-DSA-44, pure, empty context (M' = 0x00 || 0x00 || M), over CosignedSubtree:
+//   "subtree/v1\n\0" (12 bytes) || u8 len || cosigner name || u64 timestamp
+//   || u8 len || origin || u64 start (0) || u64 end (tree size) || 32-byte root
+const ALG_COSIG_MLDSA44 = 0x06;
+const MLDSA44_PUB = 1312, MLDSA44_SIG = 2420;
+const be64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), false); return b; };
+const len8 = (b) => { if (b.length < 1 || b.length > 255) throw new Error('length'); return cat(new Uint8Array([b.length]), b); };
+export function cosignedSubtree(name, timestamp, origin, size, root) {
+  return cat(utf8('subtree/v1\n\0'), len8(utf8(name)), be64(timestamp), len8(utf8(origin)), be64(0), be64(size), root);
+}
+const mlDsa44Ok = (pub, msg, sig) => {
+  try { return pub.length === MLDSA44_PUB && sig.length === MLDSA44_SIG && ml_dsa44.verify(pub, cat(new Uint8Array([0, 0]), msg), sig); } catch { return false; }
+};
 const ownCosignedMessage = (timestamp, checkpointText) => utf8(`cosignature/v1\ntime ${timestamp}\n${checkpointText}`);
+/** The origin, size and root of a checkpoint text (its first three lines), or null. */
+function headOf(text) {
+  const l = text.split('\n');
+  if (l.length < 4 || !l[0] || !/^(0|[1-9][0-9]{0,15})$/.test(l[1])) return null;
+  const root = fromB64(l[2]);
+  return root.length === 32 && Number.isSafeInteger(Number(l[1])) ? { origin: l[0], size: Number(l[1]), root } : null;
+}
 
-/** Verify a 0xc4 own-log hybrid witness cosignature line against the 1984-byte composite key. */
-export function verifyOwnLogCosigHybrid(line, key, checkpointText) {
+/** Verify an own-log ML-DSA-44 (0x06) witness cosignature line against its 1312-byte key. */
+export function verifyOwnLogCosigMlDsa44(line, key, checkpointText) {
   const p = parseCosignLine(line);
-  if (!p || p.name !== key.name || p.body.length !== 4 + 8 + ED_SIG + MLDSA65_SIG) return false;
-  if (key.pub.length !== ED_PUB + MLDSA65_PUB) return false;
-  if (!eq(p.body.slice(0, 4), keyHash(key.name, ALG_COSIG_HYBRID, key.pub))) return false;
-  const msg = ownCosignedMessage(readTime(p.body), checkpointText);
-  const edSig = p.body.slice(12, 12 + ED_SIG);
-  const mldsaSig = p.body.slice(12 + ED_SIG, 12 + ED_SIG + MLDSA65_SIG);
-  try {
-    return ed25519.verify(edSig, msg, key.pub.slice(0, ED_PUB), { zip215: false })
-      && ml_dsa65.verify(key.pub.slice(ED_PUB, ED_PUB + MLDSA65_PUB), mldsaExternalOwnCosign(msg), mldsaSig);
-  } catch { return false; }
+  if (!p || p.name !== key.name || p.body.length !== 4 + 8 + MLDSA44_SIG) return false;
+  if (!eq(p.body.slice(0, 4), keyHash(key.name, ALG_COSIG_MLDSA44, key.pub))) return false;
+  const h = headOf(checkpointText);
+  if (!h) return false;
+  let msg;
+  try { msg = cosignedSubtree(key.name, readTime(p.body), h.origin, h.size, h.root); } catch { return false; }
+  return mlDsa44Ok(key.pub, msg, p.body.slice(12));
 }
 
 // --- Entry bundles (SPEC §9 item 4) and the frontier (§10b) ---
@@ -357,18 +371,20 @@ function logSigOk(key, text, body) {
   return false;
 }
 
-/** A cosignature body (after the keyHash) under a witness key (§6 0x04, §6a 0xc4): its time, or null. */
+/** A cosignature body (after the keyHash) under a witness key (§6 0x04, §6a 0x06): its time, or null. */
 function cosigTime(key, text, body) {
-  const want = key.alg === 0x04 ? 8 + ED_SIG : key.alg === ALG_COSIG_HYBRID ? 8 + ED_SIG + MLDSA65_SIG : -1;
+  const want = key.alg === 0x04 ? 8 + ED_SIG : key.alg === ALG_COSIG_MLDSA44 ? 8 + MLDSA44_SIG : -1;
   if (body.length !== want) return null;
   const t = Number(new DataView(body.buffer, body.byteOffset, 8).getBigUint64(0, false));
-  const msg = ownCosignedMessage(t, text);
-  try {
-    if (key.alg === 0x04) return ed25519.verify(body.slice(8), msg, key.pub, { zip215: false }) ? t : null;
-    if (key.pub.length !== ED_PUB + MLDSA65_PUB) return null;
-    return ed25519.verify(body.slice(8, 8 + ED_SIG), msg, key.pub.slice(0, ED_PUB), { zip215: false })
-      && ml_dsa65.verify(key.pub.slice(ED_PUB), mldsaExternalOwnCosign(msg), body.slice(8 + ED_SIG)) ? t : null;
-  } catch { return null; }
+  if (!Number.isSafeInteger(t)) return null;
+  if (key.alg === 0x04) {
+    try { return ed25519.verify(body.slice(8), ownCosignedMessage(t, text), key.pub, { zip215: false }) ? t : null; } catch { return null; }
+  }
+  const h = headOf(text);
+  if (!h) return null;
+  let msg;
+  try { msg = cosignedSubtree(key.name, t, h.origin, h.size, h.root); } catch { return null; }
+  return mlDsa44Ok(key.pub, msg, body.slice(8)) ? t : null;
 }
 
 /**
@@ -391,19 +407,21 @@ export function evaluatePolicy(trust, evidence, last, now) {
     (!composite || k.alg === ALG_HYBRID) && s.name === k.name && eq(s.keyHash, k.keyHash) && logSigOk(k, note.text, s.body)));
   if (!logSigned) return no('log_signature');
   // 2.
-  const wkeys = trust.witnesses.map(parseVerifierKey);
-  const pqNames = new Set(wkeys.filter((w) => w.alg === ALG_COSIG_HYBRID).map((w) => w.name));
-  const counted = wkeys.filter((w) => w.alg === ALG_COSIG_HYBRID || (w.alg === 0x04 && !pqNames.has(w.name)));
-  const edges = [];
-  for (const s of note.signatures) {
-    for (const w of counted) {
-      if (s.name !== w.name || !eq(s.keyHash, w.keyHash)) continue;
-      const t = cosigTime(w, note.text, s.body);
-      if (t !== null && now - t <= trust.maxCosignatureAgeSeconds && t <= now + FUTURE_SLACK_SECONDS) {
-        edges.push([`n:${w.name}`, `k:${Buffer.from(w.pub).toString('base64')}`]);
-      }
-    }
-  }
+  // Every witness key with a valid, fresh line; then, per NAME: a name with an ML-DSA-44
+  // key enrolled needs a fresh 0x06 line, and also a fresh 0x04 line if it has an Ed25519
+  // key enrolled; a name with only Ed25519 keys needs a fresh 0x04 line.
+  const wkeys = trust.witnesses.map(parseVerifierKey).filter((w) => w.alg === 0x04 || w.alg === ALG_COSIG_MLDSA44);
+  const good = wkeys.filter((w) => note.signatures.some((s) => {
+    if (s.name !== w.name || !eq(s.keyHash, w.keyHash)) return false;
+    const t = cosigTime(w, note.text, s.body);
+    return t !== null && now - t <= trust.maxCosignatureAgeSeconds && t <= now + FUTURE_SLACK_SECONDS;
+  }));
+  const enrolled = (name, alg) => wkeys.some((w) => w.name === name && w.alg === alg);
+  const has = (name, alg) => good.some((w) => w.name === name && w.alg === alg);
+  const nameCounts = (name) => enrolled(name, ALG_COSIG_MLDSA44)
+    ? has(name, ALG_COSIG_MLDSA44) && (!enrolled(name, 0x04) || has(name, 0x04))
+    : has(name, 0x04);
+  const edges = good.filter((w) => nameCounts(w.name)).map((w) => [`n:${w.name}`, `k:${Buffer.from(w.pub).toString('base64')}`]);
   if (componentCount(edges) < trust.minWitnesses) return no('witness');
   // 3.
   const entries = evidence.entries;

@@ -1,6 +1,7 @@
 /**
  * The Tamper Lab's evidence: a real transparency log for a demo site, built with this
- * project's own core — hybrid (Ed25519 + ML-DSA-65) log key, hybrid witness, RFC 6962
+ * project's own core — hybrid (Ed25519 + ML-DSA-65) log key, a witness with C2SP's two
+ * cosignatures (ML-DSA-44 and Ed25519, both required), RFC 6962
  * tree, C2SP checkpoints — and one served bundle per attack. Fresh random keys every
  * build; the private halves are never written anywhere.
  *
@@ -12,14 +13,15 @@ import { ed25519 } from '@noble/curves/ed25519';
 import { hkdf } from '@noble/hashes/hkdf';
 import { sha256 } from '@noble/hashes/sha256';
 import {
+  ALG_COSIGNATURE_MLDSA44,
+  ALG_COSIGNATURE_V1,
   ALG_ED25519,
   addCosignatures,
   buildManifest,
-  cosignLineHybrid,
+  cosignLine,
   formatCheckpoint,
   formatVerifierKey,
   hashB64u,
-  hybridCosignerFromSeed,
   hybridSignerFromSeed,
   leafHashOf,
   parseNote,
@@ -74,7 +76,8 @@ export interface LabData {
   generated: number;
   origin: string;
   logKey: string;
-  witnessKey: string;
+  /** One witness, two keys under one name: ML-DSA-44 (0x06) and Ed25519 (0x04). */
+  witnessKeys: string[];
   minWitnesses: number;
   maxCosignatureAgeSeconds: number;
   scenarios: LabScenario[];
@@ -156,10 +159,14 @@ export function buildLab(opts: { now: number; random: (n: number) => Uint8Array 
   const T = opts.now;
   const logSeed = opts.random(32);
   const log = hybridSignerFromSeed('log.lab.example/releases', logSeed);
-  const witness = hybridCosignerFromSeed('witness.lab.example', opts.random(32));
+  const witness = [
+    signerFromSeed('witness.lab.example', opts.random(32), ALG_COSIGNATURE_MLDSA44),
+    signerFromSeed('witness.lab.example', opts.random(32), ALG_COSIGNATURE_V1),
+  ];
+  const cosignWith = (text: string, at: number) => witness.map((w) => cosignLine(w, text, at));
   const sign = (text: string, cosignedAt: number | null): string => {
     const note = signNote(text, [log]);
-    return cosignedAt === null ? note : addCosignatures(note, [cosignLineHybrid(witness, text, cosignedAt)]);
+    return cosignedAt === null ? note : addCosignatures(note, cosignWith(text, cosignedAt));
   };
 
   // The honest history: the clinic's v1, v2 and v3, with another site's releases in between
@@ -210,12 +217,12 @@ export function buildLab(opts: { now: number; random: (n: number) => Uint8Array 
   const fakeText = checkpointText(log, forked);
   const realLine = parseNote(cpHonest).signatures[0]!;
   const forgedBody = new Uint8Array([...realLine.keyHash, ...ed25519.sign(utf8ToBytes(fakeText), edSeed), ...realLine.body.slice(64)]);
-  const cosignCopy = cpHonest.slice(cpHonest.lastIndexOf('\n— witness.lab.example ') + 1);
+  const cosignCopy = cpHonest.slice(cpHonest.indexOf('\n— witness.lab.example ') + 1);
   const cpQuantum = `${fakeText}\n— ${log.name} ${toBase64(forgedBody)}\n${cosignCopy}`;
 
   // Downgrade: a classical-only (0x01) signature by the same Ed25519 key, no ML-DSA half.
   const classical = signerFromSeed(log.name, edSeed, ALG_ED25519);
-  const cpClassical = addCosignatures(signNote(cpHonestText, [classical]), [cosignLineHybrid(witness, cpHonestText, T - 3600)]);
+  const cpClassical = addCosignatures(signNote(cpHonestText, [classical]), cosignWith(cpHonestText, T - 3600));
 
   // Withdrawal (WAICT's tombstone): yesterday the clinic publicly stopped offering releases.
   const withdrawnAt = T - DAY;
@@ -333,7 +340,7 @@ export function buildLab(opts: { now: number; random: (n: number) => Uint8Array 
     generated: T,
     origin: LAB_ORIGIN,
     logKey: formatVerifierKey(log),
-    witnessKey: formatVerifierKey(witness),
+    witnessKeys: witness.map((w) => formatVerifierKey(w)),
     minWitnesses: 1,
     maxCosignatureAgeSeconds: 7 * DAY,
     scenarios,

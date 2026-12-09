@@ -9,14 +9,15 @@
  *
  * key hash = SHA-256(name || "\n" || algorithm byte || public key)[:4]
  * verifier key = "<name>+<key hash, 8 hex>+<base64(algorithm byte || public key)>"
- * Algorithm 0x01 is Ed25519 over the text; 0x04 is a cosignature/v1 (cosignature.ts).
+ * Algorithm 0x01 is Ed25519 over the text; 0x04 (Ed25519) and 0x06 (ML-DSA-44) are
+ * C2SP checkpoint cosignatures (cosignature.ts).
  *
  * Ed25519 verification is strict (zip215: false), as everywhere in this product:
  * the lenient default accepts small-order keys under which a signature can be
  * forged for any message (tests/ed25519Strict.test.ts).
  */
 import { ed25519 } from '@noble/curves/ed25519';
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
+import { ml_dsa44, ml_dsa65 } from '@noble/post-quantum/ml-dsa';
 import { sha256 } from '@noble/hashes/sha256';
 import { hkdf } from '@noble/hashes/hkdf';
 import { bytesEqual, concatBytes, fromBase64, toBase64, utf8ToBytes } from './encoding';
@@ -24,7 +25,7 @@ import { bytesEqual, concatBytes, fromBase64, toBase64, utf8ToBytes } from './en
 export const ALG_ED25519 = 0x01;
 export const ALG_COSIGNATURE_V1 = 0x04;
 /**
- * FadeLink private-use algorithm (v5.29): a COMPOSITE Ed25519 + ML-DSA-65
+ * A self-assigned, unregistered algorithm (see below): a COMPOSITE Ed25519 + ML-DSA-65
  * signature over the note text, for the long-lived verifiable artifacts (the
  * transparency log's checkpoint) that must stay forgery-proof for years — past a
  * cryptographically-relevant quantum computer. The verifier key is
@@ -33,8 +34,10 @@ export const ALG_COSIGNATURE_V1 = 0x04;
  *
  * It is ADDITIVE to the C2SP signed-note registry (standard tooling ignores an
  * algorithm byte it does not know, so a note may still carry a plain 0x01 line for
- * Go/sumdb interop). 0xc0 is self-assigned in the high (private-use) range and is
- * documented here and in docs/PQ_SIGNATURES_DESIGN.md.
+ * Go/sumdb interop). 0xc0 is SELF-ASSIGNED and UNREGISTERED: the registry has no
+ * private-use range (0xfa–0xfe are reserved, 0xff introduces a longer identifier), so
+ * the registry could assign 0xc0 to something else, as it did 0x06. Registering it, or
+ * moving to 0xff plus an identifier, is on the roadmap.
  *
  * THE RULE THAT MAKES THE PQ GUARANTEE REAL: a verifier that pins a composite key
  * must REQUIRE this line and never accept a bare Ed25519 (0x01) line in its place.
@@ -43,14 +46,17 @@ export const ALG_COSIGNATURE_V1 = 0x04;
  */
 export const ALG_HYBRID_ED25519_MLDSA65 = 0xc0;
 /**
- * Private-use: a post-quantum witness cosignature — a composite Ed25519 + ML-DSA-65
- * over the `cosignature/v1` statement, valid only if BOTH halves verify. It is the
- * hybrid counterpart of `0x04`, as `0xc0` is of `0x01`. Witness-only: it is NOT a log
- * signer (see `verifiedSigners`), and `0xc0` is NOT a witness (see `verifiedCosignatures`).
- * Unregistered. Added in the open core only (owner-authorised 2026-12-08); main keeps
- * Ed25519 witnesses by design, so this forks `note.ts`/`cosignature.ts`/`policy.ts`.
+ * C2SP's post-quantum witness cosignature: an ML-DSA-44 checkpoint cosignature
+ * (https://c2sp.org/tlog-cosignature, registry byte 0x06 in https://c2sp.org/signed-note).
+ * FIPS 204 ML-DSA-44, pure, empty context, over the binary `CosignedSubtree` structure
+ * (cosignature.ts). Public key 1312 bytes, signature 2420 bytes. Witness-only.
+ *
+ * A post-quantum witness that also keeps an Ed25519 (0x04) key under the SAME name is
+ * enrolled with both, and then counts only when BOTH cosign (policy.ts): two standard
+ * signatures instead of a composite. (WAICT's transparency draft uses 0x06 for an
+ * Ed25519 cosignature of its own; that layer is separate, see waictCosignature.ts.)
  */
-export const ALG_COSIGNATURE_HYBRID = 0xc4;
+export const ALG_COSIGNATURE_MLDSA44 = 0x06;
 
 // Fixed byte lengths for the composite algorithm.
 const ED_PUB_LEN = 32;
@@ -59,6 +65,8 @@ const MLDSA65_PUB_LEN = 1952;
 const MLDSA65_SIG_LEN = 3309;
 export const HYBRID_PUB_LEN = ED_PUB_LEN + MLDSA65_PUB_LEN; // 1984
 export const HYBRID_SIG_LEN = ED_SIG_LEN + MLDSA65_SIG_LEN; // 3373
+export const MLDSA44_PUB_LEN = 1312;
+export const MLDSA44_SIG_LEN = 2420;
 
 /**
  * The ML-DSA half signs the FIPS 204 *external* message, not the raw note.
@@ -84,7 +92,7 @@ export type NoteAlg =
   | typeof ALG_ED25519
   | typeof ALG_COSIGNATURE_V1
   | typeof ALG_HYBRID_ED25519_MLDSA65
-  | typeof ALG_COSIGNATURE_HYBRID;
+  | typeof ALG_COSIGNATURE_MLDSA44;
 
 export interface VerifierKey {
   name: string;
@@ -123,19 +131,22 @@ export function parseVerifierKey(vkey: string): VerifierKey {
   const raw = fromBase64(k);
   const alg = raw[0];
   const okEdLike = (alg === ALG_ED25519 || alg === ALG_COSIGNATURE_V1) && raw.length === 33;
-  const okHybrid =
-    (alg === ALG_HYBRID_ED25519_MLDSA65 || alg === ALG_COSIGNATURE_HYBRID) && raw.length === 1 + HYBRID_PUB_LEN;
-  if (!okEdLike && !okHybrid) throw new Error('verifier key: unknown algorithm or wrong key length');
+  const okHybrid = alg === ALG_HYBRID_ED25519_MLDSA65 && raw.length === 1 + HYBRID_PUB_LEN;
+  const okMlDsa44 = alg === ALG_COSIGNATURE_MLDSA44 && raw.length === 1 + MLDSA44_PUB_LEN;
+  if (!okEdLike && !okHybrid && !okMlDsa44) throw new Error('verifier key: unknown algorithm or wrong key length');
   const pub = raw.slice(1);
   const kh = keyHash(name, alg, pub);
   if (hex(kh) !== h) throw new Error('verifier key: hash does not match the key');
   return { name, alg: alg as NoteAlg, pub, keyHash: kh };
 }
 
-/** A signer from a 32-byte seed. Ed25519/cosignature by default; 0xc0 = composite hybrid. */
+/**
+ * A signer from a 32-byte seed. Ed25519/cosignature by default; 0xc0 = composite hybrid;
+ * 0x06 = ML-DSA-44 witness (the seed is FIPS 204's 32-byte key-generation seed ξ).
+ */
 export function signerFromSeed(name: string, seed: Uint8Array, alg: NoteAlg = ALG_ED25519): Signer {
   if (alg === ALG_HYBRID_ED25519_MLDSA65) return hybridSignerFromSeed(name, seed);
-  if (alg === ALG_COSIGNATURE_HYBRID) return hybridCosignerFromSeed(name, seed);
+  if (alg === ALG_COSIGNATURE_MLDSA44) return mlDsa44CosignerFromSeed(name, seed);
   if (!validKeyName(name)) throw new Error('bad key name');
   if (seed.length !== 32) throw new Error('an Ed25519 seed is 32 bytes');
   const pub = ed25519.getPublicKey(seed);
@@ -157,7 +168,7 @@ export function parsePrivateKey(text: string): Signer {
   const raw = fromBase64(parts.slice(4).join('+'));
   const alg = raw[0];
   if (
-    (alg !== ALG_ED25519 && alg !== ALG_COSIGNATURE_V1 && alg !== ALG_HYBRID_ED25519_MLDSA65 && alg !== ALG_COSIGNATURE_HYBRID) ||
+    (alg !== ALG_ED25519 && alg !== ALG_COSIGNATURE_V1 && alg !== ALG_HYBRID_ED25519_MLDSA65 && alg !== ALG_COSIGNATURE_MLDSA44) ||
     raw.length !== 33
   ) {
     throw new Error('private key: not a 32-byte note seed');
@@ -255,59 +266,35 @@ export function hybridSignatureHalves(pub: Uint8Array, message: Uint8Array, sig:
   };
 }
 
-// --- Post-quantum witness cosignature (0xc4): same composite, a distinct role ---
-// A DISTINCT ML-DSA context and a DISTINCT HKDF salt from the 0xc0 note hybrid, so a
-// 0xc0 note / 0xc6 WAICT signature can never be replayed here and the per-role key
-// separation does not regress.
-const MLDSA_COSIGN_CONTEXT = utf8ToBytes('fadelink/cosignature-hybrid/v1');
-if (
-  MLDSA_COSIGN_CONTEXT.length === MLDSA_CONTEXT.length &&
-  MLDSA_COSIGN_CONTEXT.every((b, i) => b === MLDSA_CONTEXT[i])
-) {
-  throw new Error('cosignature-hybrid context must differ from the note-hybrid context');
-}
-function mldsaExternalCosign(m: Uint8Array): Uint8Array {
-  return concatBytes(new Uint8Array([0x00, MLDSA_COSIGN_CONTEXT.length]), MLDSA_COSIGN_CONTEXT, m);
-}
-function hybridCosignSeeds(seed: Uint8Array): { edSeed: Uint8Array; mldsaSeed: Uint8Array } {
-  if (seed.length !== 32) throw new Error('a hybrid cosignature seed is 32 bytes');
-  const salt = utf8ToBytes('fadelink/hybrid-cosignature/v1');
-  return {
-    edSeed: hkdf(sha256, seed, salt, utf8ToBytes('ed25519'), 32),
-    mldsaSeed: hkdf(sha256, seed, salt, utf8ToBytes('ml-dsa-65'), 32),
-  };
+// --- C2SP ML-DSA-44 witness cosignature (0x06) ---
+// FIPS 204 "pure" ML-DSA with an EMPTY context: the external message is 0x00 ‖ 0x00 ‖ M.
+// (@noble/post-quantum 0.2.0 exposes only the internal routine, so M' is built here, as
+// for the 0xc0 hybrid; tlog-cosignature says only "according to FIPS 204", and the
+// default external interface has an empty context.)
+function mldsaPureEmptyContext(m: Uint8Array): Uint8Array {
+  return concatBytes(new Uint8Array([0x00, 0x00]), m);
 }
 
-/** The composite public key for a 0xc4 witness (role-separated from `hybridPublicKey`). */
-export function hybridCosignPublicKey(seed: Uint8Array): Uint8Array {
-  const { edSeed, mldsaSeed } = hybridCosignSeeds(seed);
-  return concatBytes(ed25519.getPublicKey(edSeed), ml_dsa65.keygen(mldsaSeed).publicKey);
-}
-
-/** A composite Ed25519 + ML-DSA-65 WITNESS signer (algorithm 0xc4) from a 32-byte seed. */
-export function hybridCosignerFromSeed(name: string, seed: Uint8Array): Signer {
+/** An ML-DSA-44 WITNESS signer (algorithm 0x06) from FIPS 204's 32-byte seed ξ. */
+export function mlDsa44CosignerFromSeed(name: string, seed: Uint8Array): Signer {
   if (!validKeyName(name)) throw new Error('bad key name');
-  const { edSeed, mldsaSeed } = hybridCosignSeeds(seed);
-  const mldsa = ml_dsa65.keygen(mldsaSeed);
-  const pub = concatBytes(ed25519.getPublicKey(edSeed), mldsa.publicKey);
-  const alg = ALG_COSIGNATURE_HYBRID;
+  if (utf8ToBytes(name).length > 255) throw new Error('an ML-DSA-44 cosigner name is at most 255 bytes');
+  if (seed.length !== 32) throw new Error('an ML-DSA-44 seed is 32 bytes');
+  const k = ml_dsa44.keygen(seed);
+  const alg = ALG_COSIGNATURE_MLDSA44;
   return {
     name,
     alg,
-    pub,
-    keyHash: keyHash(name, alg, pub),
-    sign: (m) => concatBytes(ed25519.sign(m, edSeed), ml_dsa65.sign(mldsa.secretKey, mldsaExternalCosign(m))),
+    pub: k.publicKey,
+    keyHash: keyHash(name, alg, k.publicKey),
+    sign: (m) => ml_dsa44.sign(k.secretKey, mldsaPureEmptyContext(m)),
   };
 }
 
-/** Verify a 0xc4 composite witness signature: Ed25519 (strict) AND ML-DSA-65 both verify. */
-export function verifyHybridCosign(pub: Uint8Array, message: Uint8Array, sig: Uint8Array): boolean {
+/** Verify an ML-DSA-44 signature (pure, empty context) over `message`. */
+export function verifyMlDsa44(pub: Uint8Array, message: Uint8Array, sig: Uint8Array): boolean {
   try {
-    if (pub.length !== HYBRID_PUB_LEN || sig.length !== HYBRID_SIG_LEN) return false;
-    return (
-      ed25519.verify(sig.slice(0, ED_SIG_LEN), message, pub.slice(0, ED_PUB_LEN), { zip215: false }) &&
-      ml_dsa65.verify(pub.slice(ED_PUB_LEN), mldsaExternalCosign(message), sig.slice(ED_SIG_LEN))
-    );
+    return pub.length === MLDSA44_PUB_LEN && sig.length === MLDSA44_SIG_LEN && ml_dsa44.verify(pub, mldsaPureEmptyContext(message), sig);
   } catch {
     return false;
   }
