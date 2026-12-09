@@ -13,13 +13,16 @@ import {
   MAX_PROOF_LINES,
   TLOG_SIZE_CONTENT_TYPE,
   consistencyProof,
+  cosignLineHybrid,
   evaluate,
   formatAddCheckpoint,
   formatCheckpoint,
+  formatPrivateKey,
   formatVerifierKey,
   leafHash,
   parseAddCheckpoint,
   parseNote,
+  parsePrivateKey,
   parseRoleKey,
   rootHash,
   signNote,
@@ -162,6 +165,8 @@ describe('waict-witness serve + submit, over HTTP', () => {
   const logDir = join(work, 'log');
   const logKey = join(work, 'log-key');
   let logVkey = '';
+  let url2 = '';
+  let wVkey2 = '';
 
   const appendRelease = (label: string) => {
     writeFileSync(join(site, `${label}.txt`), label);
@@ -213,6 +218,8 @@ describe('waict-witness serve + submit, over HTTP', () => {
     const wVkey = vkeyOf(cli('waict-witness.ts', ['new-key', '--name', 'witness2.net.example', '--out', wKey]).stdout);
     expect(parseRoleKey(wVkey, 'witness').alg).toBe(ALG_COSIGNATURE_V1);
     const url = await serve(wKey, logVkey, join(work, 'w2-state'));
+    url2 = url;
+    wVkey2 = wVkey;
     expect((await cliAsync('waict-witness.ts', ['submit', '--log', logDir, '--witness', url, '--witness-key', wVkey])).status).toBe(0);
     // A forked copy: same key, the last entry swapped, re-signed by the log key.
     const forkDir = join(work, 'fork');
@@ -228,5 +235,22 @@ describe('waict-witness serve + submit, over HTTP', () => {
     expect(r.out).toMatch(/refused \(422\).*different tree/);
     expect(readFileSync(join(forkDir, 'checkpoint'), 'utf8')).toBe(before);
     expect((await cliAsync('waict-witness.ts', ['submit', '--log', logDir, '--witness', url, '--witness-key', wVkey])).status).toBe(0);
+  }, 60_000);
+
+  it('submit sends only the log’s own signature: 16 post-quantum cosignatures already on the checkpoint (~72 KB) do not hit the 64 KiB request limit', async () => {
+    const crowded = join(work, 'crowded');
+    spawnSync('cp', ['-r', logDir, crowded]);
+    const cpFile = join(crowded, 'checkpoint');
+    const before = readFileSync(cpFile, 'utf8');
+    const text = parseNote(before).text;
+    const extra = Array.from({ length: 16 }, (_, k) =>
+      cosignLineHybrid(parsePrivateKey(formatPrivateKey(`pq${k}.witness.example`, new Uint8Array(32).fill(100 + k), ALG_COSIGNATURE_HYBRID)), text, Math.floor(Date.now() / 1000)));
+    writeFileSync(cpFile, before + extra.join(''));
+    expect(readFileSync(cpFile, 'utf8').length).toBeGreaterThan(64 * 1024);
+    const r = await cliAsync('waict-witness.ts', ['submit', '--log', crowded, '--witness', url2, '--witness-key', wVkey2]);
+    expect(r.status, r.out).toBe(0);
+    const after = readFileSync(cpFile, 'utf8');
+    expect(extra.every((l) => after.includes(l))).toBe(true); // the others' lines are kept
+    expect(verifiedCosignatures(after, [parseRoleKey(wVkey2, 'witness')])).toHaveLength(1);
   }, 60_000);
 });

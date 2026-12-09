@@ -255,10 +255,15 @@ if (args[0] === 'new-key') {
   const cp = parseCheckpoint(text);
   const hashes = entries.slice(0, cp.size).map(leafHashOf);
   if (hashes.length !== cp.size || !bytesEqual(rootHash(hashes), cp.root)) die('the entries are not the tree the checkpoint describes');
-  // Send only the log's own signatures: a witness ignores others' cosignatures anyway.
+  // Send only the log's own signature lines (named for its origin): other witnesses'
+  // cosignatures mean nothing to this one, and at ~4.5 KB per post-quantum line they would
+  // soon exceed a witness's request limit.
+  const sigLines = note.slice(note.lastIndexOf('\n\n') + 2, -1).split('\n');
+  const logOnly = `${text}\n${sigLines.filter((l) => l.startsWith(`— ${cp.origin} `)).map((l) => `${l}\n`).join('')}`;
+  if (logOnly === `${text}\n`) die('the checkpoint carries no signature line from its log');
   const post = async (old: number) => {
     const proof = old === 0 || old === cp.size ? [] : consistencyProof(old, hashes);
-    const r = await fetch(endpoint, { method: 'POST', body: formatAddCheckpoint(old, proof, note), headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    const r = await fetch(endpoint, { method: 'POST', body: formatAddCheckpoint(old, proof, logOnly), headers: { 'content-type': 'text/plain; charset=utf-8' } });
     return { status: r.status, body: await r.text() };
   };
   void (async () => {

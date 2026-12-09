@@ -150,7 +150,7 @@
     },
     {
       "path": "scripts/waict-witness.ts",
-      "sha256": "7bd86f147a335e530b8b47ef9ea2332602ac1dadcd424278796899b4a5d8d72a"
+      "sha256": "c9d299f64eb952bfc2e0237fdb9179d7ad0d04c8da56082e8db8d1fa18676ed0"
     },
     {
       "path": "tests/cryptoInventory.test.ts",
@@ -422,7 +422,7 @@
     },
     {
       "path": "tests/withdrawal.test.ts",
-      "sha256": "848acb54b2f23d07b7fd69df3656d295ea4695a44501fb4f7aef0d69a62374a1"
+      "sha256": "14212b1ca9b2d3737d8e6a91b21b8dbdde5ef9c4c207643781e7a02fe998629c"
     },
     {
       "path": "packages/core/src/waict/witnessProtocol.ts",
@@ -430,7 +430,7 @@
     },
     {
       "path": "tests/witnessProtocol.test.ts",
-      "sha256": "8826de0504c0e711a99078d425d8a4ed065d97f89cf5f1c34e6493d4dccac56e"
+      "sha256": "537870873942fa2c4a1c92c4266dbc7dcc39c8e3edb1610faa09d500395dd5b5"
     },
     {
       "path": "scripts/gen-policy-vectors.ts",

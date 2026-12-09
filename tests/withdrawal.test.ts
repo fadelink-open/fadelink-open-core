@@ -3,6 +3,7 @@
  * after steps 1–7 pass, only as the site's own newest release, and even then it is a
  * refusal: a withdrawal never makes a page run, so it can never act as a remote off-switch.
  */
+import * as iv from '../scripts/independent-verifier.mjs';
 import { describe, expect, it } from 'vitest';
 import {
   ALG_COSIGNATURE_V1,
@@ -136,6 +137,9 @@ describe('a withdrawal (SPEC §10 step 8)', () => {
     const m = parseManifest(W1);
     for (const [bytes, path] of [[utf8ToBytes('page 1'), '/'], [utf8ToBytes(''), '/index.html'], [utf8ToBytes('<!doctype html>'), '/x/']] as const) {
       expect(documentVerdict(bytes, path, m)).toEqual({ ok: false, reason: 'missing_from_manifest' });
+      // The independent verifier (SPEC §10a, no core imports) agrees: this is what a verifier
+      // without step 8 (SPEC v0.4) would fall back on.
+      expect(iv.documentVerdict(bytes, path, JSON.parse(W1))).toEqual({ ok: false, reason: 'missing_from_manifest' });
     }
   });
 });

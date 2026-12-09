@@ -15,8 +15,9 @@ integrity-manifest draft — with one **private-use** post-quantum extension (al
 `0xc0`, §5). v0.4-draft added entry bundles (§9 item 4) and incremental verification
 (§10b); a v0.3 verifier still works against a v0.4 log (it reads the whole list).
 v0.5-draft adds the **withdrawal** (§8, §10 step 8: WAICT's tombstone, decided only after
-every other check, and never an acceptance); a v0.4 verifier refuses a withdrawal too,
-under another reason (`missing_from_manifest`). `0xc0` claims **no**
+every other check, and never an acceptance). A v0.4 verifier, which lacks step 8, accepts
+a withdrawal at §10 but then refuses every document under it by §10a
+(`missing_from_manifest`: a withdrawal lists none), so its page does not run there either. `0xc0` claims **no**
 IETF-LAMPS-composite compatibility; aligning or registering it is roadmap.
 
 Notation: `‖` is concatenation; `H` is SHA-256; byte values are hex. "base64" is
