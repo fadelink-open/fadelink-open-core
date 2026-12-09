@@ -1,0 +1,49 @@
+# Port the verifier
+
+A format that only one program can read is a feature. A format that several independent
+programs agree on is a protocol. This project wants the second, and it is built so you
+can write a verifier in your language in an afternoon and **prove** it agrees.
+
+## What you get to check yourself against
+
+| Vectors | What they pin down | Spec |
+|---|---|---|
+| `vectors/vectors.json` | keys, signed notes, the `0xc0` hybrid signature, checkpoints, cosignatures, Merkle roots and proofs, release leaves, the trust-policy decision | `SPEC.md` §3 to §10 |
+| `vectors/tiles/` | entry-bundle paths, bundle encoding and rejects, the Merkle frontier | §9 item 4, §10b |
+| `vectors/document/` | the document integrity rule | §10a |
+| `vectors/cosignature-hybrid/` | the `0xc4` post-quantum witness cosignature | §7 |
+| `vectors/waict-mpt/`, `vectors/waict-chwp/`, `vectors/waict-cosignature/` | WAICT's Merkle prefix tree, chain-head proofs and cosignatures | `WAICT_ALIGNMENT.md` |
+| `vectors/wycheproof-ed25519-strict/` | strict Ed25519 (no small-order keys, canonical encodings) | §4 |
+
+Every vector file is plain JSON. None needs this repository's code to read.
+
+## A worked example already exists
+
+`scripts/independent-verifier.mjs` is a from-scratch verifier that imports **no** core
+code: it re-derives the format from `SPEC.md` and must agree with the vectors it covers
+(`tests/independentConsumer.test.ts`): notes, hybrid signatures, checkpoints, Merkle
+roots, cosignatures (WAICT's too), the document rule and the entry-bundle layout. It does
+**not** yet implement the §10 decision procedure or WAICT's prefix tree; those are the
+first gaps a port could close. Read it
+next to the spec; it is the shortest description of the wire format in code.
+
+## Suggested order
+
+1. SHA-256 leaf and node hashes, then Merkle roots (RFC 6962 §2.1).
+2. Signed notes: parse, then Ed25519 (`0x01`) signatures, strictly.
+3. Checkpoints, then cosignatures (`0x04`).
+4. The hybrid signatures: `0xc0` (log) and `0xc4` (witness), Ed25519 **and** ML-DSA-65
+   (FIPS 204, external interface with a context). Both halves must verify.
+5. Release leaves and the decision procedure (§10): the order of the checks matters,
+   because the reason a verifier gives is part of what the vectors check.
+
+## Tell us
+
+Open an issue with the *Port* template: language, repository, which vector files pass.
+Ports that pass everything get listed here.
+
+| Language | Repository | Passes | Maintainer |
+|---|---|---|---|
+| JavaScript (reference) | this repository, `packages/core` | all | the maintainer |
+| JavaScript (independent) | `scripts/independent-verifier.mjs` | notes, hybrid signatures, checkpoints, Merkle roots, cosignatures (incl. WAICT's), document rule, tiles; not yet §10 or WAICT's prefix tree | the maintainer |
+| *Go, Rust, Python, …* | *yours* | | |

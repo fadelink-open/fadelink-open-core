@@ -1,0 +1,21 @@
+name: Bug
+description: Something does not work as SPEC.md or the docs say. (A security break? Report it privately instead; see SECURITY.md.)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "If this lets code run that the logged release does not list, or makes the verifier accept something it should refuse, **do not file it here**: use the Security tab → Report a vulnerability."
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "And what you expected instead." }
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes: { label: How to reproduce, description: "Commands, inputs, the vector or Tamper Lab case." }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version or commit, placeholder: "v0.16.0-draft or a commit hash" }
+  - type: input
+    id: env
+    attributes: { label: Environment, placeholder: "Node 22.x, Firefox 140 ESR, OS" }

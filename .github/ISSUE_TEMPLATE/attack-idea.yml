@@ -1,0 +1,19 @@
+name: Attack idea
+description: A near miss, a hardening idea or a question about the threat model. Not for working breaks (report those privately).
+labels: [attack-idea]
+body:
+  - type: markdown
+    attributes:
+      value: "Thank you for trying to break it. See BREAK_IT.md for what counts. A working break goes to the Security tab → Report a vulnerability, not here."
+  - type: textarea
+    id: idea
+    attributes: { label: The idea, description: "What an attacker controls, and what you think they can achieve." }
+    validations: { required: true }
+  - type: textarea
+    id: tried
+    attributes: { label: What you tried, description: "Tamper Lab free play, the Firefox harness, a vector, the CLIs. What happened?" }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Extension enforcement in the browser, Log signature or witnesses, Log consistency or entry bundles, Manifest and release rules, Tools (log / witness / manifest CLIs), Spec or vectors, Something else]

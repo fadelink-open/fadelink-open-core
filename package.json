@@ -1,6 +1,6 @@
 {
   "name": "fadelink-transparency-core",
-  "version": "0.15.0-draft",
+  "version": "0.16.0-draft",
   "private": true,
   "license": "MPL-2.0",
   "description": "FadeLink Open Core: a complete, runnable reference implementation of verifiable, post-quantum web delivery. Build a manifest for any site, log it, cosign it as an independent witness, and verify it (hybrid Ed25519 + ML-DSA-65, Integrity-Policy-WAICT-v1). See PROTOCOL.md.",
@@ -12,7 +12,8 @@
     "build:verify": "node extensions/fadelink-verify/build.mjs --out dist/verify",
     "build:lab": "node --import tsx scripts/build-lab.ts --out dist/lab",
     "test:browser": "node --import tsx tests/browser/firefox-extension.ts",
-    "ci:local": "node scripts/ci-local.mjs"
+    "ci:local": "node scripts/ci-local.mjs",
+    "preflight": "node scripts/publish-preflight.mjs --history"
   },
   "dependencies": {
     "@noble/curves": "1.9.7",

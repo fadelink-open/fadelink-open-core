@@ -1,17 +1,35 @@
 # FadeLink Open Core
 
-**A verifiable, post-quantum transparency core — and a browser extension that
-checks it.** This is the reusable mechanism underneath FadeLink: the part whose
-whole point is that *you don't have to trust us*, so it is the part that should
-be open.
+**Make a web app prove it runs the code it published.**
 
-> **Status: DRAFT, not yet published.** This is an independent reference project,
-> extracted from FadeLink's (proprietary) monorepo and now maintained on its own —
-> dependencies are pinned for reproducible crypto (see `package-lock.json`), and it
-> has begun to diverge from the product (e.g. a neutral, configurable log path —
-> see `PROTOCOL.md`). Nothing here has been pushed to a public host; publishing is
-> the owner's decision. The licence below covers this project only; the wider
-> FadeLink product stays proprietary.
+A server that is hacked, seized or quietly ordered to can send one person a backdoored
+version of a web app, and nobody else would ever see it. FadeLink Verify, a Firefox
+extension, refuses to run a page's code unless those exact bytes are in a public,
+append-only transparency log, signed with Ed25519 **and** ML-DSA-65 (both must verify)
+and cosigned by independent witnesses. To backdoor one visitor, an attacker first has to
+publish the backdoor where anyone can see it.
+
+**Try to break it in your browser, with nothing to install: the [Tamper Lab](LINK-AT-PUBLISH).**
+Thirteen attacks, from two extra lines in a script to a forged signature, each run
+through the real verifier, plus an editor for your own. (Or build it: `npm run build:lab`.)
+
+> **Status: early, pre-1.0.** It works end to end and is tested by 423 tests and in a
+> real Firefox (26 checks), but it has not had an independent security review, and no
+> site depends on it yet. The licence (MPL-2.0) covers this repository only; the FadeLink
+> product it came from stays proprietary.
+
+## Start here
+
+| If you are… | Go to |
+|---|---|
+| curious | the Tamper Lab, then *What a pass proves* on that page |
+| a security researcher | [`BREAK_IT.md`](./BREAK_IT.md): what counts as a break, how to report it, credit |
+| running a site | [Run the whole chain](#show-us-the-thing--run-it-yourself): manifest, log, witness, verify |
+| willing to watch a log | [`docs/RUN_A_WITNESS.md`](./docs/RUN_A_WITNESS.md): the most useful thing you can run |
+| an implementer | [`docs/PORTING.md`](./docs/PORTING.md) and [`SPEC.md`](./SPEC.md): write a verifier, prove it agrees |
+| deciding whether to trust it | [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md): every finding, fix and limit |
+
+Where it is going: [`ROADMAP.md`](./ROADMAP.md).
 
 > **Relationship to WAICT.** This implements the **WAICT** integrity draft's header
 > and manifest closely (the `waict-wg` drafts, targeting W3C WebAppSec), and adds a
@@ -57,7 +75,7 @@ default; an operator enrols the log and witness keys they choose.
 | `extensions/fadelink-verify/` | The `Integrity-Policy-WAICT-v1` verifier (Firefox extension). **Origin- and path-generic:** it watches all sites, a release build bakes in **no** trusted sites, and each enrolled site brings its own log keys and (optionally) its own `logPath` — the default is the neutral `/.well-known/transparency/v1`; nothing vendor-specific is hard-coded. Maintained by FadeLink (hence the name), but **not** FadeLink-locked. `PROTOCOL.md` lists the remaining conformance gap (aligning the composite-signature id with the IETF LAMPS draft). |
 | `scripts/` | The **whole chain, as CLIs**: `waict-manifest.ts` (build a manifest + build stamp from *any* directory of static files — framework-agnostic), `waict-log.ts` (mint a log key, append a release, revoke one), `waict-witness.ts` (independent witness cosignatures, classical `0x04` or `--alg hybrid` post-quantum `0xc4`), `verify-release.ts` (check a live site from outside, the way the browser extension does), `check-sync.mjs` (integrity), `gen-vectors.ts` (regenerate the conformance vectors), and `independent-verifier.mjs` (a from-scratch verifier that imports **no** core code). |
 | `SPEC.md` + `vectors/` | The **normative wire-format spec** (keys, signed notes, the `0xc0` hybrid signature, checkpoints, cosignatures, the Merkle tree, the manifest, the serving contract, and the verify algorithm) and **language-neutral conformance vectors** any implementation can check itself against. |
-| `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM, log-path, **conformance-vector** and **independent-verifier** suites **and a full end-to-end test** (`waictEndToEnd.test.ts`: build → mint → log → cosign → serve → verify, plus its refusal cases) — 377 tests — with the known-good composite checkpoint fixture; and `tests/browser/` (the extension in a real Firefox, opt-in). |
+| `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM, log-path, **conformance-vector** and **independent-verifier** suites **and a full end-to-end test** (`waictEndToEnd.test.ts`: build → mint → log → cosign → serve → verify, plus its refusal cases) — 423 tests in all — with the known-good composite checkpoint fixture; and `tests/browser/` (the extension in a real Firefox, opt-in). |
 
 **Deliberately not here:** the FadeLink chat/file-transfer/calling product, the
 relay server, the business/workspace edition, monetisation, and anything that is
@@ -71,12 +89,13 @@ to be public — and it is what lets the claim be independently checked.
 ```bash
 npm ci                 # reproducible install from the pinned lockfile
 
-npm test               # 1. all suites, incl. the end-to-end chain — 407/407
+npm test               # 1. all suites, incl. the end-to-end chain and the Tamper Lab's 13 attacks — 423/423
 npm run typecheck      # 2. the core type-checks on its own
 npm run build:verify   # 3. build the verifier extension (load via about:debugging)
 npm run check-sync     # 4. release-file integrity: files match MANIFEST.json
 npm run test:browser   # 5. opt-in: the extension in a real headless Firefox (skips if none)
 npm run ci:local       # 6. opt-in: CI's steps in a clean, digest-pinned container (needs Docker)
+npm run build:lab      # 7. the Tamper Lab: one self-contained page, dist/lab/index.html
 ```
 
 **Or run the whole chain by hand, for any directory of static files:**

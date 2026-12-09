@@ -1,0 +1,19 @@
+name: I run a witness or a log
+description: Tell us about a witness or log you operate, so site owners can find it.
+labels: [operator]
+body:
+  - type: dropdown
+    id: kind
+    attributes: { label: What you run, options: [Witness, Log, Both] }
+    validations: { required: true }
+  - type: input
+    id: who
+    attributes: { label: Who runs it, description: "A person or organisation. Independence is the point: say how you relate to any log you witness." }
+    validations: { required: true }
+  - type: textarea
+    id: key
+    attributes: { label: Verifier key, description: "The one-line public key. Never paste a private key.", render: text }
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes: { label: How it is operated, description: "Where the state is kept and backed up, how often it cosigns, how to reach you." }

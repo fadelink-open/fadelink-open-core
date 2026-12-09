@@ -415,6 +415,10 @@
     {
       "path": "tests/tamperLab.test.ts",
       "sha256": "c1cd123e8f265b1cf7febbecec4a7fffca4318290c632b80903c49a336e6c41a"
+    },
+    {
+      "path": "scripts/publish-preflight.mjs",
+      "sha256": "b4ef06dd8e566b0ba245bc5583cd975e19e8b687ff684cd0afc92ef16c2650d0"
     }
   ]
 }

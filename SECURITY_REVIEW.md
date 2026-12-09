@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.15.0-draft)
+# Security review — FadeLink Open Core (v0.16.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -190,6 +190,20 @@ hash definition and Firefox 140's support are unconfirmed, while today's behavio
 fails closed); and the history rewrite, which waits for publication (`GOVERNANCE.md`).
 **Not fixable in code:** first contact with a log is still O(N) (needs a verifiable
 per-origin map); CI on GitHub; an independent review; external interoperability vectors.
+
+## Launch readiness (v0.16.0)
+
+| Item | Now |
+|---|---|
+| Two paths not shown in a browser | the far-behind fallback and the v0.14 anchor upgrade are Firefox checks (26 in all), each failing with its guard removed |
+| A demo for people who will not install an extension | the Tamper Lab (`site/lab`): 13 attacks through the real `evaluate()` and the extension's document/file checks, on a log built at page-build time with fresh hybrid keys; `tests/tamperLab.test.ts` pins every card's verdict. Its page CSP forbids every network request |
+| Showing which signature half failed | `hybridSignatureHalves()`, diagnostic only, tested to agree with `verifyHybrid()` on valid, Ed25519-corrupted, ML-DSA-corrupted and truncated signatures |
+| Ways for others to take part | `BREAK_IT.md` (scope, private reporting, credit, a good-faith promise the owner should confirm), `docs/RUN_A_WITNESS.md`, `docs/PORTING.md`, issue templates, `ROADMAP.md` |
+| Publishing hygiene | `npm run preflight`: home paths, non-placeholder addresses, stray private keys, secret-looking files, unfilled markers, session trailers in history, MANIFEST integrity. Today it blocks on exactly one thing: the session trailers, which wait for the owner's history rewrite |
+
+The Tamper Lab demonstrates decisions, not enforcement: it runs the same decision code as
+the extension, but nothing in a web page can stop another page's scripts. It says so on
+the page.
 
 ## Documented gaps — NOT fixed here (by design)
 

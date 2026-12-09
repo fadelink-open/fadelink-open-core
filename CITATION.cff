@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use or discuss this work, please cite it as below."
+title: "FadeLink Open Core: verifiable, post-quantum delivery of web application code"
+type: software
+authors:
+  - name: "FadeLink Open Core contributors"
+version: "0.16.0-draft"
+license: MPL-2.0
+abstract: >-
+  A browser extension and a reference library that let a browser run a web page's code
+  only if that exact code appears in a public, append-only transparency log whose
+  checkpoints carry a hybrid Ed25519 + ML-DSA-65 signature and independent witness
+  cosignatures. Includes a normative specification, language-neutral conformance
+  vectors, an independent verifier and interoperability with the WAICT drafts.
+keywords:
+  - transparency log
+  - post-quantum
+  - ML-DSA
+  - web integrity
+  - WAICT
+  - supply-chain security

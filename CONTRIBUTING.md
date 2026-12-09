@@ -1,8 +1,11 @@
 # Contributing to FadeLink Open Core
 
-This folder is the open-sourceable core of FadeLink, licensed under the
-**Mozilla Public License 2.0** (`LICENSE`). Contributions are welcome under the
-same licence.
+This repository is the open core of FadeLink, licensed under the **Mozilla Public
+License 2.0** (`LICENSE`). Contributions are welcome under the same licence.
+
+**Ways in that need no permission:** try to break it (`BREAK_IT.md`), run a witness
+(`docs/RUN_A_WITNESS.md`), write a verifier in another language (`docs/PORTING.md`), or
+pick an item from `ROADMAP.md` and say in an issue that you are taking it.
 
 ## Developer Certificate of Origin (DCO)
 

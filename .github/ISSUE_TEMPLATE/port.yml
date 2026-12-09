@@ -1,0 +1,26 @@
+name: Port
+description: You wrote a verifier in another language and checked it against the vectors.
+labels: [port]
+body:
+  - type: input
+    id: lang
+    attributes: { label: Language }
+    validations: { required: true }
+  - type: input
+    id: repo
+    attributes: { label: Repository }
+    validations: { required: true }
+  - type: checkboxes
+    id: passes
+    attributes:
+      label: Vector files that pass
+      options:
+        - label: vectors/vectors.json (notes, 0xc0 hybrid, checkpoints, Merkle, cosignatures, leaves)
+        - label: vectors/vectors.json policy cases (SPEC §10)
+        - label: vectors/tiles (entry bundles, frontier)
+        - label: vectors/document (SPEC §10a)
+        - label: vectors/cosignature-hybrid (0xc4)
+        - label: vectors/waict-* (WAICT prefix tree, chain heads, cosignatures)
+  - type: textarea
+    id: notes
+    attributes: { label: Where the spec was unclear, description: "Anything you had to guess is a spec bug. Please list it." }

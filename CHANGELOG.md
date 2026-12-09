@@ -4,7 +4,19 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
-## v0.16.0-draft (in progress)
+## v0.16.0-draft
+Ready to launch: a demo anyone can run, and ways for others to take part.
+- **Tamper Lab** (`site/lab`, `npm run build:lab`, published by `.github/workflows/pages.yml`):
+  one self-contained page that runs 13 attacks through the real verifier, on a demo log
+  built with fresh hybrid keys, plus a free-play editor. Its own CSP forbids network
+  requests. `tests/tamperLab.test.ts` pins every card's verdict.
+- **Core:** `hybridSignatureHalves()`, a diagnostic that reports each half of a `0xc0`
+  signature (never used for a decision).
+- **Taking part:** `BREAK_IT.md`, `docs/RUN_A_WITNESS.md`, `docs/PORTING.md`, `ROADMAP.md`,
+  `CITATION.cff`, issue and pull request templates; the README opens as a front page.
+- **Publishing:** `npm run preflight` checks files and history for what must not go
+  public; GOVERNANCE.md's checklist gains Pages, preflight and the BREAK_IT promise.
+- **Tests 407 → 423.**
 - **Browser checks 22 → 26:** a visitor more than 32 bundles behind reads the whole list
   once and is then back on bundles; a stored v0.14 `{size, root}` anchor upgrades to a
   view, and one that disagrees with the log is still refused (`forked`). Each fails with

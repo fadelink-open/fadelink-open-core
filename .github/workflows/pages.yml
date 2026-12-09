@@ -1,0 +1,48 @@
+# Publishes the Tamper Lab (site/lab) as this repository's GitHub Pages site: one static
+# page that runs the real verifier against a demo log built during this job, with fresh
+# keys whose private halves are discarded. The page carries its own CSP and makes no
+# network requests.
+#
+# PRESENT, NOT YET RUN (no public remote yet). Needs Settings → Pages → Source:
+# "GitHub Actions". Actions are PINNED to commit SHAs, resolved 2026-12-09 with
+# `gh api repos/<action>/commits/<tag>`; to update, resolve the new tag's commit and
+# replace the SHA and the comment.
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test -- tests/tamperLab.test.ts # every card's verdict, before publishing it
+      - run: npm run build:lab -- --repo "https://github.com/${GITHUB_REPOSITORY}"
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/lab
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

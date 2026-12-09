@@ -38,6 +38,13 @@ The repository is not public yet. Before it is:
 - [ ] Let CI (`.github/workflows/ci.yml`) run once on the remote and record the result.
       Until then the claim is only that its steps pass in a clean container
       (`npm run ci:local`).
+- [ ] Turn on GitHub Pages (Settings → Pages → Source: GitHub Actions) so
+      `.github/workflows/pages.yml` publishes the Tamper Lab, then put its address where
+      the README's Tamper Lab link (its placeholder blocks `npm run preflight`).
+- [ ] `npm run preflight` passes: no home paths, private addresses, stray keys, unfilled
+      markers or session trailers; MANIFEST.json matches.
+- [ ] `BREAK_IT.md` makes a good-faith promise in the maintainer's name: keep it, or
+      change it, knowingly.
 
 ## Growing up
 This file changes by the same review as code. As the project gains more maintainers,
