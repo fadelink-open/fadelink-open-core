@@ -5,8 +5,9 @@ loosely follows Keep a Changelog. There is no public remote yet, so dates are om
 entries track the local tag trail.
 
 ## v0.14.0-draft
-Fixes from a second outside review (B1–B7 in SECURITY_REVIEW), each shown failing on the
-old code first. Several of its items were already fixed by v0.13.0 and are recorded as
+Fixes from a second outside review (B1–B7 in SECURITY_REVIEW). B1, B3, B4, B5 and B6 were
+shown failing on the old code first; B2's await and B7 rest on code review (B7 also on a
+Firefox probe). Several of its items were already fixed by v0.13.0 and are recorded as
 such. None allows code execution or key compromise.
 - **B3 (High, the most serious) — no other-origin code through frames or workers.**
   v0.13.0's `frame-src 'self'` was bypassed by one level of nesting; workers could
@@ -20,7 +21,8 @@ such. None allows code execution or key compromise.
   and `--preset` refuse them. SPEC: run ≥ 2 operationally independent witnesses.
 - **B2 (High) — the log anchor is stored before the page is released**, through one
   serial save queue; `storage_failed` otherwise. Firefox: an older log is refused after a
-  browser restart (fresh-profile control accepts it).
+  browser restart (fresh-profile control accepts it) — evidence of persistence; the await
+  itself is code-review evidence.
 - **B4 (Medium) — log and witness CLIs are crash-safe and single-writer**: lock file,
   atomic writes, entries before checkpoint, new `waict-log.ts recover`, witness state
   saved before its signature is published, merged cosignatures. (Old CLIs: six
