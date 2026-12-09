@@ -244,7 +244,11 @@ function wholeLog(trust: Trust, ev: Evidence, last: LogState | null, nowSeconds:
   if (!cp.ok) return cp;
   const { size, root } = cp;
 
-  // 3. The entries are that tree.
+  // 3. The entries are that tree. They come from the server: anything but a list of
+  // strings is a wrong list, not an error to throw (red team, differential fuzzing).
+  if (!Array.isArray(ev.entries) || !ev.entries.every((e) => typeof e === 'string')) {
+    return refuse('log_mismatch', 'the entries are not a list of strings');
+  }
   if (ev.entries.length !== size) return refuse('log_mismatch', `checkpoint size ${size}, ${ev.entries.length} entries`);
   const hashes = ev.entries.map(leafHashOf);
   if (!bytesEqual(rootHash(hashes), root)) return refuse('log_mismatch', 'the entries do not hash to the checkpoint root');

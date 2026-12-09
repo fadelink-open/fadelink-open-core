@@ -95,7 +95,7 @@ const cases: Case[] = [];
 const ok: Expect = { ok: true };
 const no = (reason: string): Expect => ({ ok: false, reason });
 function add(name: string, expect: Expect, entries: string[], manifest: string, o: { trust?: Partial<Trust>; noteOpts?: Parameters<typeof note>[1]; checkpoint?: string; last?: Case['last']; now?: number | string; served?: string[] } = {}) {
-  cases.push({ name, trust: trust(o.trust), evidence: { manifest, checkpoint: o.checkpoint ?? note(entries, o.noteOpts), entries: o.served ?? entries }, last: o.last ?? null, now: o.now ?? NOW, expect });
+  cases.push({ name, trust: trust(o.trust), evidence: { manifest, checkpoint: o.checkpoint ?? note(entries, o.noteOpts), entries: o.served !== undefined ? o.served : entries }, last: o.last ?? null, now: o.now ?? NOW, expect });
 }
 
 // ---- A. Accepted ----
@@ -187,6 +187,9 @@ add('accept: the same classical line when the name is enrolled only classically 
 // ---- F. log_mismatch ----
 add('log_mismatch: fewer entries than the checkpoint size', no('log_mismatch'), two, M.v1, { served: [two[0]!] });
 add('log_mismatch: an entry changed (not the signed tree)', no('log_mismatch'), two, M.v1, { served: [two[0]!, rel(M.v3, 'v3')] });
+// From the server, so possibly not a list at all (red team: the reference used to throw).
+add('log_mismatch: entries is null, not a list', no('log_mismatch'), one, M.v1, { served: null as unknown as string[] });
+add('log_mismatch: an entry is a number, not a string', no('log_mismatch'), one, M.v1, { served: [42 as unknown as string] });
 {
   const malformed = [rel(M.v1, 'v1'), JSON.stringify({ v: 1, kind: 'release', origin: SITE, release: 'x', buildId: 'x', commit: '0'.repeat(40), manifest: hashB64u(utf8ToBytes(M.v2)), time: 1 })];
   add('log_mismatch: a signed entry is not a canonical leaf', no('log_mismatch'), malformed, M.v1);

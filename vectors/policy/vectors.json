@@ -1193,6 +1193,58 @@
    }
   },
   {
+   "name": "log_mismatch: entries is null, not a list",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": null
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_mismatch"
+   }
+  },
+  {
+   "name": "log_mismatch: an entry is a number, not a string",
+   "trust": {
+    "origin": "https://site.example",
+    "logs": [
+     "log.policy.example/releases+47d889f8+AUgHWll+choVbi4Hmd5cwMUyTcbn6vHN1GJQho7FMhXd"
+    ],
+    "witnesses": [
+     "w1.example+c0fc722b+BNuZX+JRadFByrm7upK6oB+fLh7OffTLKsBRkPN/zB+d"
+    ],
+    "minWitnesses": 1,
+    "maxCosignatureAgeSeconds": 604800
+   },
+   "evidence": {
+    "manifest": "{\"emergency_opt_out\":false,\"fadelink_inline_js_templates\":[],\"inline_css_hashes\":[],\"inline_js_hashes\":[],\"url_hashes\":{\"/index.html\":\"9nfB9TPlxrMHE-KFTRMUtDD9iGGTQghEu5-a4yeqvd8\"}}",
+    "checkpoint": "log.policy.example/releases\n1\n+Xkjt/G3rhS3kWzioPIyMdbHQDPJAAtI8pyyPJm3LVQ=\n\n— log.policy.example/releases R9iJ+OC8Y8H169yyRG7Q0J+2ed/XEx5uwhUcXinOSct3GIUiLKxnkp2KRQLhjh2LIOXdRwurbWSOzRD0MomJ87m0FgU=\n— w1.example wPxyKwAAAABrSdHOnbSqSAjbchaKn12J64lzF1gY1+p/CKJXu5ggyKue5bx0Vw1i+EllLgHLd7Ms+KUYzBxKswqPaGv6QMG5RdHwAg==\n",
+    "entries": [
+     42
+    ]
+   },
+   "last": null,
+   "now": 1800000000,
+   "expect": {
+    "ok": false,
+    "reason": "log_mismatch"
+   }
+  },
+  {
    "name": "log_mismatch: a signed entry is not a canonical leaf",
    "trust": {
     "origin": "https://site.example",
