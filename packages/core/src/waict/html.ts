@@ -30,23 +30,30 @@ function attributes(tag: string): Map<string, string> {
   return out;
 }
 
+/**
+ * The next comment, `<script` or `<style` start (each tag name followed by white space,
+ * "/" or ">"). One linear regex scan: a loop of `indexOf('<')` and `startsWith(…, pos)`
+ * was quadratic in V8 once optimised (red team: 512 KiB of "</<</scrip" took 78 s), and
+ * a page is up to 16 MiB.
+ */
+const NEXT = /<!--|<script(?=[\s>\/])|<style(?=[\s>\/])/g;
+
 export function inlineElements(html: string): InlineElement[] {
   const out: InlineElement[] = [];
   const lower = html.toLowerCase();
+  const next = new RegExp(NEXT.source, 'g');
   let i = 0;
   while (i < html.length) {
-    const lt = html.indexOf('<', i);
-    if (lt < 0) break;
-    if (lower.startsWith('<!--', lt)) {
+    next.lastIndex = i;
+    const hit = next.exec(lower);
+    if (!hit) break;
+    const lt = hit.index;
+    if (hit[0] === '<!--') {
       const end = html.indexOf('-->', lt + 4);
       i = end < 0 ? html.length : end + 3;
       continue;
     }
-    const kind = lower.startsWith('<script', lt) && /[\s>\/]/.test(lower[lt + 7] ?? '') ? 'script' : lower.startsWith('<style', lt) && /[\s>\/]/.test(lower[lt + 6] ?? '') ? 'style' : null;
-    if (!kind) {
-      i = lt + 1;
-      continue;
-    }
+    const kind = hit[0] === '<script' ? 'script' : 'style';
     // The start tag ends at the first ">" outside a quoted attribute value.
     let j = lt + 1;
     let quote = '';

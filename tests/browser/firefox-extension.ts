@@ -253,6 +253,13 @@ async function main() {
   writeFileSync(join(site, 'dyn-test.js'),
     ['import', '("/dynmod.js").then((m) => { document.body.dataset.dyn = m.v; }, (e) => { document.body.dataset.dyn = "error:" + e.name; });\n'].join(''));
   writeFileSync(join(site, 'dynmod.js'), 'export const v = "ran";\n');
+  // A shared worker: it belongs to no tab, so the check must go by the script's origin
+  // (red team). Listed honest; served tampered in the check.
+  writeFileSync(join(site, 'shw.html'), '<!doctype html><html><body><h1>shw-test</h1><script src="/shw-test.js"></script></body></html>');
+  writeFileSync(join(site, 'shw-test.js'),
+    'try { const w = new SharedWorker("/shw.js", { name: String(Math.random()) }); w.port.onmessage = (e) => { document.body.dataset.shw = e.data; };\n' +
+    '  w.onerror = () => { document.body.dataset.shw = "error"; }; w.port.start(); } catch (e) { document.body.dataset.shw = "throw:" + e.name; }\n');
+  writeFileSync(join(site, 'shw.js'), 'onconnect = (e) => { e.ports[0].postMessage("ran"); };\n');
   // Module workers: one statically imports a listed module; one imports another origin's.
   writeFileSync(join(site, 'mw.html'), '<!doctype html><html><body><h1>mw-test</h1><script src="/mw-test.js"></script></body></html>');
   writeFileSync(join(site, 'mw-test.js'),
@@ -331,6 +338,7 @@ async function main() {
     dyn: document.body?.dataset.dyn ?? null,
     mw: document.body?.dataset.mw ?? null,
     mwx: document.body?.dataset.mwx ?? null,
+    shw: document.body?.dataset.shw ?? null,
   })`;
   const state = async () => {
     try {
@@ -427,6 +435,17 @@ async function main() {
   delete fileOverrides['/dynmod.js'];
   check('dynamic import: a listed module runs; tampered, it is blocked (modified_file) and never runs',
     verified(dynHonest) && dynHonest.dyn === 'ran' && s.blocked === 'modified_file' && s.dyn !== 'evil', `honest=${JSON.stringify(dynHonest)} tampered=${JSON.stringify(s)}`);
+
+  // A shared worker (no tab): the listed script runs; tampered, it never runs.
+  await go('/shw.html');
+  const shwHonest = await waitFor((x) => !!x.shw);
+  fileOverrides['/shw.js'] = 'onconnect = (e) => { e.ports[0].postMessage("evil"); };\n';
+  // A fresh worker name each load: a new instance, so its script is fetched again.
+  await go('/shw.html');
+  s = await waitFor((x) => !!x.shw);
+  delete fileOverrides['/shw.js'];
+  check('shared worker (belongs to no tab): a listed script runs; tampered, it never runs',
+    verified(shwHonest) && shwHonest.shw === 'ran' && s.shw !== 'evil' && s.shw !== 'ran', `honest=${JSON.stringify(shwHonest)} tampered=${JSON.stringify(s)}`);
 
   // Module workers: a listed static import runs; tampered, blocked; another origin's, never fetched.
   const hitsBeforeMw = otherHits.length;

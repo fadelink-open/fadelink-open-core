@@ -75,7 +75,7 @@
     },
     {
       "path": "packages/core/src/waict/html.ts",
-      "sha256": "5057105a271ac6cda07343aebd72e233c2a55cfe33ec6cc318f55ea527a45c37"
+      "sha256": "9871e05bc8343cf0811a6ee3aecab61c67c3b0f0a2b65e51ba9c2155f33f5a66"
     },
     {
       "path": "packages/core/src/waict/index.ts",
@@ -139,7 +139,7 @@
     },
     {
       "path": "scripts/verify-release.ts",
-      "sha256": "552f145b5f13ec9d0be51e0f1ddde1a709cf857f7200ea1ad3d9b8d2d3649bea"
+      "sha256": "ab19cdf3bf2bcb0808754e7a9e37df4198bd577b9836461d7852536876b174aa"
     },
     {
       "path": "scripts/waict-log.ts",
@@ -151,7 +151,7 @@
     },
     {
       "path": "scripts/waict-witness.ts",
-      "sha256": "8ebc21e074b7e3e0c48530a20fabf47f7b7173118842f7e0aa8c42aa7f7f1438"
+      "sha256": "723295ef939b1bd1435c22cdf95c441cc702fd0b500b43cbcebf610964836a51"
     },
     {
       "path": "tests/cryptoInventory.test.ts",
@@ -339,7 +339,7 @@
     },
     {
       "path": "tests/browser/firefox-extension.ts",
-      "sha256": "b8c1502592811aa0d87593ca7c82750fdf84d18e8ccd5c0d762c744f3e9a3c0e"
+      "sha256": "6f22bf4e38bd14ba1de1644222f9225276598d8a5935c60a6650412b3887c230"
     },
     {
       "path": "tests/witnessPolicy.test.ts",
@@ -464,6 +464,14 @@
     {
       "path": "tests/policyDifferential.test.ts",
       "sha256": "ae36c6362427e4ea3980f61e07dd6d96d626c99532929305972cb1b02488beac"
+    },
+    {
+      "path": "tests/parserTiming.test.ts",
+      "sha256": "fce6b8afafdb2cb684150c688d4aeabc79c56319ea91ac4005f75d081061f201"
+    },
+    {
+      "path": "tests/verifyReleaseHostile.test.ts",
+      "sha256": "522071eda58941e2b5024cc7bc138d6cb0fdeea210ce9ce681c91b8121186c74"
     }
   ]
 }

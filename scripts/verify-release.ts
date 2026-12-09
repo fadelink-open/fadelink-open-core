@@ -22,6 +22,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
+  ByteBudget,
   documentVerdict,
   evaluate,
   manifestUrl,
@@ -32,6 +33,7 @@ import {
   TRUSTED_LOG_KEYS,
   TRUSTED_WITNESS_KEYS,
   type VerifierKey,
+  VERIFY_LIMITS,
 } from '../packages/core/src/waict/index';
 
 const args = process.argv.slice(2);
@@ -53,13 +55,39 @@ try {
 const site = args.includes('--as') ? args[args.indexOf('--as') + 1]! : origin;
 const logPath = normalizeLogPath(args.includes('--log-path') ? args[args.indexOf('--log-path') + 1] : undefined);
 
-async function get(path: string): Promise<{ status: number; headers: Headers; body: Buffer }> {
-  const r = await fetch(origin + path, { cache: 'no-store', redirect: 'manual' });
-  return { status: r.status, headers: r.headers, body: Buffer.from(await r.arrayBuffer()) };
+/**
+ * One GET from the site under test, which may be hostile: no redirects followed, a time
+ * limit for the whole answer, and a cap on the DECODED bytes (a small gzip response can
+ * inflate to gigabytes), with the extension's limits (VERIFY_LIMITS).
+ */
+async function get(path: string, maxBytes: number = VERIFY_LIMITS.resourceBytes): Promise<{ status: number; headers: Headers; body: Buffer }> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), VERIFY_LIMITS.fetchTimeoutMs);
+  try {
+    const r = await fetch(origin + path, { cache: 'no-store', redirect: 'manual', signal: ac.signal });
+    const budget = new ByteBudget(maxBytes);
+    if (r.body) {
+      const reader = r.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!budget.push(value)) {
+          ac.abort();
+          throw new Error(`${path}: over the ${maxBytes}-byte limit`);
+        }
+      }
+    }
+    return { status: r.status, headers: r.headers, body: Buffer.from(budget.bytes()) };
+  } catch (err) {
+    if (ac.signal.aborted && !(err as Error).message.includes('byte limit')) throw new Error(`${path}: no complete answer within ${VERIFY_LIMITS.fetchTimeoutMs} ms`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function main(): Promise<void> {
-  const page = await get('/');
+  const page = await get('/', VERIFY_LIMITS.documentBytes);
   const header = page.headers.get('integrity-policy-waict-v1');
   const m = header && /manifest="([^"]+)"/.exec(header);
   if (!m) {
@@ -72,15 +100,15 @@ async function main(): Promise<void> {
     console.log(`✗ ${(err as Error).message}: ${m[1]}`);
     process.exit(1);
   }
-  const res = await get(m[1]!);
+  const res = await get(m[1]!, VERIFY_LIMITS.manifestBytes);
   const lines = res.body.toString('utf8').split('\n');
   if (res.status !== 200 || lines.length < 3) {
     console.log(`✗ the manifest at ${m[1]} did not load (${res.status})`);
     process.exit(1);
   }
   const manifestText = lines[0]!;
-  const checkpoint = (await get(`${logPath}/checkpoint`)).body.toString('utf8');
-  const entries = JSON.parse((await get(`${logPath}/entries`)).body.toString('utf8')) as string[];
+  const checkpoint = (await get(`${logPath}/checkpoint`, VERIFY_LIMITS.checkpointBytes)).body.toString('utf8');
+  const entries = JSON.parse((await get(`${logPath}/entries`, VERIFY_LIMITS.entriesBytes)).body.toString('utf8')) as string[];
   const d = evaluate(
     { origin: site, logs, witnesses, minWitnesses: MIN_WITNESSES, maxCosignatureAgeSeconds: MAX_COSIGNATURE_AGE_SECONDS },
     { manifest: manifestText, checkpoint, entries },

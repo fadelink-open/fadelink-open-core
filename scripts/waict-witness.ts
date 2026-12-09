@@ -195,7 +195,11 @@ if (args[0] === 'new-key') {
     if (st.origin !== origin) throw new Error(`state file ${f} is for ${st.origin}`);
     return st;
   };
-  const server = createServer((req, res) => {
+  // A client that sends its headers or body slowly is cut off (red team): the service has
+  // no rate limit of its own, so do not let a few slow connections hold it open for minutes.
+  // (Node 22 options this @types/node does not declare: hence the cast.)
+  const timeouts = { headersTimeout: 10_000, requestTimeout: 30_000, connectionsCheckingInterval: 2_000 } as Parameters<typeof createServer>[0] & object;
+  const server = createServer(timeouts, (req, res) => {
     const url = (req.url ?? '/').split('?')[0]!;
     const reply = (status: number, body: string, type = 'text/plain; charset=utf-8') => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
@@ -234,10 +238,10 @@ if (args[0] === 'new-key') {
           if (a.status !== 200) return a;
           const now = Math.floor(Date.now() / 1000);
           // One line per key (C2SP: "one or more signature lines"), all from this witness.
-          const line = keys.map((k) => cosignLine(k, a.text, now)).join('');
+          const lines = keys.map((k) => cosignLine(k, a.text, now));
           const note = body.slice(body.indexOf('\n\n') + 2);
-          writeAtomic(stateFile(a.origin), `${JSON.stringify({ ...a.next, cosignedAt: now, checkpoint: addCosignatures(note, [line]) })}\n`, 0o600);
-          return { ...a, line };
+          writeAtomic(stateFile(a.origin), `${JSON.stringify({ ...a.next, cosignedAt: now, checkpoint: addCosignatures(note, lines) })}\n`, 0o600);
+          return { ...a, line: lines.join('') };
         });
         console.log(`${out.status} ${'origin' in out ? `${out.origin} ${out.size}` : out.error}`);
         if (out.status === 200) return reply(200, (out as { line: string }).line);
