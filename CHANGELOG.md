@@ -319,9 +319,8 @@ execution or key compromise.
   - **CRITICAL — tombstone kill switch:** `verifyChainHeadWithProof` returned
     `tombstone` *before* inclusion/cosignature checks, so a forged all-zero CHWP
     disabled WAICT for a target. Now honoured **only after** inclusion + cosignatures
-    + freshness. **Not** filed publicly: because Firefox Nightly ships a live WAICT
-    prototype, this is routed as a **private** responsible disclosure to Mozilla, not
-    added to the public clarifications file.
+    + freshness. **Not** filed publicly: this is routed as a **private** responsible
+    disclosure to Mozilla first, not added to the public clarifications file.
   - **Freshness + rollback:** `ChwpPolicy` now takes `now`, `maxCosignatureAgeSeconds`,
     a future-slack, and optional `lastAccepted.treeSize` (stale/rolled-back → rejected).
   - **Malleability:** strict note-text parse (no `"07"`/`"0x7"`/`""` tree sizes, exact
