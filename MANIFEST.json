@@ -431,26 +431,6 @@
     {
       "path": "tests/witnessProtocol.test.ts",
       "sha256": "8826de0504c0e711a99078d425d8a4ed065d97f89cf5f1c34e6493d4dccac56e"
-    },
-    {
-      "path": ".github/workflows/pages.yml",
-      "sha256": "ce0af060d2acb7d90dfd4ef530b2574da9d7df050ec7e4dea28aa9b534b53010"
-    },
-    {
-      "path": "CITATION.cff",
-      "sha256": "3c8a841013f1924986b2644629e673bd1f84ebbb8c19247f29bd3ceb27cbb1a9"
-    },
-    {
-      "path": "GOVERNANCE.md",
-      "sha256": "8ac11db8649399df17fe199ed694673aabdf97eadfa7689234eb4aa3c88a4f8c"
-    },
-    {
-      "path": "README.md",
-      "sha256": "1fb5ff48c6a2cd8912b6dc154746f3c793139c0ec34db7819406ff443853d407"
-    },
-    {
-      "path": "package.json",
-      "sha256": "e5d6f7c487e25dd2bc01f64eb1cf2e3d9a9db4e5ea16ab346535dbd270f487b4"
     }
   ]
 }
