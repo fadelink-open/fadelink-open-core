@@ -25,7 +25,15 @@ export function serializeLeaf(l: ReleaseLeaf): string {
   return canonicalJson(l);
 }
 
+/**
+ * No canonical leaf is this long: every string field is bounded and an escaped character
+ * is at most six. Checked before JSON.parse, so a 32 MiB entry costs nothing (red team:
+ * 16 MiB of nested brackets took 5.8 s to reject). It changes no decision.
+ */
+export const MAX_LEAF_CHARS = 4096;
+
 export function parseLeaf(text: string): ReleaseLeaf {
+  if (typeof text !== 'string' || text.length > MAX_LEAF_CHARS) throw new Error('leaf: malformed or not canonical');
   const l = JSON.parse(text) as ReleaseLeaf;
   const str = (x: unknown, max = 200) => typeof x === 'string' && x.length > 0 && x.length <= max;
   if (

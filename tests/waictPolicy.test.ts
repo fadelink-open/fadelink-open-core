@@ -71,6 +71,13 @@ describe('the manifest', () => {
     expect(servedPathOf('/a/%2e%2e/b')).toBeNull(); // traversal, encoded
     expect(servedPathOf('/a/%25')).toBeNull(); // a literal percent sign
     expect(servedPathOf('/a/%E0%A4%A')).toBeNull(); // undecodable
+    // Red team: whatever a server makes of these, a request maps to no key (refused for
+    // code and documents) or to a key whose listed hash the bytes must still match.
+    for (const hostile of ['/a.js%2f..%2fevil.js', '/a.js;jsessionid=1', '/a.js%00.png', '/a.js%3fx', '///evil.example/a.js', '/a.js%', '/%2Fa.js']) {
+      expect(servedPathOf(hostile), hostile).toBeNull();
+    }
+    expect(servedPathOf('/%61.js')).toBe('/a.js'); // decoded: the bytes must match /a.js's hash
+    expect(servedPathOf('/A.JS')).toBe('/A.JS'); // case kept: unlisted, so refused, even on a case-blind server
   });
 
   it('refuses a path a URL would rewrite, an unknown field, or a malformed hash', () => {

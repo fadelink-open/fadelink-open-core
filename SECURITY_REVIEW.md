@@ -250,6 +250,56 @@ under one name.
 our reading of the spec text: OpenSSL checks the ML-DSA encoding, not that layout. A key
 made with `--alg hybrid` before v0.18 no longer parses; its witness makes an ML-DSA-44 key.
 
+## Red team (v0.18)
+
+An attack pass over the whole open core: the two §10 implementations against each other,
+every parser against hostile input, the CLIs against hostile servers and clients, and the
+extension against paths and workers it had not been tested on. Each finding below came
+with a failing case first and has a regression test now.
+
+| # | Found | Impact | Fix | Evidence |
+|---|---|---|---|---|
+| R1 | The two §10 implementations disagreed when one witness key had a stale line before a fresh one: the reference refused, the second implementation accepted | a client could refuse a valid checkpoint (no unsafe acceptance) | a key counts when any of its lines is valid and fresh (SPEC §10 step 2) | differential fuzzing; 4 new vectors |
+| R2 | `entries` that are not a list of strings: the reference threw a `TypeError`, the extension reported the log as unreachable, `verify-release` crashed | wrong refusal reason, a crash | refused as `log_mismatch` before anything reads them | 2 new vectors (81 in all) |
+| R3 | `verify-release` read hostile responses with no limit: 1 MiB of gzip took it to 3.2 GiB of memory, and an endless response hung it | a hostile server could exhaust the machine running the check | every response goes through a byte budget counted after decompression, with a 15 s limit and no redirects; the bomb is now refused in 1.1 s at 126 MiB | `tests/verifyReleaseHostile.test.ts` |
+| R4 | The witness server kept Node's defaults: a client sending headers or a body slowly held a connection for minutes | a few slow clients could tie the witness up | headers within 10 s, the whole request within 30 s; measured cut-offs 10.8 s (408) and 30.8 s | a live run against the server |
+| R5 | The HTML scanner's search loop (`indexOf` + `startsWith`) became quadratic in V8 once optimised: after one large script tag, 512 KiB of `</<</scrip` took 78 s, and a page may be 16 MiB | a hostile page stalled the extension's background for minutes; the page was held, not let through | one linear regex scan for the next comment, script or style; 16 MiB now takes about 50 ms, with the same output as before on 30,000 random documents | `tests/parserTiming.test.ts` (fails without the fix) |
+| R6 | A leaf was handed to `JSON.parse` whatever its size: 16 MiB of nested brackets took 5.8 s to reject | only through entries that already hash to a signed, cosigned root, so it needs the log's key | an entry over 4,096 characters is refused before parsing; the longest canonical leaf is about 2,200, so no decision changes | `tests/parserTiming.test.ts` |
+
+**Checked and found solid this round.**
+
+- **Differential fuzzing of §10.** Each mutant of the 81 vectors (signature lines,
+  checkpoint text, entries, manifest, the last-seen state, time and policy numbers, and
+  wrong types) goes to both implementations. After R1 and R2: 0 disagreements in 60,000
+  mutants (seeds 1 to 3). Of the 1,593 mutants accepted, none had a changed checkpoint
+  text, entry list or manifest. 1,500 mutants run in the suite (`tests/policyDifferential.test.ts`);
+  `scripts/fuzz-policy.ts` runs more.
+- **Parsers under pathological input.** 24 parsers and scanners, timed at 256 KiB and
+  1 MiB on input built to hurt them (thousands of near-miss tags, deep nesting, long
+  escapes, 100,000 lines, lone surrogates). Apart from R5 and R6, all grew roughly
+  linearly; the slowest at 1 MiB was a note with one 1 MiB signature line (229 ms).
+- **Forced signature checks.** A note may carry at most 100 signature lines. Junk lines
+  that copy a trusted key's name and hash force a real verification each: 97 junk hybrid
+  log lines cost 183 ms, 96 junk ML-DSA-44 witness lines 133 ms, against 19 ms for an
+  honest checkpoint. Bounded, and the result is unchanged.
+- **The witness server's input.** 20,000 mutated `add-checkpoint` bodies: no exception,
+  slowest 59 ms. The one mutant answered 200 had a valid log signature line duplicated,
+  so the same checkpoint was cosigned. A 70 KiB body gets 413; path tricks get 404 or 405.
+  Key files are created exclusively, mode 0600.
+- **Request paths.** `..`, `%2e%2e`, encoded slashes, `;` parameters, `%00`, a stray
+  `%`, a leading `//`, backslashes, case changes and query strings: each request maps
+  either to no manifest key, which is refused for code and documents, or to a key whose
+  listed hash the bytes must still match. A server that reads a path differently can
+  cause a refusal; it cannot get unlisted bytes accepted. Pinned in `tests/waictPolicy.test.ts`.
+- **Shared workers** belong to no tab, so the extension must judge them by the script's
+  origin, which it does. A listed shared worker runs; tampered, it never runs. Firefox
+  31/31.
+- **`npm audit`**: 0 vulnerabilities.
+
+**Limits.** One author wrote both implementations and ran this pass; no outside red team
+has looked at v0.18. The fuzzer mutates the 81 vectors and does not invent new trust
+policies or logs from scratch.
+
 ## Documented gaps — NOT fixed here (by design)
 
 - **Legacy vs post-quantum (own-log witnesses) — now closable, with caveats.** The

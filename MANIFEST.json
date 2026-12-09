@@ -87,7 +87,7 @@
     },
     {
       "path": "packages/core/src/waict/leaf.ts",
-      "sha256": "aa39c818ddf55ded953ff375924df005baa4104769d9dd77d070bfd61dd47571"
+      "sha256": "6702c8b60de23dd763bc0f53d1ce8d2830a7072452c900fe0b66170180ca0813"
     },
     {
       "path": "packages/core/src/waict/manifest.ts",
@@ -231,7 +231,7 @@
     },
     {
       "path": "tests/waictPolicy.test.ts",
-      "sha256": "2b6c7d4787d3c7a661b70ed7d7975a8f305219e1bb6515d4df0556bb027d3883"
+      "sha256": "ce1a560f45c5e5b740486486e3a322f6a84623ccbbd1961ffd37dfa7c479ee8d"
     },
     {
       "path": "vectors/vectors.json",
@@ -467,7 +467,7 @@
     },
     {
       "path": "tests/parserTiming.test.ts",
-      "sha256": "fce6b8afafdb2cb684150c688d4aeabc79c56319ea91ac4005f75d081061f201"
+      "sha256": "ae4e266543cb1bcbb12038897ac9306d65882df02ff96521312b0c614c8a4d98"
     },
     {
       "path": "tests/verifyReleaseHostile.test.ts",
