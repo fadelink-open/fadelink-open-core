@@ -75,7 +75,7 @@
     },
     {
       "path": "packages/core/src/waict/html.ts",
-      "sha256": "9871e05bc8343cf0811a6ee3aecab61c67c3b0f0a2b65e51ba9c2155f33f5a66"
+      "sha256": "ddc70b143483f43576b22af79d1fd1949afd40f4935d9e53222a20bcd7f33f6d"
     },
     {
       "path": "packages/core/src/waict/index.ts",
@@ -87,7 +87,7 @@
     },
     {
       "path": "packages/core/src/waict/leaf.ts",
-      "sha256": "6702c8b60de23dd763bc0f53d1ce8d2830a7072452c900fe0b66170180ca0813"
+      "sha256": "1df695bf6dccd3aa2b4537bd3e242472baab114fe16d9037ea1eff2b5d57e6b1"
     },
     {
       "path": "packages/core/src/waict/manifest.ts",
@@ -135,7 +135,7 @@
     },
     {
       "path": "scripts/independent-verifier.mjs",
-      "sha256": "f2717315fc6f9fa76ae9de71ef3963a6ac719212eec868a3a860c2c6d9d265fc"
+      "sha256": "08eabce8fa953b1ce6e76411069fd9571ff751359bc58e98fb63d3fe1dcdfeb4"
     },
     {
       "path": "scripts/verify-release.ts",
@@ -427,7 +427,7 @@
     },
     {
       "path": "scripts/gen-policy-vectors.ts",
-      "sha256": "fac08857dbbc5395c4bf92391e1037d2b0c684a6330eb1443b3e98489c78364d"
+      "sha256": "45fa56a785fdfb7ca35b7b79ab2bab80593563d6c47f03018449d55b433751a3"
     },
     {
       "path": "tests/policyVectors.test.ts",
@@ -435,11 +435,11 @@
     },
     {
       "path": "vectors/policy/PROVENANCE.md",
-      "sha256": "264c11b6d2d0161f01ac1762296f8576922949a359d0c47f1df56fa5ca219dde"
+      "sha256": "49f0d3f4dedb32a7d88db3a430d6112d2e52fee834d067d2bc499d4583b575db"
     },
     {
       "path": "vectors/policy/vectors.json",
-      "sha256": "df901b48bbb99316237181ff0513dbae16b6c14c9a696afc72fe2af86bff7a15"
+      "sha256": "89a9deaacbcea37b69d8fd6217994a1b4f42dca47eef5625e24b1d364ef1e53e"
     },
     {
       "path": "scripts/check-openssl-mldsa44.ts",
@@ -467,7 +467,7 @@
     },
     {
       "path": "tests/parserTiming.test.ts",
-      "sha256": "ae4e266543cb1bcbb12038897ac9306d65882df02ff96521312b0c614c8a4d98"
+      "sha256": "4b978281da99c4746f833c13efb1a13e7ba7d61b37ee069b69660a43fbfeb767"
     },
     {
       "path": "tests/verifyReleaseHostile.test.ts",

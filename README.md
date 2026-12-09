@@ -149,7 +149,7 @@ What the tests actually prove, among other things:
 - the C2SP note / checkpoint / cosignature round-trips and strict-Ed25519
   (zip215:false) rejections hold (`tests/waictCore.test.ts`);
 - a second implementation of the whole §10 decision, which imports no core code, gives
-  the same answer as the reference on 75 cases whose outcomes were written by hand
+  the same answer as the reference on 83 cases whose outcomes were written by hand
   (`tests/policyVectors.test.ts`, `vectors/policy/`);
 - a withdrawal is honoured only after every other check, only as the site's newest
   release, and never runs a page (`tests/withdrawal.test.ts`);

@@ -1,13 +1,15 @@
 # Provenance — SPEC §10 decision vectors
 
-**Self-generated — NOT upstream.** 75 cases for the whole trust-policy decision of SPEC
+**Self-generated — NOT upstream.** 83 cases for the whole trust-policy decision of SPEC
 §10: accept, and every refusal (`bad_policy`, `bad_checkpoint`, `log_signature`,
 `witness`, `log_mismatch`, `rolled_back`, `forked`, `bad_manifest`, `not_logged`,
 `revoked`, `outdated`, `withdrawn`), with boundaries (cosignature age exactly at the
 limit, 600 and 601 seconds in the future), the witness-counting cases (`[A/K1, A/K2,
 B/K2]`, an alias, a rotation), both no-downgrade rules, the pairing rule for a witness
 enrolled with ML-DSA-44 and Ed25519 (v0.18: either line alone, a stale ML-DSA-44 line,
-and the pair counting as one), the withdrawal rules, and
+and the pair counting as one; a key with a stale line and a fresh one), entries that are
+not a list of strings, the 65,535-byte leaf bound (at the limit, and one byte over in
+two-byte characters), the withdrawal rules, and
 precedence (which refusal wins when two things are wrong).
 
 - `vectors.json`: each case is `{name, trust, evidence, last, now, expect}`. `trust.logs`

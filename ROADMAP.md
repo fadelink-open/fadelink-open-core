@@ -21,7 +21,7 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 - A returning visitor reads only new log entries (C2SP tlog-tiles entry bundles).
 - A normative spec, conformance vectors and WAICT interop vectors, and a second
   implementation of the whole verify decision that agrees with the reference on 71 cases
-  (75 since v0.18)
+  (83 since v0.18)
   whose outcomes were written by hand. Writing it found eight places where the spec was
   silent; it now says them.
 - Witnesses over the network: a C2SP tlog-witness `add-checkpoint` endpoint

@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { inlineElements } from '@fadelink/core/waict/html';
-import { MAX_LEAF_CHARS, parseLeaf, serializeLeaf } from '@fadelink/core/waict/leaf';
+import { MAX_LEAF_BYTES, parseLeaf, serializeLeaf } from '@fadelink/core/waict/leaf';
 
 const flat = (s: string) => new TextDecoder().decode(new TextEncoder().encode(s)); // as the extension gets it
 const timed = (f: () => unknown) => { const t = performance.now(); f(); return performance.now() - t; };
@@ -20,15 +20,21 @@ describe('HTML scanner on hostile input', () => {
     }
   }, 60_000);
 
-  it('refuses an oversized entry before parsing it, and no valid leaf is that long', () => {
-    // The longest canonical leaf: every bounded string at its limit, every character escaped
-    // (a control character, or a lone surrogate, is six characters in JSON).
-    const worst = (n: number) => String.fromCharCode(1).repeat(n - 1) + String.fromCharCode(0xd800);
-    const leaf = { v: 1 as const, kind: 'release' as const, origin: worst(200), release: worst(64), buildId: worst(64), commit: 'f'.repeat(40), manifest: 'A'.repeat(43), time: -Number.MAX_SAFE_INTEGER };
-    const text = serializeLeaf(leaf);
-    expect(parseLeaf(text)).toEqual(leaf);
-    expect(text.length).toBeGreaterThan(2000);
-    expect(text.length).toBeLessThan(MAX_LEAF_CHARS);
+  it('finds the exact body after characters whose lower case is longer (U+0130)', () => {
+    const dotted = String.fromCharCode(0x130); // "İ" lower-cases to two code units
+    expect(inlineElements(`<p>${dotted.repeat(3)}</p><SCRIPT>alert(1)</SCRIPT><style>b{}</style>`).map((e) => e.body)).toEqual(['alert(1)', 'b{}']);
+    // ASCII folding only, as the HTML tokenizer does: a long s is not an "s".
+    expect(inlineElements(`<${String.fromCharCode(0x17f)}cript>x</script>`)).toEqual([]);
+  });
+
+  it('refuses an entry over 65,535 bytes before parsing it (SPEC §8)', () => {
+    const base = { v: 1 as const, kind: 'release' as const, origin: 'https://s.example', release: 'v1', buildId: 'b', commit: 'f'.repeat(40), manifest: 'A'.repeat(43), time: 1 };
+    const sized = (bytes: number) => {
+      const probe = serializeLeaf({ ...base, x_pad: '' } as never);
+      return serializeLeaf({ ...base, x_pad: 'x'.repeat(bytes - probe.length) } as never);
+    };
+    expect(() => parseLeaf(sized(MAX_LEAF_BYTES))).not.toThrow(); // extra members are allowed, up to the limit
+    expect(() => parseLeaf(sized(MAX_LEAF_BYTES + 1))).toThrow('leaf: malformed');
     const nested = '['.repeat(16 * 1024 * 1024) + ']'.repeat(16 * 1024 * 1024);
     expect(timed(() => expect(() => parseLeaf(nested)).toThrow('leaf: malformed'))).toBeLessThan(100);
   });

@@ -26,14 +26,17 @@ export function serializeLeaf(l: ReleaseLeaf): string {
 }
 
 /**
- * No canonical leaf is this long: every string field is bounded and an escaped character
- * is at most six. Checked before JSON.parse, so a 32 MiB entry costs nothing (red team:
- * 16 MiB of nested brackets took 5.8 s to reject). It changes no decision.
+ * SPEC §8: a valid leaf is at most this many bytes of UTF-8, the most an entry bundle can
+ * carry, so the whole-log and bundle paths agree. Checked before JSON.parse (red team:
+ * 16 MiB of nested brackets took 5.8 s to reject). A UTF-16 length over the limit means a
+ * UTF-8 length over it too, so the cheap test runs first.
  */
-export const MAX_LEAF_CHARS = 4096;
+export const MAX_LEAF_BYTES = 65_535;
 
 export function parseLeaf(text: string): ReleaseLeaf {
-  if (typeof text !== 'string' || text.length > MAX_LEAF_CHARS) throw new Error('leaf: malformed or not canonical');
+  if (typeof text !== 'string' || text.length > MAX_LEAF_BYTES || utf8ToBytes(text).length > MAX_LEAF_BYTES) {
+    throw new Error('leaf: malformed or not canonical');
+  }
   const l = JSON.parse(text) as ReleaseLeaf;
   const str = (x: unknown, max = 200) => typeof x === 'string' && x.length > 0 && x.length <= max;
   if (

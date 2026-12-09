@@ -31,7 +31,24 @@ Witnesses use C2SP's post-quantum cosignature.
   `waict-cosignature/v1`. A test each way shows neither is accepted as the other, and the
   question is clarification 12 in `proposals/waict-proofs-clarifications.md`. The
   post-quantum profile proposal now suggests C2SP's form for WAICT's witness cosignature.
-- Policy vectors 71 → 75 (the pairing rule); ML-DSA-44 in the CBOM; Firefox 30/30 with an
+- **A witness key counts when any of its lines is valid and fresh** (SPEC §10 step 2). The
+  two implementations disagreed when one key had a stale line before a fresh one.
+- **A red team of the whole open core** (`SECURITY_REVIEW.md`, "Red team (v0.18)"), with
+  differential fuzzing of the two §10 implementations (`scripts/fuzz-policy.ts`, 1,500
+  mutants in the suite) and timing of every parser at its input cap. Fixed:
+  - `entries` that are not a list of strings are `log_mismatch` (they threw, or read as an
+    unreachable log);
+  - `verify-release` caps each response's decoded bytes and its time, and follows no
+    redirects (a 1 MiB gzip bomb reached 3.2 GiB);
+  - the witness server cuts off slow clients;
+  - the HTML scanner is linear (it went quadratic in V8 once optimised: 78 s for 512 KiB)
+    and finds the exact script body after "İ" (it was off by one per "İ");
+  - a valid leaf is at most 65,535 bytes of UTF-8 (SPEC §8), the most an entry bundle
+    carries, so both ways of reading a log agree, and the bound is checked before parsing.
+- Firefox: a shared worker, which belongs to no tab, runs when listed and never runs when
+  tampered.
+- Policy vectors 71 → 83 (the pairing rule, a key with a stale and a fresh line, entries
+  that are not a list, the leaf size bound); ML-DSA-44 in the CBOM; Firefox with an
   ML-DSA-44 witness.
 
 ## v0.17.0-draft

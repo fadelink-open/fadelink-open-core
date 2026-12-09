@@ -199,7 +199,7 @@ standardisation effort (e.g. a fellowship) would carry out in the open.
    verifier's trust-policy evaluator want attack and review by people other than
    the author before the "checkable" claim is earned, not just self-asserted. A
    second implementation of the whole §10 decision exists (`scripts/independent-
-   verifier.mjs`, 75 hand-written vectors in `vectors/policy/`); it was written by the
+   verifier.mjs`, 83 hand-written vectors in `vectors/policy/`); it was written by the
    same author, so it shows the spec is implementable, not that others read it alike.
 5. **Witness cosignature alignment with C2SP — DONE in v0.18, one check open.** The
    witness protocol is C2SP tlog-witness and the post-quantum witness cosignature is now

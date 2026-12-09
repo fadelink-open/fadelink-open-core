@@ -333,6 +333,7 @@ function canonical(v) {
 
 /** §8 valid leaf, or throw. */
 function leafStrict(text) {
+  if (typeof text !== 'string' || utf8(text).length > 65535) throw new Error('leaf: over 65,535 bytes');
   const l = JSON.parse(text);
   const str = (x, max) => typeof x === 'string' && x.length > 0 && x.length <= max;
   if (!l || typeof l !== 'object' || Array.isArray(l) || l.v !== 1 || (l.kind !== 'release' && l.kind !== 'revoke')

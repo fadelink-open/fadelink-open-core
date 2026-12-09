@@ -194,6 +194,21 @@ add('log_mismatch: an entry is a number, not a string', no('log_mismatch'), one,
   const malformed = [rel(M.v1, 'v1'), JSON.stringify({ v: 1, kind: 'release', origin: SITE, release: 'x', buildId: 'x', commit: '0'.repeat(40), manifest: hashB64u(utf8ToBytes(M.v2)), time: 1 })];
   add('log_mismatch: a signed entry is not a canonical leaf', no('log_mismatch'), malformed, M.v1);
   add('log_mismatch before bad_manifest: a malformed entry AND a manifest that does not parse', no('log_mismatch'), malformed, 'not json');
+}
+{
+  // §8: a valid leaf is at most 65,535 bytes of UTF-8. At the limit in ASCII (65,535
+  // characters too); one over in two-byte characters (about 33,000), so the bound is in
+  // bytes, not characters.
+  const padded = (bytes: number, ch: string) => {
+    const base = { ...JSON.parse(rel(M.v2, 'pad')), x_pad: '' };
+    const room = bytes - utf8ToBytes(serializeLeaf(base)).length;
+    const unit = utf8ToBytes(ch).length;
+    const text = serializeLeaf({ ...base, x_pad: ch.repeat(Math.floor(room / unit)) + 'x'.repeat(room % unit) });
+    if (utf8ToBytes(text).length !== bytes) throw new Error(`padded leaf is ${utf8ToBytes(text).length} bytes, not ${bytes}`);
+    return text;
+  };
+  add('accept: a leaf with an extra member, exactly 65,535 bytes (SPEC §8)', ok, [rel(M.v1, 'v1'), padded(65535, 'x')], M.v1);
+  add('log_mismatch: a leaf of 65,536 bytes, in two-byte characters (SPEC §8)', no('log_mismatch'), [rel(M.v1, 'v1'), padded(65536, '\u00e9')], M.v1);
   const extra = serializeLeaf({ v: 1, kind: 'release', origin: SITE, release: 'x', buildId: 'x', commit: '0'.repeat(40), manifest: hashB64u(utf8ToBytes(M.v1)), time: 1, note: 'extra member' } as never);
   add('accept: a leaf with an extra member (allowed; the leaf hash covers it)', ok, [extra], M.v1);
 }

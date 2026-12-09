@@ -146,8 +146,9 @@ and consistency (§2.1.4) proofs are as in the RFCs; see the §11 vectors.
   code units; `commit` 40 lowercase hex digits; `manifest` 43 characters of the base64url
   alphabet; `time` an integer within ±(2^53 − 1); **and** the canonical JSON (§2) of the
   parsed object is the entry text, byte for byte (so key order, whitespace, number form and
-  duplicate keys are all fixed). Other members are allowed and carry no meaning; the leaf
-  hash covers them. `commit` is
+  duplicate keys are all fixed); **and** the entry is at most 65,535 bytes of UTF-8, the
+  most an entry bundle (§10b) can carry, so both ways of reading a log agree. Other members
+  are allowed and carry no meaning; the leaf hash covers them. `commit` is
   the **builder's claim**: a logged leaf binds the served bytes (via the manifest hash) to
   that claim; it does not prove the bytes were built from that commit.
   Anyone can TEST the claim by rebuilding that commit and running the reference builder
@@ -210,8 +211,8 @@ A conforming site publishes:
    `1000`→`x001/000`, `1234067`→`x001/x234/067`). A partial bundle `<N>.p/<W>` (`W` =
    1…255, no leading zeros) holds the first `W` entries of bundle `N`. Each entry is a
    big-endian uint16 byte length followed by the leaf's UTF-8 bytes — exactly the bytes its
-   leaf hash covers (so a leaf longer than 65,535 bytes cannot be logged; one that
-   satisfies §8 is under 2.2 KB). A log MUST serve every full bundle and, for each
+   leaf hash covers (so a leaf longer than 65,535 bytes cannot be logged, and §8 does not
+   count one as valid; one with only the members §8 names is under 2.2 KB). A log MUST serve every full bundle and, for each
    checkpoint it serves, the partial bundle of that size, at least until a newer
    checkpoint is published (the reference CLI also keeps the previous one's, for a
    verifier mid-check). Bundles MUST NOT be redirects. **Hash tiles are not served**, so
@@ -341,7 +342,7 @@ leaves) pins §9 item 4 and §10b; both the reference and the independent verifi
 reproduce it, and its generator must reproduce the committed file.
 `vectors/document/vectors.json` (13 deterministic SHA-256 cases, outcomes written from
 §10a) pins the document-integrity rule; both the reference and the independent verifier
-must reproduce every expected verdict. `vectors/policy/vectors.json` (75 cases, outcomes
+must reproduce every expected verdict. `vectors/policy/vectors.json` (83 cases, outcomes
 written by hand from §10, frozen signatures) pins the whole §10 decision, including the
 witness count, both no-downgrade rules, the withdrawal and precedence; both the reference
 and the independent verifier must give every expected decision. Further self-generated, verify-only vectors for the

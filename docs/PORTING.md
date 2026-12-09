@@ -9,7 +9,7 @@ can write a verifier in your language in an afternoon and **prove** it agrees.
 | Vectors | What they pin down | Spec |
 |---|---|---|
 | `vectors/vectors.json` | keys, signed notes, the `0xc0` hybrid signature, checkpoints, cosignatures, Merkle roots and proofs, release leaves, the trust-policy decision | `SPEC.md` §3 to §10 |
-| `vectors/policy/` | the whole §10 decision: 75 cases, expected outcomes written by hand, including witness counting, both no-downgrade rules, withdrawals and which refusal wins | §10 |
+| `vectors/policy/` | the whole §10 decision: 83 cases, expected outcomes written by hand, including witness counting, both no-downgrade rules, withdrawals and which refusal wins | §10 |
 | `vectors/tiles/` | entry-bundle paths, bundle encoding and rejects, the Merkle frontier | §9 item 4, §10b |
 | `vectors/document/` | the document integrity rule | §10a |
 | `vectors/cosignature-mldsa44/` | the ML-DSA-44 witness cosignature (C2SP, `0x06`): the key from its seed, the exact signed bytes, a line to verify | §6a |

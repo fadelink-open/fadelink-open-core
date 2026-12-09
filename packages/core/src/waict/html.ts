@@ -35,17 +35,22 @@ function attributes(tag: string): Map<string, string> {
  * "/" or ">"). One linear regex scan: a loop of `indexOf('<')` and `startsWith(…, pos)`
  * was quadratic in V8 once optimised (red team: 512 KiB of "</<</scrip" took 78 s), and
  * a page is up to 16 MiB.
+ *
+ * Case-insensitive on the text itself, never on a lower-cased copy: "İ" (U+0130) lower-cases
+ * to two code units, so indexes found in a copy were off by one for each "İ" before a
+ * script (red team). The `i` flag WITHOUT `u` folds ASCII letters only, as the HTML
+ * tokenizer does (with `u`, "ſ" and the Kelvin sign would fold to "s" and "k").
  */
-const NEXT = /<!--|<script(?=[\s>\/])|<style(?=[\s>\/])/g;
+const NEXT = /<!--|<script(?=[\s>\/])|<style(?=[\s>\/])/gi;
 
 export function inlineElements(html: string): InlineElement[] {
   const out: InlineElement[] = [];
-  const lower = html.toLowerCase();
-  const next = new RegExp(NEXT.source, 'g');
+  const next = new RegExp(NEXT.source, 'gi');
+  const closers = { script: /<\/script[\s/>]/gi, style: /<\/style[\s/>]/gi };
   let i = 0;
   while (i < html.length) {
     next.lastIndex = i;
-    const hit = next.exec(lower);
+    const hit = next.exec(html);
     if (!hit) break;
     const lt = hit.index;
     if (hit[0] === '<!--') {
@@ -53,7 +58,7 @@ export function inlineElements(html: string): InlineElement[] {
       i = end < 0 ? html.length : end + 3;
       continue;
     }
-    const kind = hit[0] === '<script' ? 'script' : 'style';
+    const kind = hit[0].toLowerCase() === '<script' ? 'script' : 'style';
     // The start tag ends at the first ">" outside a quoted attribute value.
     let j = lt + 1;
     let quote = '';
@@ -67,9 +72,9 @@ export function inlineElements(html: string): InlineElement[] {
     const tag = html.slice(lt + 1 + kind.length, j);
     const attrs = attributes(tag);
     // Raw text until the matching end tag: "</script" then whitespace, "/" or ">".
-    const closeRe = new RegExp(`</${kind}[\\s/>]`, 'g');
+    const closeRe = closers[kind];
     closeRe.lastIndex = j + 1;
-    const close = closeRe.exec(lower);
+    const close = closeRe.exec(html);
     const end = close ? close.index : html.length;
     const body = html.slice(j + 1, end);
     const type = (attrs.get('type') ?? '').trim().toLowerCase();
