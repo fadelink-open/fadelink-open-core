@@ -80,6 +80,19 @@ the extension reads the whole list, as it does on first contact.
 log, and `verify-release.ts` + the Verify extension consume all three. The
 reference server in the end-to-end test is ~40 lines.
 
+**Witnesses** can cosign from the log directory (`waict-witness.ts cosign`) or over the
+network: `waict-witness.ts serve` is a [C2SP tlog-witness](https://c2sp.org/tlog-witness)
+`add-checkpoint` endpoint that needs no copy of the log (a consistency proof is the
+evidence), and `waict-witness.ts submit` is the log's side (`docs/RUN_A_WITNESS.md`).
+
+**Withdrawal.** A site that stops publishing releases logs a **withdrawal**, WAICT's
+`emergency_opt_out` manifest listing no code, as its newest release (`waict-log.ts
+withdraw`). A verifier refuses its pages as `withdrawn` only after every other check
+passes, and only while that withdrawal is the site's newest release (an older one is
+`outdated`). It never runs a page under a withdrawal and never stops checking on its own;
+the extension offers "Stop checking this site", which is the visitor's decision (SPEC §10
+step 8).
+
 ## The hybrid signed note (algorithm id `0xc0`)
 
 A checkpoint is a C2SP signed note. In addition to the existing algorithm ids
@@ -179,8 +192,15 @@ standardisation effort (e.g. a fellowship) would carry out in the open.
    prefix tree) — all mapped in [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
 4. **Independent review / formal model — ROADMAP.** The crypto core and the
    verifier's trust-policy evaluator want attack and review by people other than
-   the author before the "checkable" claim is earned, not just self-asserted.
-5. **Adoption by a project other than the first deployer — ROADMAP.** A format in
+   the author before the "checkable" claim is earned, not just self-asserted. A
+   second implementation of the whole §10 decision exists (`scripts/independent-
+   verifier.mjs`, 71 hand-written vectors in `vectors/policy/`); it was written by the
+   same author, so it shows the spec is implementable, not that others read it alike.
+5. **Witness cosignature alignment with C2SP — ROADMAP.** The witness protocol is
+   C2SP tlog-witness. C2SP's own post-quantum witness cosignature (ML-DSA-44 over a
+   subtree statement, editor's copy read 2026-12-09) differs from `0xc4`; adopt it, or
+   make the case for a hybrid alongside it.
+6. **Adoption by a project other than the first deployer — ROADMAP.** A format in
    a working group and running in more than one place is a protocol; a format in
    one repo is a feature.
 

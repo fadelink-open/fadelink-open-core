@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.16.0-draft)
+# Security review — FadeLink Open Core (v0.17.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -12,8 +12,9 @@ cloud subagent was launched** — the local models stood in for it. None of this
 independent third-party cryptographic audit the project still needs (that is the
 fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). Local models and a SAST tool
 are a cheap extra sweep, **not** an audit, and "ran a local red-team" must never become
-"passed a red-team" in the README or LOI. Dated 2026-12-08, against the `waict-wg`
-drafts at upstream commit `174a2d5`.
+"passed a red-team" in the README or LOI. First dated 2026-12-08; updated 2026-12-09
+for v0.17.0. Against the `waict-wg` drafts at upstream commit `174a2d5` (still the latest
+on 2026-12-09).
 
 ## Threat model
 
@@ -27,8 +28,11 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **407 tests**, including: an equivalence property test of incremental vs whole-log
-  verification, entry-bundle/frontier vectors that the independent verifier reproduces;
+- **526 tests** (v0.17.0; 407 at v0.15.0), including: 71 hand-written §10 decision
+  vectors that the reference and a second, independent implementation both satisfy;
+  the C2SP tlog-witness status rules and a witness over real HTTP; the withdrawal rules
+  on both verification paths; an equivalence property test of incremental vs whole-log
+  verification (generating withdrawals since v0.17), entry-bundle/frontier vectors that the independent verifier reproduces;
   WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
   rejected); the conformance vectors + from-scratch independent verifier; an
@@ -52,13 +56,16 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   See the two triage sections below.
 - **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo: 6 results,
   **0 real defects** after triage (see "CodeQL"). 
-- **Real-browser harness** (`npm run test:browser`, v0.13.0; 26 checks since v0.16.0): the
+- **Real-browser harness** (`npm run test:browser`, v0.13.0; 30 checks since v0.17.0): the
   built extension in headless Firefox 140.7 ESR, repeated runs; one-off negative controls
   for F2 (header cancel disabled → the worker registers), for B3 (the v0.13.0 extension
   fails the three new frame/worker checks), for the log-scaling checks (the v0.14.0
   extension fails all three) and for WebAssembly / dynamic `import()` / module workers
   (each fails with its guard disabled), for the far-behind cap and the v0.14 anchor
-  upgrade (each fails with its guard disabled); and an in-harness fresh-profile control for B2.
+  upgrade (each fails with its guard disabled), for the withdrawal (without the newest-only
+  rule exactly the replay check fails, 28/29; without step 8 both withdrawal checks fail,
+  27/29); and an in-harness fresh-profile control for B2. Since v0.17 it also opens the
+  built Tamper Lab from `file://` and checks every card's verdict.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
   since v0.15.0) — see *Log scaling*.
 - **Clean-container CI run** (`npm run ci:local`, v0.15.0): the workflow's five `run:`
@@ -195,8 +202,8 @@ per-origin map); CI on GitHub; an independent review; external interoperability 
 
 | Item | Now |
 |---|---|
-| Two paths not shown in a browser | the far-behind fallback and the v0.14 anchor upgrade are Firefox checks (26 in all), each failing with its guard removed |
-| A demo for people who will not install an extension | the Tamper Lab (`site/lab`): 13 attacks through the real `evaluate()` and the extension's document/file checks, on a log built at page-build time with fresh hybrid keys; `tests/tamperLab.test.ts` pins every card's verdict. Its page CSP forbids every network request |
+| Two paths not shown in a browser | the far-behind fallback and the v0.14 anchor upgrade are Firefox checks (26 at v0.16), each failing with its guard removed |
+| A demo for people who will not install an extension | the Tamper Lab (`site/lab`): 16 attacks since v0.17 (13 at v0.16) through the real `evaluate()` and the extension's document/file checks, on a log built at page-build time with fresh hybrid keys; `tests/tamperLab.test.ts` pins every card's verdict. Its page CSP forbids every network request |
 | Showing which signature half failed | `hybridSignatureHalves()`, diagnostic only, tested to agree with `verifyHybrid()` on valid, Ed25519-corrupted, ML-DSA-corrupted and truncated signatures |
 | Ways for others to take part | `BREAK_IT.md` (scope, private reporting, credit, a good-faith promise the owner should confirm), `docs/RUN_A_WITNESS.md`, `docs/PORTING.md`, issue templates, `ROADMAP.md` |
 | Publishing hygiene | `npm run preflight`: home paths, non-placeholder addresses, stray private keys, secret-looking files, unfilled markers, session trailers in history, MANIFEST integrity. Today it blocks on exactly one thing: the session trailers, which wait for the owner's history rewrite |
@@ -204,6 +211,24 @@ per-origin map); CI on GitHub; an independent review; external interoperability 
 The Tamper Lab demonstrates decisions, not enforcement: it runs the same decision code as
 the extension, but nothing in a web page can stop another page's scripts. It says so on
 the page.
+
+## Withdrawal, network witnesses, §10 written twice (v0.17.0)
+
+| Item | What was done | Evidence |
+|---|---|---|
+| A site's public withdrawal (WAICT's opt-out manifest) | SPEC §10 step 8, in the decision both verification paths share: judged only after steps 0–7 pass, so a withdrawal that is forged, unlogged, unsigned, unwitnessed, stale, rolled back or forked is refused by those steps first; honoured only as the site's own newest current release (a `generic` one, or one listing code, is `bad_manifest`; a replayed older one is `outdated`, so it cannot even show the withdrawal notice); and even then a refusal, `withdrawn`. No document is accepted under it (§10a). The extension never stops checking by itself: its popup offers "Stop checking this site", and the person decides. A withdrawal revokes nothing before it | `tests/withdrawal.test.ts` (12), 12 policy vectors, the equivalence property test, the CLI end to end, 3 Firefox checks with guard-removal controls, 3 Tamper Lab cards |
+| Witnesses over the network | C2SP tlog-witness `add-checkpoint` (`witnessProtocol.ts`, `waict-witness.ts serve`/`submit`): every status rule; the old-size check and the new state are one step under the state lock, written durably before the answer; a composite-trusted log needs a composite signature | `tests/witnessProtocol.test.ts` (13): each rule, a forked log refused over HTTP with nothing merged; removing the composite rule, the consistency check or the 409 check each fails tests |
+| The §10 decision, written twice | `scripts/independent-verifier.mjs` `evaluatePolicy` (no core imports) against 71 hand-written cases; eight SPEC clarifications it forced (`vectors/policy/PROVENANCE.md`) | both implementations pass all 71 and the 13 older policy vectors; seven deliberate mistakes in the second implementation are each caught |
+| A build break in the Tamper Lab | `String.replace` with the bundled script as a replacement string: `$&` in minified code re-inserted the template marker, and the build stopped (the script would also have missed its CSP hash). Replacer functions, and an assertion that the script is inserted byte for byte | a test that builds the real page and checks its one script against the CSP hash (fails without the fix); Firefox opens the built page from `file://` |
+| A busy checkpoint | `submit` posted every cosignature; at about a dozen post-quantum witnesses the request would pass a witness's 64 KiB limit. It now sends only the log's own signature lines | a test with 16 post-quantum cosignatures (fails without the fix) |
+
+**Limits of these items.** The network witness has no authentication or rate limit of
+its own: run it behind a reverse proxy that adds them. The most a client can make it do is
+cosign the log's real, consistent checkpoints, which is its job. `0xc4` witness
+cosignatures predate C2SP's post-quantum witness cosignature (ML-DSA-44 over a subtree
+statement, editor's copy read 2026-12-09) and differ from it; alignment is on the roadmap.
+One person wrote both §10 implementations, so their agreement shows the spec is complete
+enough to implement, not that two teams read it the same way.
 
 ## Documented gaps — NOT fixed here (by design)
 
@@ -234,8 +259,8 @@ the page.
   (`event_handler_hashes`/`eval_hashes`/`wasm_hashes`/`inline_url_hashes`/`style_attr_hashes`):
   they are parsed and validated (v0.13.0) but the extension does not act on them, so a page that depends on them
   **breaks (is refused) rather than running** — a feature-coverage gap, not a security
-  hole. Genuinely unimplemented: the integrity-layer tombstone *manifest* (left alone until
-  the private disclosure lands). **`max-age` persistence is superseded, not missing:** an
+  hole. WAICT's opt-out manifest (`emergency_opt_out`) is implemented as a **withdrawal**
+  (v0.17; see *Withdrawal, network witnesses, §10 written twice*). **`max-age` persistence is superseded, not missing:** an
   enrolled site is pinned until the user unenrols it — a page that drops the header is
   refused (`no_policy`) — which is stronger than WAICT's time-bounded `max-age`. Discovering
   WAICT on sites that are *not* enrolled is out of scope, because the trust anchors (log

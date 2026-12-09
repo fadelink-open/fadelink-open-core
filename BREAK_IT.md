@@ -5,9 +5,9 @@ Firefox runs that site's code only if the exact bytes are in a public, append-on
 post-quantum-signed, witnessed log.** If you can make that false, we want to know, and
 we will put your name on the fix.
 
-Start in the browser: the **Tamper Lab** (`npm run build:lab`, then open
-`dist/lab/index.html`; also the project's web page once it is published) runs 13 attacks
-through the real verifier and has a free-play editor for the bytes the server sends.
+Start in the browser: the **Tamper Lab** (https://fadelink-open.github.io/fadelink-open-core/, or offline: `npm run lab`
+and open the `file://` link it prints) runs 16 attacks through the real verifier and has a
+free-play editor for the bytes the server sends.
 Everything that passes there and should not is a lead.
 
 ## What counts as a break
@@ -15,7 +15,7 @@ Everything that passes there and should not is a lead.
 1. **Code runs that the release does not list.** On an enrolled origin, in Firefox with
    the extension: any script, inline script, event handler, worker, module, frame,
    WebAssembly, service worker or other code that runs although its bytes are not in the
-   logged release. The real-browser harness (`npm run test:browser`, 26 checks) is the
+   logged release. The real-browser harness (`npm run test:browser`, 30 checks) is the
    place to reproduce it.
 2. **A checkpoint is accepted that should not be.** Not signed by the trusted log key; a
    hybrid (`0xc0`) signature with either half invalid; a classical-only signature where a
@@ -25,6 +25,11 @@ Everything that passes there and should not is a lead.
    smaller, forked, or with a changed entry, including through entry bundles (SPEC §10b).
 4. **A release is accepted that should not be**: a manifest no log entry for that origin
    commits to, a revoked release, or one older than the site's newest two.
+   **Or a withdrawal is misused:** a page runs under one; one that is forged, unlogged,
+   unwitnessed, `generic`, lists code or is not the site's newest is reported as
+   `withdrawn`; or the verifier stops checking a site without the person choosing to.
+   **Or a network witness** (`waict-witness.ts serve`) cosigns a checkpoint that does not
+   extend the one it last cosigned.
 5. **Two implementations disagree** on a conformance vector: this core, the independent
    verifier (`scripts/independent-verifier.mjs`) or your own port (`docs/PORTING.md`).
 6. **Unbounded work from bounded input**: a crash, hang or memory blow-up past the limits

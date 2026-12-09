@@ -38,13 +38,13 @@ The open core was clearly implemented from the integrity draft; the match is nea
 | Manifest URL | `/.well-known/waict/manifests/<id>`, `<id> = base64url(SHA-256(body))` truncated to **22 chars**, response MUST be immutable | `/.well-known/waict/m/<id>`, same 22-char id (`manifestUrlId`) | **same scheme** (path segment `m` vs `manifests` — cosmetic) |
 | Manifest response | content-type `application/waict-integrity-manifest`; body = `manifest ⏎ transparency_proof`; proof = `base64urlnopad(WaictInclusionProof)`; reject if < 2 newlines / bad UTF-8 / bad JSON | line 0 = manifest JSON, line 1 = base64url inclusion bundle, trailing `⏎`, ≥ 3 lines | **same shape** (field names of the proof bundle differ) |
 | Manifest hashes | `url_hashes` (dict URL→hash) + `wasm_hashes`, `fallback_hashes`, `inline_js_hashes`, `eval_hashes`, … — all **SHA-256, base64urlnopad** | `url_hashes` keyed by served path (SHA-256, base64url) | **same** (open core implements `url_hashes` and `fallback_hashes`, and enforces the navigated **document** as WAICT's active `mode-document` category — SPEC §10a. Every WAICT field is parsed and validated and unknown top-level fields are ignored, as WAICT requires; the eval/wasm/event-handler/style-attr/inline-url families are not acted on, so what they would allow stays refused. Absolute-URL keys in `url_hashes` are refused — the verifier is path-only) |
-| Unenrol / disable | `emergency_opt_out = true` → **tombstone** manifest (unenrols the whole origin) | `revoke` leaf (revokes **one release**, not the origin) | **differs** — the open core has **no origin-level unenrol** (gap) |
+| Unenrol / disable | `emergency_opt_out = true` → **tombstone** manifest (unenrols the whole origin) | the same manifest field, as a **withdrawal** logged as the site's newest release (v0.17, SPEC §10 step 8); a `revoke` leaf still revokes one release | **differs in effect** — the open core refuses a withdrawn site's pages (`withdrawn`); the visitor, not the verifier, decides whether to stop checking |
 | Persistence vs algorithm no-downgrade | WAICT persists the **enforcement mode** HSTS-style (`max-age`, `preload`) so a stale client keeps checking | the open core's no-downgrade rule is about **signature algorithms** (a trusted hybrid key MUST NOT accept a bare Ed25519 line) | **differs** — different properties, not equivalent; the extension's persistence of `max-age` is not asserted here |
 
 **Net:** on the integrity layer, converging to WAICT is small and mechanical —
 rename one path segment, widen `mode-*` to the full category list, add the
-inline/eval/wasm hash families, and adopt the tombstone opt-out. No cryptographic
-change. These are roadmap items, not done here (no wire changes this round).
+inline/eval/wasm hash families. The opt-out field is adopted (v0.17, as a withdrawal; see
+the row above). No cryptographic change. The rest are roadmap items.
 
 ## Layer 2 — Transparency (the log): structural divergence
 
@@ -62,7 +62,7 @@ familiar, but they are not interoperable as-is.
 | Client trust | client MAY choose the set of cosigner keys it trusts | trust policy: trusted log + witness keys, `minWitnesses`, `maxCosignatureAgeSeconds` | **same** (the open core's policy is a concrete instance) |
 | Log API | `/append`, `/upload-cosignature/<N>`, batched tree events, a Static-CT-style asset-host endpoint | `<logPath>/checkpoint`, `<logPath>/entries` | **differs** |
 | Enforcement signalling | **Current:** folded into `Integrity-Policy-WAICT-v1` — the integrity draft (last modified 2026-09-28) carries `preload` and `report-to` and solicits the `Sec-CH-WAICT` client hint. An older `Sec-WAICT-v1-Enforce` header in `waict-signalling.md` has not been touched since 2025-12-15 and appears **superseded**. | folded into `Integrity-Policy-WAICT-v1` | **same** (matches the current integrity-draft signalling) |
-| Failure reasons | `manifest_unavailable`, `no_transparency_proof`, `invalid_transparency_proof`, `untrusted_transparency_proof`, `missing_from_manifest`, `no_manifest_match` | `log_signature`, `witness`, `log_mismatch`, `rolled_back`, `forked`, `bad_manifest`, `not_logged`, `revoked`, `outdated` | **differs** (open core's taxonomy is finer; partially mappable) |
+| Failure reasons | `manifest_unavailable`, `no_transparency_proof`, `invalid_transparency_proof`, `untrusted_transparency_proof`, `missing_from_manifest`, `no_manifest_match` | `bad_policy`, `bad_checkpoint`, `log_signature`, `witness`, `log_mismatch`, `rolled_back`, `forked`, `bad_manifest`, `not_logged`, `revoked`, `outdated`, `withdrawn` | **differs** (open core's taxonomy is finer; partially mappable) |
 
 **Net:** the open core's RFC-6962 log is a *different* transparency substrate from
 WAICT's domain-keyed prefix tree. Converging means either porting the open core's

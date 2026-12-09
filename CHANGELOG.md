@@ -4,6 +4,52 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.17.0-draft
+A site can withdraw, witnesses work over the network, and the verify decision is written
+twice.
+- **Withdrawal** (WAICT's `emergency_opt_out` manifest; SPEC v0.5-draft §8, §10 step 8).
+  `waict-log.ts withdraw` logs, as the site's newest release, a manifest that lists no
+  code. A verifier judges it only after every other check passes, and only as the site's
+  own newest current release: one logged as `generic`, or one that lists code, is
+  `bad_manifest`; one replayed after the site logged a newer release is `outdated`. Even
+  then it is a refusal, `withdrawn`, never an acceptance: no page runs, and the verifier
+  never stops checking on its own. The extension shows its own notice, and its popup
+  offers "Stop checking this site", which is the visitor's decision. A withdrawal does not
+  revoke the releases before it. The whole-log and incremental paths share the decision,
+  and the equivalence property test now generates withdrawals.
+- **Witnesses over the network** (C2SP tlog-witness, editor's copy read 2026-12-09).
+  `waict-witness.ts serve` answers `add-checkpoint` with a cosignature, or with 400 / 403
+  / 404 / 409 / 422 as the spec says, and records what it signed durably before it
+  answers; `GET <hex sha256(origin)>/checkpoint` serves the latest. `submit` is the log's
+  side: it learns the witness's size from its 409, sends a consistency proof, verifies
+  the answer and merges it. The rules live in the core (`witnessProtocol.ts`), pure. A
+  composite-trusted log needs a composite signature here too.
+- **§10 written twice.** `scripts/independent-verifier.mjs` now decides the whole policy
+  (`evaluatePolicy`, no core imports). New `vectors/policy/` (71 cases, outcomes written
+  by hand; the generator refuses to write unless the reference agrees). Seven deliberate
+  mistakes in the second implementation are each caught. Writing it found SPEC silent or
+  vaguer than the reference on eight points, now stated in SPEC v0.5-draft: malformed
+  entries, what a valid leaf is, the *first* matching leaf (what keeps a revocation
+  permanent), revocations from anywhere in the log for step 7, checkpoint grammar and
+  canonical base64, key names in bytes, which key algorithms count where, and 43-character
+  manifest hashes. **Reference changes:** a malformed entry is now reported before the
+  manifest is judged (still `log_mismatch`); key names are limited to 256 *bytes*, as SPEC
+  always said.
+- **Tamper Lab:** 16 attacks (a *Withdrawal* group: a forged, a replayed and a real one).
+  The README links the hosted page; `npm run lab` builds it and prints a `file://` link.
+  Fixed a build break: the bundled script was inserted with `String.replace` as a
+  replacement *string*, where `$&` means "the matched text", and this version's minified
+  code contained one. A test now builds the real page and checks its script against the
+  CSP hash, and the Firefox harness opens it from disk and checks every card.
+- **Fixes:** `submit` sends only the log's own signature lines (other post-quantum
+  cosignatures would have exceeded a witness's 64 KiB limit at about a dozen witnesses).
+- **Publishing:** repository URLs in `package.json` and `CITATION.cff`; the Lab is first
+  published as a prebuilt page, and `pages.yml` is manual until CI has run on GitHub.
+- **Tests 423 → 526.** **Browser checks 26 → 30:** a withdrawal is
+  refused as `withdrawn` with its notice; a replayed one is `outdated`; the release that
+  replaced it runs; the Tamper Lab from `file://`. Removing the newest-only rule fails
+  exactly the replay check; removing step 8 fails both withdrawal checks.
+
 ## v0.16.0-draft
 Ready to launch: a demo anyone can run, and ways for others to take part.
 - **Tamper Lab** (`site/lab`, `npm run build:lab`, published by `.github/workflows/pages.yml`):
