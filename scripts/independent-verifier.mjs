@@ -179,3 +179,67 @@ export function verifyOwnLogCosigHybrid(line, key, checkpointText) {
       && ml_dsa65.verify(key.pub.slice(ED_PUB, ED_PUB + MLDSA65_PUB), mldsaExternalOwnCosign(msg), mldsaSig);
   } catch { return false; }
 }
+
+// --- Entry bundles (SPEC §9 item 4) and the frontier (§10b) ---
+// Written from SPEC.md alone; imports nothing from packages/core. The frontier is derived
+// here from its DEFINITION (one perfect subtree per set bit of the size, largest first),
+// not by the reference's incremental merging.
+export function tileIndexPath(n) {
+  if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('tile index');
+  const groups = [];
+  let rest = n;
+  do {
+    groups.unshift(String(rest % 1000).padStart(3, '0'));
+    rest = Math.floor(rest / 1000);
+  } while (rest > 0);
+  return groups.map((g, i) => (i === groups.length - 1 ? g : `x${g}`)).join('/');
+}
+
+export function entryBundlePath(index, width) {
+  if (width !== undefined && !(Number.isInteger(width) && width >= 1 && width <= 255)) throw new RangeError('width');
+  return `tile/entries/${tileIndexPath(index)}${width === undefined ? '' : `.p/${width}`}`;
+}
+
+export function bundlesFor(from, size) {
+  const out = [];
+  if (from === size) return out;
+  const first = Math.floor(from / 256);
+  const last = Math.floor((size - 1) / 256);
+  for (let k = first; k <= last; k++) {
+    const width = k === last && size % 256 !== 0 ? size % 256 : undefined;
+    out.push(entryBundlePath(k, width));
+  }
+  return out;
+}
+
+export function parseEntryBundle(bytes, count) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = [];
+  let at = 0;
+  for (let i = 0; i < count; i++) {
+    if (at + 2 > bytes.length) throw new Error('truncated length');
+    const n = view.getUint16(at, false);
+    if (at + 2 + n > bytes.length) throw new Error('truncated entry');
+    out.push(bytes.slice(at + 2, at + 2 + n));
+    at += 2 + n;
+  }
+  if (at !== bytes.length) throw new Error('trailing bytes');
+  return out;
+}
+
+export function frontierOf(leafHashes) {
+  const out = [];
+  let start = 0;
+  for (let bit = 2 ** 52; bit >= 1; bit /= 2) {
+    if (Math.floor(leafHashes.length / bit) % 2 === 1) {
+      out.push(rootHash(leafHashes.slice(start, start + bit)));
+      start += bit;
+    }
+  }
+  return out;
+}
+
+export function frontierRoot(frontier) {
+  if (frontier.length === 0) return sha256(new Uint8Array(0));
+  return frontier.slice(0, -1).reduceRight((acc, h) => nodeHash(h, acc), frontier[frontier.length - 1]);
+}

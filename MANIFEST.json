@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "bddf5d1f104d043ee1b19900182c6210bd63d0ab996d22419fd7dd4d901c3aa1"
+      "sha256": "916669458a95bb08fa0b9a9e839437cdf82949e0dbe8dadbb0cf2cf7666c9afd"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -78,7 +78,7 @@
     },
     {
       "path": "packages/core/src/waict/index.ts",
-      "sha256": "db91926014fae8fa42f68397bc1e41ed234218f7d3e86db2f1928eaef32f46aa"
+      "sha256": "ec511268be6cd388429b3bf4b41a5fa230d5290bc76b333831803c11455498f9"
     },
     {
       "path": "packages/core/src/waict/inline.ts",
@@ -94,7 +94,7 @@
     },
     {
       "path": "packages/core/src/waict/merkle.ts",
-      "sha256": "9271fe2672b83376fc763554d693767fd8a83b9595a7bd40e0b05eb29d1d94cb"
+      "sha256": "6d5360a36303b7fd5607f24c103ea5fa52ab21dab04eae497d1bcdfca55546f5"
     },
     {
       "path": "packages/core/src/waict/mpt.ts",
@@ -106,7 +106,7 @@
     },
     {
       "path": "packages/core/src/waict/policy.ts",
-      "sha256": "1cfd1bb0e135ae0a21216daec85ed21918c916a079334161c34c68e0ade0af11"
+      "sha256": "8f57bb34c0721c50aec0e26ab20ecdb9c7657b90d8f3e65f15f2128090c0a1ff"
     },
     {
       "path": "packages/core/src/waict/trusted.ts",
@@ -118,7 +118,7 @@
     },
     {
       "path": "packages/core/src/waict/wellknown.ts",
-      "sha256": "a09c74f76265d21b098b619aa8afe486b39271f5eff5693e0f82461597e83db7"
+      "sha256": "8720f4f66b146fe00215392d4235346d4b144f03930d9f2d92b6eb744d5a9193"
     },
     {
       "path": "packages/core/src/workspace/canonical.ts",
@@ -134,7 +134,7 @@
     },
     {
       "path": "scripts/independent-verifier.mjs",
-      "sha256": "41e0bb275a17d186264f56afb3c11e2366f7a8709f92f8c41de36ec2c64757ca"
+      "sha256": "53d5f2fde98a0d659e07217a40e99f0e248186ba0d3d773eff860d1c0747bf72"
     },
     {
       "path": "scripts/verify-release.ts",
@@ -142,7 +142,7 @@
     },
     {
       "path": "scripts/waict-log.ts",
-      "sha256": "8e7195fa6eca687258892e334d1335c3849d7482e7a67cc957632dede544b3a1"
+      "sha256": "0ae473a26e40408365ec3a086206c876c7fa007219ca4da78f63abcc6de2d3db"
     },
     {
       "path": "scripts/waict-manifest.ts",
@@ -178,7 +178,7 @@
     },
     {
       "path": "tests/logUrl.test.ts",
-      "sha256": "c151f0747054acebfca0aea97b8444ccd0ac47accc282ee3d485ac9b2cd29806"
+      "sha256": "b58d11f9b41af26b9285830f4319ade12d15ef8de5f81301da9eece1d984d39c"
     },
     {
       "path": "tests/manifestCoverage.test.ts",
@@ -326,7 +326,7 @@
     },
     {
       "path": "packages/core/src/waict/limits.ts",
-      "sha256": "5c80190572c84348bee86c38135f28c541a3a7bccfb41d28d2cf43f79aace7be"
+      "sha256": "cb7bf63ee2c001aedc72a8ab98a24a5363ff4aadc770d22a8282c4c82550ede3"
     },
     {
       "path": "tests/limits.test.ts",
@@ -342,11 +342,11 @@
     },
     {
       "path": "scripts/bench-evaluate.ts",
-      "sha256": "4108b17647f238bd6a814c74b023dccdfcac641fce303443f0591e754b69a14e"
+      "sha256": "dd1789856a8f75371504deab03b459c0167f5dda81d2c47b219eb9ee9b4d18f1"
     },
     {
       "path": "tests/browser/firefox-extension.ts",
-      "sha256": "39ac4bfe2babdb4dafca9c6944faee7f47a9f0be2a61ab555d67a9709c368ed2"
+      "sha256": "06baecb1279e19cb065fb6ad106915ea7f964621d8986c36b92af48a291b7a77"
     },
     {
       "path": "tests/witnessPolicy.test.ts",
@@ -354,15 +354,39 @@
     },
     {
       "path": "scripts/lib/logFiles.ts",
-      "sha256": "d33ff7e1fcd8448650fa46f21ea791bf32c571c5e20d6ae15a6ca7fee616ca45"
+      "sha256": "db0ca3472fe158cf402e831352adad65fa3c2a273f37858c9632054c22fefd21"
     },
     {
       "path": "tests/logCrashSafety.test.ts",
-      "sha256": "0b687cbfb9c180ae990eafecd0650617ce654a3bfe4d3dac8b0d44e16ca15caf"
+      "sha256": "1a52638117e7e660e3ac6b9b98c956f8e20116edc47b0b7dfcbe3f8f8a18dc89"
     },
     {
       "path": "tests/manifestBuilder.test.ts",
       "sha256": "6a491ebc7bab2c08d0af7d0453689911f1a7bece7aaaab84188f111cecc80176"
+    },
+    {
+      "path": "packages/core/src/waict/tiles.ts",
+      "sha256": "1ebd9b16f6a0cc037323aa008025eb080262226f223cf29f69ed2efd14bb5498"
+    },
+    {
+      "path": "scripts/gen-tile-vectors.ts",
+      "sha256": "06a65b64b60531004187a7cb893013b4454161acb84baefdd81d720809d73304"
+    },
+    {
+      "path": "tests/logTiles.test.ts",
+      "sha256": "b555573830030c053cc2b7ebfb488b1797541eb85699eee4dcb1a8d32e16ec05"
+    },
+    {
+      "path": "tests/incrementalPolicy.test.ts",
+      "sha256": "35aa01a0b6b3132c33531642630a9b4c4fd5513caed820007b1acedb03c20ebc"
+    },
+    {
+      "path": "tests/tileVectors.test.ts",
+      "sha256": "1787967dc52c5d8c3791ce604334c299938e126b745173329463afd70acc29db"
+    },
+    {
+      "path": "vectors/tiles/vectors.json",
+      "sha256": "f26b4ae7b53fefda0be14e4ccf902273a354130ee9646598ab328a4f84389df3"
     }
   ]
 }

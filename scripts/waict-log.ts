@@ -16,27 +16,36 @@
  *       A release with a known flaw: a revocation leaf, after which Verify refuses it.
  *
  *   node --import tsx scripts/waict-log.ts recover --key <file> [--log transparency/log]
- *       After a crash between the two writes of an append: re-sign the checkpoint so it
- *       covers every entry again (an append does the same automatically).
+ *       After a crash between the writes of an append: re-sign the checkpoint so it
+ *       covers every entry again (an append does the same automatically); also rewrites
+ *       any entry bundle that is missing or wrong.
  *
- * The log directory holds `entries.json` (every leaf, in order) and `checkpoint`
- * (the latest signed checkpoint, with whatever cosignatures it has gathered).
+ * The log directory holds `entries.json` (every leaf, in order), `checkpoint` (the latest
+ * signed checkpoint, with whatever cosignatures it has gathered), and `tile/entries/…`:
+ * the same entries as ENTRY BUNDLES in the C2SP tlog-tiles layout (SPEC §9 item 4), so a
+ * returning verifier reads only what is new. Serve the directory as-is at the log path.
  * Appending replaces the checkpoint: cosignatures are for one tree only.
  *
  * Every write holds the log directory's lock (`.lock`; witnesses take it too), and each
- * file is replaced atomically, `entries.json` FIRST, then `checkpoint`. A crash between
- * the two leaves more entries than the checkpoint covers: verifiers refuse that log
- * (`log_mismatch`, fail-closed) until the next append or `recover` re-signs it. A
- * checkpoint covering MORE entries than exist, or a different first N, is corruption:
- * nothing is written.
+ * file is replaced atomically, in this order: `entries.json`, then the bundles, then
+ * `checkpoint`, and only then are partial bundles no checkpoint names any more removed
+ * (the one for the previous checkpoint is kept, for a verifier mid-check). A crash before
+ * the checkpoint leaves more entries than it covers: verifiers refuse that log
+ * (`log_mismatch`, fail-closed) until the next append or `recover` re-signs it; the old
+ * checkpoint's bundles are all still there. A checkpoint covering MORE entries than
+ * exist, or a different first N, is corruption: nothing is written. `recover` also
+ * rewrites any bundle that is missing or wrong.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { CliFailure, failpoint, withLock, writeAtomic } from './lib/logFiles';
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   ALG_ED25519,
   ALG_HYBRID_ED25519_MLDSA65,
+  TILE_WIDTH,
+  encodeEntryBundle,
+  entryBundlePath,
   formatCheckpoint,
   formatPrivateKey,
   bytesEqual,
@@ -91,14 +100,61 @@ function checkLog(dir: string, entries: string[]): { status: 'ok' | 'behind'; si
   return { status: cp.size < entries.length ? 'behind' : 'ok', signedSize: cp.size };
 }
 
-/** Under the lock: entries first, then the checkpoint that covers them. */
-function writeLog(dir: string, keyFile: string, entries: string[]): string {
+/** The entry bundles for these entries: every full one, and the partial one for their size. */
+function bundleFiles(entries: string[]): { path: string; bytes: Uint8Array }[] {
+  const raw = entries.map(utf8ToBytes);
+  const out: { path: string; bytes: Uint8Array }[] = [];
+  for (let k = 0; k * TILE_WIDTH < raw.length; k++) {
+    const part = raw.slice(k * TILE_WIDTH, (k + 1) * TILE_WIDTH);
+    out.push({ path: entryBundlePath(k, part.length === TILE_WIDTH ? undefined : part.length), bytes: encodeEntryBundle(part) });
+  }
+  return out;
+}
+
+/** Write each bundle that is missing or differs (atomically); returns how many were written. */
+function writeBundles(dir: string, entries: string[]): number {
+  let written = 0;
+  for (const b of bundleFiles(entries)) {
+    const file = join(dir, b.path);
+    if (existsSync(file) && Buffer.compare(readFileSync(file), Buffer.from(b.bytes)) === 0) continue;
+    mkdirSync(dirname(file), { recursive: true });
+    writeAtomic(file, b.bytes);
+    written++;
+  }
+  return written;
+}
+
+/** Remove partial bundles for sizes no checkpoint names any more — all but those for `keep`. */
+function pruneBundles(dir: string, keep: number[]): void {
+  const kept = new Set(keep.filter((s) => s % TILE_WIDTH !== 0).map((s) => entryBundlePath(Math.floor(s / TILE_WIDTH), s % TILE_WIDTH)));
+  const walk = (rel: string) => {
+    for (const name of readdirSync(join(dir, rel))) {
+      const r = `${rel}/${name}`;
+      if (lstatSync(join(dir, r)).isDirectory()) {
+        walk(r);
+        if (name.endsWith('.p') && readdirSync(join(dir, r)).length === 0) rmdirSync(join(dir, r));
+      } else if (rel.endsWith('.p') && !kept.has(r)) {
+        unlinkSync(join(dir, r));
+      }
+    }
+  };
+  if (existsSync(join(dir, 'tile', 'entries'))) walk('tile/entries');
+}
+
+/**
+ * Under the lock: entries, then the bundles, then the checkpoint that covers them; then
+ * the partial bundles of sizes no checkpoint names (all but this one and `previousSize`).
+ */
+function writeLog(dir: string, keyFile: string, entries: string[], previousSize: number): string {
   const signer = parsePrivateKey(readFileSync(keyFile, 'utf8'));
   const body = formatCheckpoint({ origin: signer.name, size: entries.length, root: rootHash(entries.map(leafHashOf)) });
   const note = signNote(body, [signer]);
   writeAtomic(join(dir, 'entries.json'), `${JSON.stringify(entries, null, 1)}\n`);
   failpoint('log-after-entries');
+  writeBundles(dir, entries);
+  failpoint('log-after-bundles');
   writeAtomic(join(dir, 'checkpoint'), note);
+  pruneBundles(dir, [entries.length, previousSize]);
   return note;
 }
 
@@ -153,7 +209,7 @@ if (cmd === 'new-key') {
       if (status === 'behind') console.log(`recovering: ${entries.length} entries, but the checkpoint covers ${signedSize} — a previous run stopped between its two writes; this checkpoint covers them all.`);
       if (cmd === 'append' && entries.includes(leaf)) throw new CliFailure('this release is already logged');
       entries.push(leaf);
-      writeLog(dir, keyFile, entries);
+      writeLog(dir, keyFile, entries, signedSize);
       return entries.length;
     });
     console.log(`${cmd === 'append' ? 'logged' : 'revoked'}: leaf ${size - 1}, ${stamp.release} (${stamp.commit?.slice(0, 12)}), manifest ${hashB64u(utf8ToBytes(manifest))}`);
@@ -169,8 +225,12 @@ if (cmd === 'new-key') {
     withLock(join(dir, '.lock'), () => {
       const entries = readLog(dir);
       const { status, signedSize } = checkLog(dir, entries);
-      if (status === 'ok') return console.log(`consistent: the checkpoint covers all ${entries.length} entries. Nothing to do.`);
-      writeLog(dir, keyFile, entries);
+      if (status === 'ok') {
+        const repaired = writeBundles(dir, entries);
+        if (repaired) return console.log(`repaired: rewrote ${repaired} entry bundle(s) that were missing or wrong. The checkpoint was already whole.`);
+        return console.log(`consistent: the checkpoint covers all ${entries.length} entries, and every entry bundle is there. Nothing to do.`);
+      }
+      writeLog(dir, keyFile, entries, signedSize);
       console.log(`recovered: re-signed the checkpoint from ${signedSize} to ${entries.length} entries — now have the witnesses cosign it.`);
     });
   } catch (err) {

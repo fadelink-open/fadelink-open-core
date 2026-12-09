@@ -89,6 +89,9 @@ const liveLog = (): LogView => ({
   manifestText: readFileSync(join(build, 'waict', 'manifest.json'), 'utf8').trim(),
 });
 let pinned: LogView | null = null;
+let entriesHits = 0; // reads of the WHOLE entry list (first contact)
+const bundleHits: string[] = []; // entry bundles read (a returning visitor, SPEC §10b)
+const bundleOverrides: Record<string, Buffer> = {};
 const otherHits: string[] = [];
 let siteWorkerHits = 0; // requests for /bg-worker.js that REACHED the enrolled site's server
 let controlWorkerHeader: string | undefined; // the Service-Worker header Firefox sent on the control origin
@@ -124,7 +127,18 @@ const siteServer = createServer((req, res) => {
     send(200, buf, { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': headerOverride ?? waictHeaderValue(id) });
   if (url === `${MANIFEST_PREFIX}${id}`) return send(200, body, { 'content-type': 'text/plain' });
   if (url === `${DEFAULT_LOG_PATH}/checkpoint`) return send(200, L.checkpoint);
-  if (url === `${DEFAULT_LOG_PATH}/entries`) return send(200, L.entries);
+  if (url === `${DEFAULT_LOG_PATH}/entries`) {
+    entriesHits++;
+    return send(200, L.entries);
+  }
+  if (url.startsWith(`${DEFAULT_LOG_PATH}/tile/entries/`)) {
+    const rel = url.slice(DEFAULT_LOG_PATH.length + 1);
+    bundleHits.push(rel);
+    if (rel in bundleOverrides) return send(200, bundleOverrides[rel]!);
+    const f = join(logDir, rel);
+    if (!f.startsWith(logDir) || !existsSync(f)) return send(404, 'not found');
+    return send(200, readFileSync(f), { 'content-type': 'application/octet-stream' });
+  }
   if (url === '/bg-worker.js') siteWorkerHits++;
   if (url === '/') return page(docOverride ?? readFileSync(join(site, 'index.html')));
   if (url in fileOverrides) return send(200, fileOverrides[url]!, { 'content-type': TYPES[extname(url)] ?? 'application/octet-stream' });
@@ -359,9 +373,21 @@ async function main() {
   git('commit', '-q', '-m', 'release two');
   run('waict-manifest.ts', ['--dir', site, '--out', build]);
   release();
+  // First the new entry's bundle arrives tampered (one byte): the root will not match.
+  const entriesHitsBefore = entriesHits;
+  const tampered = readFileSync(join(logDir, 'tile/entries/000.p/2'));
+  tampered[tampered.length - 5]! ^= 1;
+  bundleOverrides['tile/entries/000.p/2'] = tampered;
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  check('a tampered entry bundle is refused (log_mismatch)', s.blocked === 'log_mismatch', `${JSON.stringify(s)} bundles=${JSON.stringify(bundleHits)}`);
+  delete bundleOverrides['tile/entries/000.p/2'];
   await go('/');
   s = await waitFor((x) => verified(x) && x.app === 'ran');
   check('a second release verifies (log size 2)', verified(s) && s.app === 'ran', JSON.stringify(s));
+  check('a returning visitor reads only the new entry bundle, never the whole log (SPEC §10b)',
+    verified(s) && entriesHits === entriesHitsBefore && bundleHits.filter((b) => b === 'tile/entries/000.p/2').length === 2,
+    `entriesHits ${entriesHitsBefore}→${entriesHits} bundles=${JSON.stringify(bundleHits)}`);
 
   // Rollback in the same session: the server replays the size-1 log.
   pinned = firstLog;
@@ -386,9 +412,12 @@ async function main() {
   await quit(S);
   S = await launch(profile, ext);
   pinned = null;
+  const entriesHitsAtReturn = entriesHits;
   await go('/');
   s = await waitFor((x) => verified(x) && x.app === 'ran');
   check('after the restart the current log verifies', verified(s) && s.app === 'ran', JSON.stringify(s));
+  check('the stored view survived the restart: the whole log was not read again',
+    verified(s) && entriesHits === entriesHitsAtReturn, `entriesHits ${entriesHitsAtReturn}→${entriesHits}`);
 
   // service worker at a non-/sw.js path (F2) — LAST
   await go('/sw.html');

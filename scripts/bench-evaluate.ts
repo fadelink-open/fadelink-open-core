@@ -6,17 +6,23 @@
  *
  * Builds a log of N release leaves spread over many origins (the site under test logs
  * near the end), signs a checkpoint and one witness cosignature, then reports what one
- * page check costs today: the size of the `entries` array the verifier downloads, and the
- * time `evaluate()` takes — first visit (no anchor) and a returning visit (anchor at N-1,
- * which also recomputes the prefix root). Every check is O(N) in network, memory and CPU.
+ * page check costs: the size of the `entries` array a verifier downloads on first contact
+ * and the time `evaluate()` takes — first visit (no anchor) and a returning visit with only
+ * a `{size, root}` anchor at N-1 (v0.14 and earlier: every check O(N)) — and, since v0.15,
+ * a returning visit with a remembered VIEW 10 leaves behind (SPEC §10b): the entry-bundle
+ * bytes it downloads instead, and the time `evaluateIncremental()` takes.
  */
 import {
   ALG_COSIGNATURE_V1,
   addCosignatures,
   buildManifest,
   cosignLine,
+  bundlesFor,
+  encodeEntryBundle,
   evaluate,
+  evaluateIncremental,
   formatCheckpoint,
+  frontierOf,
   formatVerifierKey,
   hashB64u,
   leafHashOf,
@@ -26,7 +32,9 @@ import {
   serializeManifest,
   signerFromSeed,
   signNote,
+  toBase64,
   utf8ToBytes,
+  type LogView,
   type Trust,
 } from '../packages/core/src/waict/index';
 
@@ -71,7 +79,8 @@ function time(f: () => void, runs = 5): number {
   return median(t);
 }
 
-console.log('entries   | entries JSON | evaluate (first visit) | evaluate (returning, anchor N-1)');
+const NEW = 10; // leaves appended since a returning visitor's last check
+console.log(`entries   | entries JSON | first visit | returning, anchor only | returning with a view, ${NEW} new: bundles read, time`);
 for (const n of SIZES) {
   const entries = Array.from({ length: n }, (_, i) => leafFor(i, n));
   const body = formatCheckpoint({ origin: LOG, size: n, root: rootHash(entries.map(leafHashOf)) });
@@ -85,5 +94,14 @@ for (const n of SIZES) {
   const first = time(() => evaluate(trust, ev, null, NOW));
   const again = time(() => evaluate(trust, ev, last, NOW));
   const mib = (jsonBytes / 1024 / 1024).toFixed(1);
-  console.log(`${String(n).padStart(8)}  | ${mib.padStart(8)} MiB | ${first.toFixed(0).padStart(10)} ms           | ${again.toFixed(0).padStart(10)} ms`);
+  // A returning visitor that remembers the view of the tree NEW leaves ago (none of them its site's).
+  const prefix = entries.slice(0, n - NEW).map(leafHashOf);
+  const view: LogView = { size: n - NEW, root: toBase64(rootHash(prefix)), origin: SITE, frontier: frontierOf(prefix).map(toBase64), siteLeaves: [] };
+  const bundles = bundlesFor(n - NEW, n).map((r) => encodeEntryBundle(entries.slice(r.index * 256, r.index * 256 + (r.width ?? 256)).map(utf8ToBytes)));
+  const incEv = { manifest, checkpoint, bundles };
+  const incOk = evaluateIncremental(trust, incEv, view, NOW);
+  if (!incOk.ok) throw new Error(`bench incremental did not verify: ${incOk.reason} ${incOk.detail}`);
+  const inc = time(() => evaluateIncremental(trust, incEv, view, NOW));
+  const kib = (bundles.reduce((a, b) => a + b.length, 0) / 1024).toFixed(0);
+  console.log(`${String(n).padStart(8)}  | ${mib.padStart(8)} MiB | ${first.toFixed(0).padStart(8)} ms | ${again.toFixed(0).padStart(18)} ms | ${kib.padStart(6)} KiB in ${bundles.length} bundle(s), ${inc.toFixed(0)} ms`);
 }

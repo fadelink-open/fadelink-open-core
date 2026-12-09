@@ -11,7 +11,22 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { leafHashOf, parseCheckpoint, parseNote, parseVerifierKey, rootHash, verifiedCosignatures, bytesEqual } from '@fadelink/core/waict';
+import {
+  bundlesFor,
+  bytesEqual,
+  entriesFromBundles,
+  formatCheckpoint,
+  leafHashOf,
+  parseCheckpoint,
+  parseNote,
+  parsePrivateKey,
+  parseVerifierKey,
+  rootHash,
+  serializeLeaf,
+  signNote,
+  utf8ToBytes,
+  verifiedCosignatures,
+} from '@fadelink/core/waict';
 
 const ROOT = join(__dirname, '..');
 const SCRIPTS = join(ROOT, 'scripts');
@@ -181,5 +196,70 @@ describe('waict-witness: state before signature, merged publication', () => {
     const again = run('waict-witness.ts', cosignArgs(log, 0, state));
     expect(again.status, again.stderr).toBe(0);
     expect(verifiedCosignatures(readFileSync(join(log, 'checkpoint'), 'utf8'), [parseVerifierKey(witnesses[0]!.vkey)])).toHaveLength(1);
+  }, 60_000);
+});
+
+describe('waict-log: entry bundles (SPEC §9 item 4)', () => {
+  const bundleFile = (log: string, path: string) => join(log, path);
+  /** What a verifier at `from` reads for the served checkpoint: the bundles' entries, which must be the log's. */
+  const readViaBundles = (log: string, from: number) => {
+    const size = readCp(log).size;
+    const bundles = bundlesFor(from, size).map((b) => new Uint8Array(readFileSync(bundleFile(log, b.path))));
+    return entriesFromBundles(from, size, bundles).map((e) => new TextDecoder().decode(e));
+  };
+  /** A log of `n` synthetic leaves with a checkpoint signed by the real log key — to reach a tile boundary without 255 CLI runs. */
+  function seed(log: string, n: number): void {
+    mkdirSync(log, { recursive: true });
+    const entries = Array.from({ length: n }, (_, i) =>
+      serializeLeaf({ v: 1, kind: 'release', origin: 'generic', release: `seed${i}`, buildId: 'seed', commit: 'b'.repeat(40), manifest: 'A'.repeat(43), time: 1_700_000_000 + i }),
+    );
+    writeFileSync(join(log, 'entries.json'), JSON.stringify(entries));
+    const signer = parsePrivateKey(readFileSync(logKey, 'utf8'));
+    writeFileSync(join(log, 'checkpoint'), signNote(formatCheckpoint({ origin: signer.name, size: n, root: rootHash(entries.map(leafHashOf)) }), [signer]));
+  }
+
+  it('an append writes the bundles; across a tile boundary the full one appears and stale partials go', () => {
+    const log = freshLog();
+    seed(log, 254);
+    expect(run('waict-log.ts', appendArgs(log, 0)).status).toBe(0); // → 255
+    expect(existsSync(bundleFile(log, 'tile/entries/000.p/255'))).toBe(true);
+    expect(readViaBundles(log, 0)).toEqual(readEntries(log));
+    expect(run('waict-log.ts', appendArgs(log, 1)).status).toBe(0); // → 256: a full bundle
+    expect(existsSync(bundleFile(log, 'tile/entries/000'))).toBe(true);
+    expect(existsSync(bundleFile(log, 'tile/entries/000.p/255'))).toBe(true); // the previous checkpoint's, kept
+    expect(run('waict-log.ts', appendArgs(log, 2)).status).toBe(0); // → 257
+    expect(existsSync(bundleFile(log, 'tile/entries/000.p/255'))).toBe(false); // no checkpoint names it now
+    expect(existsSync(bundleFile(log, 'tile/entries/001.p/1'))).toBe(true);
+    expect(readViaBundles(log, 0)).toEqual(readEntries(log));
+    expect(readViaBundles(log, 250)).toEqual(readEntries(log).slice(250));
+  }, 60_000);
+
+  it('a crash after the bundles, before the checkpoint: the served checkpoint’s bundles are all still there', () => {
+    const log = freshLog();
+    expect(run('waict-log.ts', appendArgs(log, 0)).status).toBe(0);
+    expect(run('waict-log.ts', appendArgs(log, 1)).status).toBe(0);
+    const crashed = run('waict-log.ts', appendArgs(log, 2), { FADELINK_TEST_FAILPOINT: 'log-after-bundles' });
+    expect(crashed.status).toBe(86);
+    expect(readEntries(log)).toHaveLength(3);
+    expect(readCp(log).size).toBe(2);
+    expect(existsSync(bundleFile(log, 'tile/entries/000.p/3'))).toBe(true); // written before the checkpoint…
+    expect(readViaBundles(log, 0)).toEqual(readEntries(log).slice(0, 2)); // …and the old checkpoint's are intact
+    const rec = run('waict-log.ts', ['recover', '--key', logKey, '--log', log]);
+    expect(rec.status, rec.stderr).toBe(0);
+    expect(readCp(log).size).toBe(3);
+    expect(readViaBundles(log, 0)).toEqual(readEntries(log));
+  }, 60_000);
+
+  it('recover rewrites a missing or damaged bundle, and says so', () => {
+    const log = freshLog();
+    expect(run('waict-log.ts', appendArgs(log, 0)).status).toBe(0);
+    const f = bundleFile(log, 'tile/entries/000.p/1');
+    writeFileSync(f, 'damaged');
+    let rec = run('waict-log.ts', ['recover', '--key', logKey, '--log', log]);
+    expect(rec.stdout).toMatch(/repaired: rewrote 1 entry bundle/);
+    expect(readViaBundles(log, 0)).toEqual(readEntries(log));
+    rec = run('waict-log.ts', ['recover', '--key', logKey, '--log', log]);
+    expect(rec.stdout).toMatch(/Nothing to do/);
+    expect(utf8ToBytes(readEntries(log)[0]!).length).toBeLessThan(65536);
   }, 60_000);
 });

@@ -68,7 +68,10 @@ framework, becomes verifiable by publishing three things: a per-page
 `Integrity-Policy-WAICT-v1` header naming the manifest URL; the manifest response
 (line 0 = manifest JSON, line 1 = the inclusion-proof bundle — assembled by the
 core's `manifestResponse()`); and the transparency log at
-`<origin><logPath>/checkpoint|entries` (origin-relative, neutral default).
+`<origin><logPath>/checkpoint|entries` (origin-relative, neutral default), plus the same
+entries as entry bundles in the C2SP tlog-tiles layout at
+`<logPath>/tile/entries/…`, so a returning verifier reads only what is new (§9 item 4,
+§10b). The log CLI writes all of these into one directory: serve it as-is.
 `waict-manifest.ts` produces the manifest, `waict-log.ts`/`waict-witness.ts` the
 log, and `verify-release.ts` + the Verify extension consume all three. The
 reference server in the end-to-end test is ~40 lines.

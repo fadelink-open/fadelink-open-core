@@ -23,7 +23,8 @@ import { distinctWitnessCount, witnessPolicyProblem } from './witnessCount';
 import { bytesEqual, fromBase64, toBase64, utf8ToBytes } from './encoding';
 import { leafHashOf, parseLeaf, type ReleaseLeaf } from './leaf';
 import { hashB64u, parseManifest, type WaictManifest } from './manifest';
-import { rootHash } from './merkle';
+import { frontierLength, frontierOf, frontierPush, frontierRoot, leafHash, rootHash } from './merkle';
+import { entriesFromBundles, entryText } from './tiles';
 import { ALG_COSIGNATURE_V1, ALG_COSIGNATURE_HYBRID, ALG_HYBRID_ED25519_MLDSA65, parseNote, verifiedSigners, type VerifierKey } from './note';
 
 export interface Trust {
@@ -51,6 +52,28 @@ export interface LogState {
   root: string;
 }
 
+/**
+ * What a client remembers to check the NEXT tree incrementally (SPEC §10b): the tree's
+ * frontier, and every leaf for its site. With it, a returning client reads only the
+ * entries appended since (`evaluateIncremental`), and still decides exactly as §10 does.
+ */
+export interface LogView extends LogState {
+  /** The site whose leaves `siteLeaves` holds. */
+  origin: string;
+  /** base64 roots of the tree's perfect subtrees, largest first (merkle.ts `frontierOf`). */
+  frontier: string[];
+  /** Every leaf for `origin` or "generic", with its index in the log, in log order. */
+  siteLeaves: { i: number; leaf: string }[];
+}
+
+/** The evidence for an incremental check: the new entries come as entry bundles (tiles.ts). */
+export interface IncrementalEvidence {
+  manifest: string;
+  checkpoint: string;
+  /** The bundles `bundlesFor(view.size, <checkpoint size>)` names, in that order; none if the log has not grown. */
+  bundles: Uint8Array[];
+}
+
 export type Refusal =
   | 'bad_policy'
   | 'bad_checkpoint'
@@ -71,9 +94,20 @@ export type Decision =
 export const KEEP_RELEASES = 2;
 const FUTURE_SLACK_SECONDS = 600;
 
-const refuse = (reason: Refusal, detail: string): Decision => ({ ok: false, reason, detail });
+const refuse = (reason: Refusal, detail: string): Extract<Decision, { ok: false }> => ({ ok: false, reason, detail });
 
-export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowSeconds: number): Decision {
+type Accepted = Extract<Decision, { ok: true }>;
+/** A decision that, when it accepts, also carries the view to remember for next time. */
+export type ViewDecision = (Accepted & { view: LogView }) | Extract<Decision, { ok: false }>;
+
+/** A checkpoint that passed steps 0–2. */
+export type CheckedCheckpoint = { ok: true; size: number; root: Uint8Array; witnesses: string[] } | Extract<Decision, { ok: false }>;
+
+/**
+ * Steps 0–2: the policy, the log's signature, the witnesses. Needs no entries, so a client
+ * learns the size it must read up to before fetching any of them.
+ */
+export function checkCheckpoint(trust: Trust, checkpoint: string, nowSeconds: number): CheckedCheckpoint {
   // 0. A policy that would fail open is refused, not evaluated (e.g. minWitnesses 0 or NaN).
   const problem = witnessPolicyProblem({ minWitnesses: trust.minWitnesses, maxCosignatureAgeSeconds: trust.maxCosignatureAgeSeconds, now: nowSeconds });
   if (problem) return refuse('bad_policy', problem);
@@ -83,12 +117,12 @@ export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowS
   let root: Uint8Array;
   let origin: string;
   try {
-    text = parseNote(ev.checkpoint).text;
+    text = parseNote(checkpoint).text;
     ({ size, root, origin } = parseCheckpoint(text));
   } catch (e) {
     return refuse('bad_checkpoint', (e as Error).message);
   }
-  const signers = verifiedSigners(ev.checkpoint, trust.logs);
+  const signers = verifiedSigners(checkpoint, trust.logs);
   // No downgrade on a mixed trust list: if ANY trusted key for this origin is the
   // post-quantum composite, a bare Ed25519 signature must NOT satisfy it — only the
   // composite does. Otherwise a migration that lists both key types reopens the
@@ -114,7 +148,7 @@ export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowS
   const effectiveWitnesses = trust.witnesses.filter(
     (w) => !(w.alg === ALG_COSIGNATURE_V1 && hybridWitnessNames.has(w.name)),
   );
-  const fresh = verifiedCosignatures(ev.checkpoint, effectiveWitnesses).filter(
+  const fresh = verifiedCosignatures(checkpoint, effectiveWitnesses).filter(
     (c) => nowSeconds - c.timestamp <= trust.maxCosignatureAgeSeconds && c.timestamp <= nowSeconds + FUTURE_SLACK_SECONDS,
   );
   // Distinct witnesses = connected components of the name↔key graph (one key under two
@@ -123,7 +157,76 @@ export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowS
   if (witnessCount < trust.minWitnesses) {
     return refuse('witness', `${witnessCount} distinct recent cosignature(s) from trusted witnesses; ${trust.minWitnesses} needed`);
   }
-  const counted = fresh;
+  return { ok: true, size, root, witnesses: [...new Set(fresh.map((c) => c.witness))] };
+}
+
+/** A site's leaves, parsed, with their log indexes. */
+type SiteLeaf = { i: number; text: string; leaf: ReleaseLeaf };
+
+/** Parse each entry; keep this site's (and "generic") leaves; note the FIRST entry that does not parse. */
+function collect(origin: string, texts: Iterable<string | Error>, firstIndex: number): { site: SiteLeaf[]; malformed: string | null } {
+  const site: SiteLeaf[] = [];
+  let malformed: string | null = null;
+  let i = firstIndex;
+  for (const t of texts) {
+    try {
+      if (t instanceof Error) throw t;
+      const leaf = parseLeaf(t);
+      if (leaf.origin === origin || leaf.origin === 'generic') site.push({ i, text: t, leaf });
+    } catch (err) {
+      malformed ??= (err as Error).message;
+    }
+    i++;
+  }
+  return { site, malformed };
+}
+
+/**
+ * Steps 5–7, over EVERY leaf for this site (or "generic") in the log, in order — all the
+ * leaves they look at. `malformed`: the first entry anywhere in the log that did not parse.
+ */
+function decide(cp: Extract<CheckedCheckpoint, { ok: true }>, manifestText: string, leaves: readonly SiteLeaf[], malformed: string | null): Accepted | Extract<Decision, { ok: false }> {
+  // 5. The manifest, and the leaf that commits to it.
+  let manifest: WaictManifest;
+  try {
+    manifest = parseManifest(manifestText);
+  } catch (e) {
+    return refuse('bad_manifest', (e as Error).message);
+  }
+  if (malformed !== null) return refuse('log_mismatch', `an entry is malformed: ${malformed}`);
+  const want = hashB64u(utf8ToBytes(manifestText));
+  const found = leaves.find(({ leaf: l }) => l.kind === 'release' && l.manifest === want);
+  if (!found) return refuse('not_logged', 'no release for this site commits to the manifest it serves');
+  const { i: index, leaf } = found;
+
+  // 6. Revoked?
+  if (leaves.some(({ i, leaf: l }) => i > index && l.kind === 'revoke' && l.manifest === want)) {
+    return refuse('revoked', `release ${leaf.release} was revoked`);
+  }
+
+  // 7. Recent enough.
+  const revoked = new Set(leaves.filter(({ leaf: l }) => l.kind === 'revoke').map(({ leaf: l }) => l.manifest));
+  const current = leaves.filter(({ leaf: l }) => l.kind === 'release' && !revoked.has(l.manifest));
+  const newest = current.slice(-KEEP_RELEASES).map(({ i }) => i);
+  if (!newest.includes(index)) return refuse('outdated', `release ${leaf.release} is older than the newest ${KEEP_RELEASES} for this site`);
+
+  return { ok: true, manifest, leaf, leafIndex: index, witnesses: cp.witnesses, state: { size: cp.size, root: toBase64(cp.root) } };
+}
+
+/** The whole log: SPEC §10 as written. Also returns the view to remember when it accepts. */
+export function evaluateFull(trust: Trust, ev: Evidence, last: LogState | null, nowSeconds: number): ViewDecision {
+  return wholeLog(trust, ev, last, nowSeconds, true) as ViewDecision;
+}
+
+/** SPEC §10: the whole log, every check (no view is built). */
+export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowSeconds: number): Decision {
+  return wholeLog(trust, ev, last, nowSeconds, false);
+}
+
+function wholeLog(trust: Trust, ev: Evidence, last: LogState | null, nowSeconds: number, withView: boolean): Decision | ViewDecision {
+  const cp = checkCheckpoint(trust, ev.checkpoint, nowSeconds);
+  if (!cp.ok) return cp;
+  const { size, root } = cp;
 
   // 3. The entries are that tree.
   if (ev.entries.length !== size) return refuse('log_mismatch', `checkpoint size ${size}, ${ev.entries.length} entries`);
@@ -142,44 +245,82 @@ export function evaluate(trust: Trust, ev: Evidence, last: LogState | null, nowS
     if (!bytesEqual(rootHash(hashes.slice(0, last.size)), lastRoot)) return refuse('forked', `the first ${last.size} entries are not the ones this client saw`);
   }
 
-  // 5. The manifest, and the leaf that commits to it.
-  let manifest: WaictManifest;
+  // 5–7.
+  const { site, malformed } = collect(trust.origin, ev.entries, 0);
+  const d = decide(cp, ev.manifest, site, malformed);
+  if (!d.ok || !withView) return d;
+  return { ...d, view: viewOf(trust.origin, size, root, frontierOf(hashes), site) };
+}
+
+function viewOf(origin: string, size: number, root: Uint8Array, frontier: readonly Uint8Array[], site: readonly SiteLeaf[]): LogView {
+  return { size, root: toBase64(root), origin, frontier: frontier.map(toBase64), siteLeaves: site.map(({ i, text }) => ({ i, leaf: text })) };
+}
+
+/** Why a remembered view cannot be used for `origin` (null if it can): wrong shape, another site, or a frontier that is not its root. */
+export function viewProblem(view: unknown, origin: string): string | null {
+  const v = view as Partial<LogView> | null;
+  if (!v || typeof v !== 'object') return 'no view';
+  if (!Number.isSafeInteger(v.size) || v.size! < 0 || typeof v.root !== 'string') return 'no tree';
+  if (v.origin !== origin) return 'it is for another site';
+  if (!Array.isArray(v.frontier) || v.frontier.length !== frontierLength(v.size!)) return 'no frontier for its size';
+  if (!Array.isArray(v.siteLeaves)) return 'no site leaves';
   try {
-    manifest = parseManifest(ev.manifest);
-  } catch (e) {
-    return refuse('bad_manifest', (e as Error).message);
-  }
-  const want = hashB64u(utf8ToBytes(ev.manifest));
-  const leaves: ReleaseLeaf[] = [];
-  for (const e of ev.entries) {
-    try {
-      leaves.push(parseLeaf(e));
-    } catch (err) {
-      return refuse('log_mismatch', `an entry is malformed: ${(err as Error).message}`);
+    const frontier = v.frontier.map((h) => fromBase64(h));
+    if (frontier.some((h) => h.length !== 32)) return 'a frontier hash is not 32 bytes';
+    if (!bytesEqual(frontierRoot(frontier), fromBase64(v.root))) return 'its frontier does not give its root';
+    let prev = -1;
+    for (const e of v.siteLeaves) {
+      if (!e || !Number.isSafeInteger(e.i) || e.i <= prev || e.i >= v.size! || typeof e.leaf !== 'string') return 'its site leaves are out of order';
+      const l = parseLeaf(e.leaf);
+      if (l.origin !== origin && l.origin !== 'generic') return 'it holds another site’s leaf';
+      prev = e.i;
     }
+  } catch (err) {
+    return `unreadable: ${(err as Error).message}`;
   }
-  const forSite = (l: ReleaseLeaf) => l.origin === trust.origin || l.origin === 'generic';
-  const index = leaves.findIndex((l) => l.kind === 'release' && forSite(l) && l.manifest === want);
-  if (index < 0) return refuse('not_logged', 'no release for this site commits to the manifest it serves');
-  const leaf = leaves[index]!;
+  return null;
+}
 
-  // 6. Revoked?
-  if (leaves.some((l, i) => i > index && l.kind === 'revoke' && forSite(l) && l.manifest === want)) {
-    return refuse('revoked', `release ${leaf.release} was revoked`);
+/**
+ * SPEC §10b: the same decision as `evaluateFull`, from the view remembered last time and
+ * ONLY the entries appended since. Steps 0–2 and 5–7 are the same code; steps 3–4 become
+ * "the remembered frontier plus the new entries give the signed root" — which proves the
+ * new tree extends the remembered one. A fork to a LARGER tree is then refused as
+ * `log_mismatch` (it cannot be told apart from wrong entries without the whole log).
+ */
+export function evaluateIncremental(trust: Trust, ev: IncrementalEvidence, view: LogView, nowSeconds: number): ViewDecision {
+  const cp = checkCheckpoint(trust, ev.checkpoint, nowSeconds);
+  if (!cp.ok) return cp;
+  const problem = viewProblem(view, trust.origin);
+  if (problem) return refuse('forked', `the remembered log state is unusable: ${problem}`);
+
+  // 3–4, from the frontier.
+  if (cp.size < view.size) return refuse('rolled_back', `the log is at ${cp.size}; this client already saw ${view.size}`);
+  let entries: Uint8Array[];
+  try {
+    entries = entriesFromBundles(view.size, cp.size, ev.bundles);
+  } catch (err) {
+    return refuse('log_mismatch', `a log entry bundle is malformed: ${(err as Error).message}`);
+  }
+  const frontier = view.frontier.map((h) => fromBase64(h));
+  entries.forEach((e, k) => frontierPush(frontier, view.size + k, leafHash(e)));
+  if (!bytesEqual(frontierRoot(frontier), cp.root)) {
+    return cp.size === view.size
+      ? refuse('forked', `two different trees of size ${cp.size}`)
+      : refuse('log_mismatch', 'the new entries, appended to the tree this client remembers, do not give the checkpoint root (wrong entries, or a log that does not extend it)');
   }
 
-  // 7. Recent enough.
-  const revoked = new Set(leaves.filter((l) => l.kind === 'revoke' && forSite(l)).map((l) => l.manifest));
-  const current = leaves.map((l, i) => ({ l, i })).filter(({ l }) => l.kind === 'release' && forSite(l) && !revoked.has(l.manifest));
-  const newest = current.slice(-KEEP_RELEASES).map(({ i }) => i);
-  if (!newest.includes(index)) return refuse('outdated', `release ${leaf.release} is older than the newest ${KEEP_RELEASES} for this site`);
-
-  return {
-    ok: true,
-    manifest,
-    leaf,
-    leafIndex: index,
-    witnesses: [...new Set(counted.map((c) => c.witness))],
-    state: { size, root: toBase64(root) },
-  };
+  // 5–7, over the remembered site leaves and the new ones.
+  const texts = entries.map((e) => {
+    try {
+      return entryText(e);
+    } catch (err) {
+      return err as Error;
+    }
+  });
+  const fresh = collect(trust.origin, texts, view.size);
+  const site: SiteLeaf[] = [...view.siteLeaves.map(({ i, leaf }) => ({ i, text: leaf, leaf: parseLeaf(leaf) })), ...fresh.site];
+  const d = decide(cp, ev.manifest, site, fresh.malformed);
+  if (!d.ok) return d;
+  return { ...d, view: viewOf(trust.origin, cp.size, cp.root, frontier, site) };
 }

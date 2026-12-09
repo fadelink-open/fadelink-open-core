@@ -10,7 +10,11 @@
  *   - a checkpoint carries at most 100 signature lines (note.ts MAX_SIGNATURES); a hybrid
  *     cosignature line is ~4.6 KB, so ~0.5 MB worst case → 1 MiB;
  *   - the entries list grows with the log (audit finding 4); past 32 MiB the verifier
- *     refuses with its own reason instead of hanging (`log_too_large`).
+ *     refuses with its own reason instead of hanging (`log_too_large`). A RETURNING
+ *     verifier reads only the entry bundles since its last check (SPEC §10b): each is at
+ *     most 256 leaves (a leaf that parses is under 2.2 KB, so < 0.6 MB) → 1 MiB, and at
+ *     most 32 of them (8,192 new entries) per check, the same 32 MiB in all; further
+ *     behind than that, it reads the whole list as on first contact.
  */
 import { concatBytes } from './encoding';
 
@@ -21,6 +25,8 @@ export const VERIFY_LIMITS = {
   manifestBytes: 8 * MiB,
   checkpointBytes: 1 * MiB,
   entriesBytes: 32 * MiB,
+  entryBundleBytes: 1 * MiB,
+  maxEntryBundles: 32,
   documentBytes: 16 * MiB,
   resourceBytes: 64 * MiB,
 } as const;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logUrl, normalizeLogPath, DEFAULT_LOG_PATH } from '@fadelink/core/waict/wellknown';
+import { logBundleUrl, logUrl, normalizeLogPath, DEFAULT_LOG_PATH } from '@fadelink/core/waict/wellknown';
 
 describe('logUrl — origin-relative, same-origin-only transparency-log path', () => {
   const O = 'https://files.example.com';
@@ -31,6 +31,14 @@ describe('logUrl — origin-relative, same-origin-only transparency-log path', (
 
   it('rejects a path not beginning with "/"', () => {
     expect(() => normalizeLogPath('log')).toThrow();
+  });
+
+  it('builds entry-bundle URLs under the log path, and nothing but bundle paths', () => {
+    expect(logBundleUrl(O, undefined, 'tile/entries/x001/000.p/5')).toBe('https://files.example.com/.well-known/transparency/v1/tile/entries/x001/000.p/5');
+    for (const bad of ['tile/entries/../../x', 'tile/entries/000.p/0', 'tile/entries/00', '/tile/entries/000', 'tile/entries/000?x']) {
+      expect(() => logBundleUrl(O, undefined, bad), bad).toThrow();
+    }
+    expect(() => logBundleUrl(O, '//evil.example', 'tile/entries/000')).toThrow();
   });
 
   it('rejects an embedded tab/newline the URL parser would strip into cross-origin', () => {

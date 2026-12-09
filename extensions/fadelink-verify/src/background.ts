@@ -10,7 +10,8 @@
  *   - the page's Integrity-Policy-WAICT-v1 header names the release's manifest;
  *     the manifest, the log's checkpoint (signed, cosigned by witnesses) and its
  *     entries are fetched and judged by the shared policy evaluator
- *     (waict/policy.ts), against what this browser saw before;
+ *     (waict/policy.ts), against what this browser saw before — on first contact the
+ *     whole entry list, afterwards only the entry bundles appended since (SPEC §10b);
  *   - every script, worker and stylesheet from the site is read as it arrives
  *     (webRequest.filterResponseData — Firefox only) and passed on only if its
  *     SHA-256 is the manifest's; anything else is withheld;
@@ -33,8 +34,12 @@ import {
   CappedFetchError,
   classifyInline,
   classifyStyle,
+  bundlesFor,
+  checkCheckpoint,
   documentVerdict,
-  evaluate,
+  evaluateFull,
+  evaluateIncremental,
+  viewProblem,
   MAX_COSIGNATURE_AGE_SECONDS,
   MIN_WITNESSES,
   parseRoleKey,
@@ -45,12 +50,14 @@ import {
   fetchCapped,
   witnessPolicyProblem,
   type LogState,
+  type LogView,
   type Trust,
+  type ViewDecision,
   type WaictManifest,
 } from '../../../packages/core/src/waict/index';
 import { afterDoctype, inlineElements } from '../../../packages/core/src/waict/html';
 import { DEFAULT_SITES } from './sites';
-import { isServiceWorkerScript, logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
+import { isServiceWorkerScript, logBundleUrl, logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
 
 // Firefox's WebExtension API, untyped here to keep the extension free of
 // dependencies; every use below is checked by the end-to-end suite.
@@ -70,7 +77,8 @@ export interface SiteProfile {
   logPath?: string;
 }
 interface SiteRecord extends SiteProfile {
-  state: LogState | null;
+  /** The last tree accepted: a view (frontier + this site's leaves) since v0.15, a bare `{size, root}` before. */
+  state: LogView | LogState | null;
 }
 
 type Status = 'checking' | 'verified' | 'tampered';
@@ -213,30 +221,68 @@ class Refusal extends Error {
   }
 }
 
-/** Read an untrusted body with a byte cap and a deadline (core `fetchCapped`); strict UTF-8. */
-async function fetchBounded(url: string, maxBytes: number): Promise<string> {
-  const bytes = await fetchCapped(url, {
+/** Read an untrusted body with a byte cap and a deadline (core `fetchCapped`). */
+const fetchRaw = (url: string, maxBytes: number): Promise<Uint8Array> =>
+  fetchCapped(url, {
     maxBytes,
     timeoutMs: VERIFY_LIMITS.fetchTimeoutMs,
     init: { cache: 'no-store', credentials: 'omit', redirect: 'error' },
   });
-  return decoder.decode(bytes);
+
+/** The same, as strict UTF-8 text. */
+const fetchBounded = async (url: string, maxBytes: number): Promise<string> => decoder.decode(await fetchRaw(url, maxBytes));
+
+/** Run the tasks, at most `limit` at a time; results in task order. */
+async function limited<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
+  const out: T[] = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      out[i] = await tasks[i]!();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return out;
 }
 
-/** Judge a release: the manifest the page names (already origin-checked), against the log. */
-async function judge(site: SiteRecord, manifestHref: string) {
-  const [body, checkpoint, entriesText] = await Promise.all([
+/**
+ * Judge a release: the manifest the page names (already origin-checked), against the log.
+ * The checkpoint is checked first (steps 0–2): its size says which entries are new. A
+ * browser that has checked this site before reads only the entry bundles appended since
+ * (SPEC §10b — the same decision, from its remembered view); on first contact, after a
+ * v0.14 anchor, or when further behind than `maxEntryBundles`, it reads the whole list.
+ */
+async function judge(site: SiteRecord, manifestHref: string): Promise<ViewDecision> {
+  const trust = trustFor(site);
+  const at = now();
+  const [body, checkpoint] = await Promise.all([
     fetchBounded(manifestHref, VERIFY_LIMITS.manifestBytes),
     fetchBounded(logUrl(site.origin, site.logPath, 'checkpoint'), VERIFY_LIMITS.checkpointBytes),
-    fetchBounded(logUrl(site.origin, site.logPath, 'entries'), VERIFY_LIMITS.entriesBytes).catch((e: unknown) => {
-      // The log is read whole on every check (audit finding 4): past the cap, say so.
-      throw e instanceof CappedFetchError && e.kind === 'too_large'
-        ? new Refusal('log_too_large', `the transparency log is over the ${VERIFY_LIMITS.entriesBytes}-byte limit this verifier reads on every check`)
-        : e;
-    }),
   ]);
   const manifest = body.split('\n')[0] ?? '';
-  return evaluate(trustFor(site), { manifest, checkpoint, entries: JSON.parse(entriesText) as string[] }, site.state, now());
+  const cp = checkCheckpoint(trust, checkpoint, at);
+  if (!cp.ok) return cp;
+  if (site.state && viewProblem(site.state, site.origin) === null) {
+    const view = site.state as LogView;
+    const wanted = cp.size > view.size ? bundlesFor(view.size, cp.size) : [];
+    if (wanted.length <= VERIFY_LIMITS.maxEntryBundles) {
+      const bundles = await limited(
+        wanted.map((b) => () => fetchRaw(logBundleUrl(site.origin, site.logPath, b.path), VERIFY_LIMITS.entryBundleBytes)),
+        6,
+      );
+      record({ origin: site.origin, event: 'log_read', from: view.size, to: cp.size, bundles: wanted.length });
+      return evaluateIncremental(trust, { manifest, checkpoint, bundles }, view, at);
+    }
+  }
+  const entriesText = await fetchBounded(logUrl(site.origin, site.logPath, 'entries'), VERIFY_LIMITS.entriesBytes).catch((e: unknown) => {
+    // The whole list (first contact, or far behind): past the cap, say so.
+    throw e instanceof CappedFetchError && e.kind === 'too_large'
+      ? new Refusal('log_too_large', `the transparency log is over the ${VERIFY_LIMITS.entriesBytes}-byte limit this verifier reads on first contact`)
+      : e;
+  });
+  record({ origin: site.origin, event: 'log_read', whole: true, to: cp.size });
+  return evaluateFull(trust, { manifest, checkpoint, entries: JSON.parse(entriesText) as string[] }, site.state, at);
 }
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -332,7 +378,9 @@ async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
     if (!policed.ok) return refuse(policed.reason, policed.detail);
     const step = advanceAnchor(site.state, decision.state);
     if (!step.ok) return refuse(step.reason, step.detail);
-    site.state = step.state;
+    // The accepted tree (never smaller, never an equal-size fork — just checked), with what
+    // checking the next one incrementally needs; an old `{size, root}` anchor becomes a view.
+    site.state = decision.view;
     // Durable BEFORE the page is released: a verified page whose anchor was never stored
     // would let a restart forget it, re-opening rollback to an older log.
     try {

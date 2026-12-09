@@ -82,6 +82,17 @@ export function waictHeaderValue(manifestId: string): string {
   return `max-age=300, mode-script=report, mode-worker=report, mode-wasm=report, manifest="${MANIFEST_PREFIX}${manifestId}"`;
 }
 
+/** A bundle path as `tiles.ts` writes it: `tile/entries/<x-grouped index>[.p/<1..255>]`, nothing else. */
+const BUNDLE_PATH = /^tile\/entries\/(?:x\d{3}\/)*\d{3}(?:\.p\/[1-9]\d{0,2})?$/;
+
+/** Build the URL of one of a site's entry bundles (SPEC §9 item 4), guaranteed same-origin. */
+export function logBundleUrl(origin: string, logPath: string | undefined, bundlePath: string): string {
+  if (!BUNDLE_PATH.test(bundlePath)) throw new Error(`not an entry bundle path: ${bundlePath}`);
+  const url = new URL(`${normalizeLogPath(logPath)}/${bundlePath}`, origin);
+  if (url.origin !== new URL(origin).origin) throw new Error('logPath must not change the site origin');
+  return url.href;
+}
+
 /**
  * Assemble the manifest response body a server serves at `<MANIFEST_PREFIX><id>`,
  * and that id. Line 0 is the manifest JSON; line 1 is a base64url JSON bundle

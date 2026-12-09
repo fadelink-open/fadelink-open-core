@@ -1,0 +1,516 @@
+{
+ "meta": {
+  "spec": "SPEC.md §9 item 4 (entry bundles, C2SP tlog-tiles layout) and §10b (frontier)",
+  "note": "Deterministic: entry i is the UTF-8 of {\"entry\":i}. Leaf hash = SHA-256(0x00 || entry). tile_index 1234067 is the C2SP tlog-tiles example.",
+  "generator": "scripts/gen-tile-vectors.ts"
+ },
+ "tile_index": [
+  {
+   "index": 0,
+   "path": "000"
+  },
+  {
+   "index": 7,
+   "path": "007"
+  },
+  {
+   "index": 999,
+   "path": "999"
+  },
+  {
+   "index": 1000,
+   "path": "x001/000"
+  },
+  {
+   "index": 1001,
+   "path": "x001/001"
+  },
+  {
+   "index": 999999,
+   "path": "x999/999"
+  },
+  {
+   "index": 1000000,
+   "path": "x001/x000/000"
+  },
+  {
+   "index": 1234067,
+   "path": "x001/x234/067"
+  }
+ ],
+ "bundle_path": [
+  {
+   "index": 0,
+   "path": "tile/entries/000"
+  },
+  {
+   "index": 0,
+   "width": 1,
+   "path": "tile/entries/000.p/1"
+  },
+  {
+   "index": 1000,
+   "width": 255,
+   "path": "tile/entries/x001/000.p/255"
+  }
+ ],
+ "bundles_for": [
+  {
+   "from": 0,
+   "size": 0,
+   "paths": []
+  },
+  {
+   "from": 0,
+   "size": 3,
+   "paths": [
+    "tile/entries/000.p/3"
+   ]
+  },
+  {
+   "from": 0,
+   "size": 256,
+   "paths": [
+    "tile/entries/000"
+   ]
+  },
+  {
+   "from": 5,
+   "size": 5,
+   "paths": []
+  },
+  {
+   "from": 255,
+   "size": 257,
+   "paths": [
+    "tile/entries/000",
+    "tile/entries/001.p/1"
+   ]
+  },
+  {
+   "from": 256,
+   "size": 512,
+   "paths": [
+    "tile/entries/001"
+   ]
+  },
+  {
+   "from": 300,
+   "size": 600,
+   "paths": [
+    "tile/entries/001",
+    "tile/entries/002.p/88"
+   ]
+  },
+  {
+   "from": 10,
+   "size": 1000,
+   "paths": [
+    "tile/entries/000",
+    "tile/entries/001",
+    "tile/entries/002",
+    "tile/entries/003.p/232"
+   ]
+  }
+ ],
+ "bundle": [
+  {
+   "entries_utf8": [
+    "{\"entry\":0}"
+   ],
+   "bundle_b64": "AAt7ImVudHJ5IjowfQ=="
+  },
+  {
+   "entries_utf8": [
+    "{\"entry\":0}",
+    "{\"entry\":1}",
+    "{\"entry\":2}"
+   ],
+   "bundle_b64": "AAt7ImVudHJ5IjowfQALeyJlbnRyeSI6MX0AC3siZW50cnkiOjJ9"
+  },
+  {
+   "entries_utf8": [
+    "{\"entry\":0}",
+    "{\"entry\":1}",
+    "{\"entry\":2}",
+    "{\"entry\":3}",
+    "{\"entry\":4}",
+    "{\"entry\":5}",
+    "{\"entry\":6}",
+    "{\"entry\":7}",
+    "{\"entry\":8}",
+    "{\"entry\":9}",
+    "{\"entry\":10}",
+    "{\"entry\":11}",
+    "{\"entry\":12}",
+    "{\"entry\":13}",
+    "{\"entry\":14}",
+    "{\"entry\":15}",
+    "{\"entry\":16}",
+    "{\"entry\":17}",
+    "{\"entry\":18}",
+    "{\"entry\":19}",
+    "{\"entry\":20}",
+    "{\"entry\":21}",
+    "{\"entry\":22}",
+    "{\"entry\":23}",
+    "{\"entry\":24}",
+    "{\"entry\":25}",
+    "{\"entry\":26}",
+    "{\"entry\":27}",
+    "{\"entry\":28}",
+    "{\"entry\":29}",
+    "{\"entry\":30}",
+    "{\"entry\":31}",
+    "{\"entry\":32}",
+    "{\"entry\":33}",
+    "{\"entry\":34}",
+    "{\"entry\":35}",
+    "{\"entry\":36}",
+    "{\"entry\":37}",
+    "{\"entry\":38}",
+    "{\"entry\":39}",
+    "{\"entry\":40}",
+    "{\"entry\":41}",
+    "{\"entry\":42}",
+    "{\"entry\":43}",
+    "{\"entry\":44}",
+    "{\"entry\":45}",
+    "{\"entry\":46}",
+    "{\"entry\":47}",
+    "{\"entry\":48}",
+    "{\"entry\":49}",
+    "{\"entry\":50}",
+    "{\"entry\":51}",
+    "{\"entry\":52}",
+    "{\"entry\":53}",
+    "{\"entry\":54}",
+    "{\"entry\":55}",
+    "{\"entry\":56}",
+    "{\"entry\":57}",
+    "{\"entry\":58}",
+    "{\"entry\":59}",
+    "{\"entry\":60}",
+    "{\"entry\":61}",
+    "{\"entry\":62}",
+    "{\"entry\":63}",
+    "{\"entry\":64}",
+    "{\"entry\":65}",
+    "{\"entry\":66}",
+    "{\"entry\":67}",
+    "{\"entry\":68}",
+    "{\"entry\":69}",
+    "{\"entry\":70}",
+    "{\"entry\":71}",
+    "{\"entry\":72}",
+    "{\"entry\":73}",
+    "{\"entry\":74}",
+    "{\"entry\":75}",
+    "{\"entry\":76}",
+    "{\"entry\":77}",
+    "{\"entry\":78}",
+    "{\"entry\":79}",
+    "{\"entry\":80}",
+    "{\"entry\":81}",
+    "{\"entry\":82}",
+    "{\"entry\":83}",
+    "{\"entry\":84}",
+    "{\"entry\":85}",
+    "{\"entry\":86}",
+    "{\"entry\":87}",
+    "{\"entry\":88}",
+    "{\"entry\":89}",
+    "{\"entry\":90}",
+    "{\"entry\":91}",
+    "{\"entry\":92}",
+    "{\"entry\":93}",
+    "{\"entry\":94}",
+    "{\"entry\":95}",
+    "{\"entry\":96}",
+    "{\"entry\":97}",
+    "{\"entry\":98}",
+    "{\"entry\":99}",
+    "{\"entry\":100}",
+    "{\"entry\":101}",
+    "{\"entry\":102}",
+    "{\"entry\":103}",
+    "{\"entry\":104}",
+    "{\"entry\":105}",
+    "{\"entry\":106}",
+    "{\"entry\":107}",
+    "{\"entry\":108}",
+    "{\"entry\":109}",
+    "{\"entry\":110}",
+    "{\"entry\":111}",
+    "{\"entry\":112}",
+    "{\"entry\":113}",
+    "{\"entry\":114}",
+    "{\"entry\":115}",
+    "{\"entry\":116}",
+    "{\"entry\":117}",
+    "{\"entry\":118}",
+    "{\"entry\":119}",
+    "{\"entry\":120}",
+    "{\"entry\":121}",
+    "{\"entry\":122}",
+    "{\"entry\":123}",
+    "{\"entry\":124}",
+    "{\"entry\":125}",
+    "{\"entry\":126}",
+    "{\"entry\":127}",
+    "{\"entry\":128}",
+    "{\"entry\":129}",
+    "{\"entry\":130}",
+    "{\"entry\":131}",
+    "{\"entry\":132}",
+    "{\"entry\":133}",
+    "{\"entry\":134}",
+    "{\"entry\":135}",
+    "{\"entry\":136}",
+    "{\"entry\":137}",
+    "{\"entry\":138}",
+    "{\"entry\":139}",
+    "{\"entry\":140}",
+    "{\"entry\":141}",
+    "{\"entry\":142}",
+    "{\"entry\":143}",
+    "{\"entry\":144}",
+    "{\"entry\":145}",
+    "{\"entry\":146}",
+    "{\"entry\":147}",
+    "{\"entry\":148}",
+    "{\"entry\":149}",
+    "{\"entry\":150}",
+    "{\"entry\":151}",
+    "{\"entry\":152}",
+    "{\"entry\":153}",
+    "{\"entry\":154}",
+    "{\"entry\":155}",
+    "{\"entry\":156}",
+    "{\"entry\":157}",
+    "{\"entry\":158}",
+    "{\"entry\":159}",
+    "{\"entry\":160}",
+    "{\"entry\":161}",
+    "{\"entry\":162}",
+    "{\"entry\":163}",
+    "{\"entry\":164}",
+    "{\"entry\":165}",
+    "{\"entry\":166}",
+    "{\"entry\":167}",
+    "{\"entry\":168}",
+    "{\"entry\":169}",
+    "{\"entry\":170}",
+    "{\"entry\":171}",
+    "{\"entry\":172}",
+    "{\"entry\":173}",
+    "{\"entry\":174}",
+    "{\"entry\":175}",
+    "{\"entry\":176}",
+    "{\"entry\":177}",
+    "{\"entry\":178}",
+    "{\"entry\":179}",
+    "{\"entry\":180}",
+    "{\"entry\":181}",
+    "{\"entry\":182}",
+    "{\"entry\":183}",
+    "{\"entry\":184}",
+    "{\"entry\":185}",
+    "{\"entry\":186}",
+    "{\"entry\":187}",
+    "{\"entry\":188}",
+    "{\"entry\":189}",
+    "{\"entry\":190}",
+    "{\"entry\":191}",
+    "{\"entry\":192}",
+    "{\"entry\":193}",
+    "{\"entry\":194}",
+    "{\"entry\":195}",
+    "{\"entry\":196}",
+    "{\"entry\":197}",
+    "{\"entry\":198}",
+    "{\"entry\":199}",
+    "{\"entry\":200}",
+    "{\"entry\":201}",
+    "{\"entry\":202}",
+    "{\"entry\":203}",
+    "{\"entry\":204}",
+    "{\"entry\":205}",
+    "{\"entry\":206}",
+    "{\"entry\":207}",
+    "{\"entry\":208}",
+    "{\"entry\":209}",
+    "{\"entry\":210}",
+    "{\"entry\":211}",
+    "{\"entry\":212}",
+    "{\"entry\":213}",
+    "{\"entry\":214}",
+    "{\"entry\":215}",
+    "{\"entry\":216}",
+    "{\"entry\":217}",
+    "{\"entry\":218}",
+    "{\"entry\":219}",
+    "{\"entry\":220}",
+    "{\"entry\":221}",
+    "{\"entry\":222}",
+    "{\"entry\":223}",
+    "{\"entry\":224}",
+    "{\"entry\":225}",
+    "{\"entry\":226}",
+    "{\"entry\":227}",
+    "{\"entry\":228}",
+    "{\"entry\":229}",
+    "{\"entry\":230}",
+    "{\"entry\":231}",
+    "{\"entry\":232}",
+    "{\"entry\":233}",
+    "{\"entry\":234}",
+    "{\"entry\":235}",
+    "{\"entry\":236}",
+    "{\"entry\":237}",
+    "{\"entry\":238}",
+    "{\"entry\":239}",
+    "{\"entry\":240}",
+    "{\"entry\":241}",
+    "{\"entry\":242}",
+    "{\"entry\":243}",
+    "{\"entry\":244}",
+    "{\"entry\":245}",
+    "{\"entry\":246}",
+    "{\"entry\":247}",
+    "{\"entry\":248}",
+    "{\"entry\":249}",
+    "{\"entry\":250}",
+    "{\"entry\":251}",
+    "{\"entry\":252}",
+    "{\"entry\":253}",
+    "{\"entry\":254}",
+    "{\"entry\":255}"
+   ],
+   "bundle_b64": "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bnRyeSI6MTI3fQANeyJlbnRyeSI6MTI4fQANeyJlbnRyeSI6MTI5fQANeyJlbnRyeSI6MTMwfQANeyJlbnRyeSI6MTMxfQANeyJlbnRyeSI6MTMyfQANeyJlbnRyeSI6MTMzfQANeyJlbnRyeSI6MTM0fQANeyJlbnRyeSI6MTM1fQANeyJlbnRyeSI6MTM2fQANeyJlbnRyeSI6MTM3fQANeyJlbnRyeSI6MTM4fQANeyJlbnRyeSI6MTM5fQANeyJlbnRyeSI6MTQwfQANeyJlbnRyeSI6MTQxfQANeyJlbnRyeSI6MTQyfQANeyJlbnRyeSI6MTQzfQANeyJlbnRyeSI6MTQ0fQANeyJlbnRyeSI6MTQ1fQANeyJlbnRyeSI6MTQ2fQANeyJlbnRyeSI6MTQ3fQANeyJlbnRyeSI6MTQ4fQANeyJlbnRyeSI6MTQ5fQANeyJlbnRyeSI6MTUwfQANeyJlbnRyeSI6MTUxfQANeyJlbnRyeSI6MTUyfQANeyJlbnRyeSI6MTUzfQANeyJlbnRyeSI6MTU0fQANeyJlbnRyeSI6MTU1fQANeyJlbnRyeSI6MTU2fQANeyJlbnRyeSI6MTU3fQANeyJlbnRyeSI6MTU4fQANeyJlbnRyeSI6MTU5fQANeyJlbnRyeSI6MTYwfQANeyJlbnRyeSI6MTYxfQANeyJlbnRyeSI6MTYyfQANeyJlbnRyeSI6MTYzfQANeyJlbnRyeSI6MTY0fQANeyJlbnRyeSI6MTY1fQANeyJlbnRyeSI6MTY2fQANeyJlbnRyeSI6MTY3fQANeyJlbnRyeSI6MTY4fQANeyJlbnRyeSI6MTY5fQANeyJlbnRyeSI6MTcwfQANeyJlbnRyeSI6MTcxfQANeyJlbnRyeSI6MTcyfQANeyJlbnRyeSI6MTczfQANeyJlbnRyeSI6MTc0fQANeyJlbnRyeSI6MTc1fQANeyJlbnRyeSI6MTc2fQANeyJlbnRyeSI6MTc3fQANeyJlbnRyeSI6MTc4fQANeyJlbnRyeSI6MTc5fQANeyJlbnRyeSI6MTgwfQANeyJlbnRyeSI6MTgxfQANeyJlbnRyeSI6MTgyfQANeyJlbnRyeSI6MTgzfQANeyJlbnRyeSI6MTg0fQANeyJlbnRyeSI6MTg1fQANeyJlbnRyeSI6MTg2fQANeyJlbnRyeSI6MTg3fQANeyJlbnRyeSI6MTg4fQANeyJlbnRyeSI6MTg5fQANeyJlbnRyeSI6MTkwfQANeyJlbnRyeSI6MTkxfQANeyJlbnRyeSI6MTkyfQANeyJlbnRyeSI6MTkzfQANeyJlbnRyeSI6MTk0fQANeyJlbnRyeSI6MTk1fQANeyJlbnRyeSI6MTk2fQANeyJlbnRyeSI6MTk3fQANeyJlbnRyeSI6MTk4fQANeyJlbnRyeSI6MTk5fQANeyJlbnRyeSI6MjAwfQANeyJlbnRyeSI6MjAxfQANeyJlbnRyeSI6MjAyfQANeyJlbnRyeSI6MjAzfQANeyJlbnRyeSI6MjA0fQANeyJlbnRyeSI6MjA1fQANeyJlbnRyeSI6MjA2fQANeyJlbnRyeSI6MjA3fQANeyJlbnRyeSI6MjA4fQANeyJlbnRyeSI6MjA5fQANeyJlbnRyeSI6MjEwfQANeyJlbnRyeSI6MjExfQANeyJlbnRyeSI6MjEyfQANeyJlbnRyeSI6MjEzfQANeyJlbnRyeSI6MjE0fQANeyJlbnRyeSI6MjE1fQANeyJlbnRyeSI6MjE2fQANeyJlbnRyeSI6MjE3fQANeyJlbnRyeSI6MjE4fQANeyJlbnRyeSI6MjE5fQANeyJlbnRyeSI6MjIwfQANeyJlbnRyeSI6MjIxfQANeyJlbnRyeSI6MjIyfQANeyJlbnRyeSI6MjIzfQANeyJlbnRyeSI6MjI0fQANeyJlbnRyeSI6MjI1fQANeyJlbnRyeSI6MjI2fQANeyJlbnRyeSI6MjI3fQANeyJlbnRyeSI6MjI4fQANeyJlbnRyeSI6MjI5fQANeyJlbnRyeSI6MjMwfQANeyJlbnRyeSI6MjMxfQANeyJlbnRyeSI6MjMyfQANeyJlbnRyeSI6MjMzfQANeyJlbnRyeSI6MjM0fQANeyJlbnRyeSI6MjM1fQANeyJlbnRyeSI6MjM2fQANeyJlbnRyeSI6MjM3fQANeyJlbnRyeSI6MjM4fQANeyJlbnRyeSI6MjM5fQANeyJlbnRyeSI6MjQwfQANeyJlbnRyeSI6MjQxfQANeyJlbnRyeSI6MjQyfQANeyJlbnRyeSI6MjQzfQANeyJlbnRyeSI6MjQ0fQANeyJlbnRyeSI6MjQ1fQANeyJlbnRyeSI6MjQ2fQANeyJlbnRyeSI6MjQ3fQANeyJlbnRyeSI6MjQ4fQANeyJlbnRyeSI6MjQ5fQANeyJlbnRyeSI6MjUwfQANeyJlbnRyeSI6MjUxfQANeyJlbnRyeSI6MjUyfQANeyJlbnRyeSI6MjUzfQANeyJlbnRyeSI6MjU0fQANeyJlbnRyeSI6MjU1fQ=="
+  }
+ ],
+ "bundle_reject": [
+  {
+   "why": "fewer entries than the count",
+   "count": 3,
+   "bundle_b64": "AAt7ImVudHJ5IjowfQALeyJlbnRyeSI6MX0="
+  },
+  {
+   "why": "bytes after the counted entries",
+   "count": 1,
+   "bundle_b64": "AAt7ImVudHJ5IjowfQALeyJlbnRyeSI6MX0="
+  },
+  {
+   "why": "an entry runs past the end",
+   "count": 2,
+   "bundle_b64": "AAt7ImVudHJ5IjowfQALeyJlbnRyeSI6MQ=="
+  },
+  {
+   "why": "a dangling length byte",
+   "count": 2,
+   "bundle_b64": "AAt7ImVudHJ5IjowfQALeyJlbnRyeSI6MX0A"
+  }
+ ],
+ "frontier": [
+  {
+   "size": 0,
+   "frontier_b64": [],
+   "root_b64": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+  },
+  {
+   "size": 1,
+   "frontier_b64": [
+    "lgtRQ1PUyF6vU95sd8RLAJjP0auH+4+ybuWLTqHYmJU="
+   ],
+   "root_b64": "lgtRQ1PUyF6vU95sd8RLAJjP0auH+4+ybuWLTqHYmJU="
+  },
+  {
+   "size": 2,
+   "frontier_b64": [
+    "OcaLq9QahtlQgT3ey9+h5mzvl1EuAjlHkMbdGx+BZF8="
+   ],
+   "root_b64": "OcaLq9QahtlQgT3ey9+h5mzvl1EuAjlHkMbdGx+BZF8="
+  },
+  {
+   "size": 3,
+   "frontier_b64": [
+    "OcaLq9QahtlQgT3ey9+h5mzvl1EuAjlHkMbdGx+BZF8=",
+    "v6yA4209+zG40//zeYyzD9FotK5cqRuzIzJpB2F8h4E="
+   ],
+   "root_b64": "Egt+ioAUtpjsqvtjTItSUB+Vtq5GrYNEnaO61wDeb6A="
+  },
+  {
+   "size": 4,
+   "frontier_b64": [
+    "WBCYPpyXjaFjHvDPijtKqkuFVirOpxlplDFL2r6KoLk="
+   ],
+   "root_b64": "WBCYPpyXjaFjHvDPijtKqkuFVirOpxlplDFL2r6KoLk="
+  },
+  {
+   "size": 5,
+   "frontier_b64": [
+    "WBCYPpyXjaFjHvDPijtKqkuFVirOpxlplDFL2r6KoLk=",
+    "ezKQNPXSfBr8benrGkZvZ2oOqrgC+bKQsgRp5VIXyDY="
+   ],
+   "root_b64": "oJ0bp7Zy8+JS5S0T2BLwZ3rraoO8AiJY+6xeInY48Qg="
+  },
+  {
+   "size": 7,
+   "frontier_b64": [
+    "WBCYPpyXjaFjHvDPijtKqkuFVirOpxlplDFL2r6KoLk=",
+    "Z3rm1aEAFgl9LS/16cjZZKq16H7kHG+UyZmjLnOqxN4=",
+    "1wUQSm2FjYapmOyUi613pgEl7HEZJAxsAvFz+U5agvg="
+   ],
+   "root_b64": "5g9fx4jLYaDMpM7ckyBIKSnMTf1HlYWBLBd2gF7dEC0="
+  },
+  {
+   "size": 8,
+   "frontier_b64": [
+    "bEvladv6h4OVWcvIIPZJxrAuE5VQF2KJs3oxef5CqRE="
+   ],
+   "root_b64": "bEvladv6h4OVWcvIIPZJxrAuE5VQF2KJs3oxef5CqRE="
+  },
+  {
+   "size": 255,
+   "frontier_b64": [
+    "o8vN9fDdvgqvKHXgH01IlqfCqJNqRtJog7ICX3Xj9XM=",
+    "zAYs+prxe8AuoXNI+Hzkkw+gHxGSzEVFOavg8rIBFeA=",
+    "InBPhxvNkvEb1kfNH0qNZHdAbOyy9M+rGrHyqmYwH/o=",
+    "36NfYeoyCOAhM6zG3euLJMtShIW/Sl+x8B1T2z66x/M=",
+    "ORIaQvx5a9VCWAs1dEr1oLN+y2wF6AYSFWwMcosbANU=",
+    "9HGfoPL1TrJt14cur4A9e8Si9qftBvZv+ACUY1AltMA=",
+    "AoilToWXHPp1oukrFPd5H8z2nJ9H4WCTuXNQEaat8Xo=",
+    "x3cQvTPy2UHty3aFJKaeVifwovfybmsArv8YIax36/Q="
+   ],
+   "root_b64": "iOsPhk9jXhVFhWZ+uzIEY28A2aBPFpE96gcjg3K90+k="
+  },
+  {
+   "size": 256,
+   "frontier_b64": [
+    "kZIodUoL37ODbTWQD5+uZ+01ytRTmAFg9nOEleUMfX4="
+   ],
+   "root_b64": "kZIodUoL37ODbTWQD5+uZ+01ytRTmAFg9nOEleUMfX4="
+  },
+  {
+   "size": 257,
+   "frontier_b64": [
+    "kZIodUoL37ODbTWQD5+uZ+01ytRTmAFg9nOEleUMfX4=",
+    "EBDKFqXEfpd5f7+9JKbV9WkKD/Quj9XjoWy11DYNEX4="
+   ],
+   "root_b64": "nlVSF48SdKxBpt7LpEu+mqmJ7Sh0t5QpwVWfII7Dh0o="
+  },
+  {
+   "size": 1000,
+   "frontier_b64": [
+    "FClkizJ18d3F+X1xZ74M4rHEsDlJgyvmt9h2aJo8bqY=",
+    "iwhrAlj/aGAvOaTXhC+QXWFLc8jgGLS1WyYFvuHU1tk=",
+    "BNd5EHfwl85Ky8FmTvVfs6ubTSj5C/kBNDsZddwDBWQ=",
+    "RqG6d/+6kd/E/hiNn1KwntPmC3+w4Dh5mORVclExBK4=",
+    "XgKXY8DuyhVmlkuNMijeyTClxZrNhr2IgOY4UWH6F0g=",
+    "xiV9zgbi/iHlg5UWRwdNwmZYzS/DdXRM7VwYce7wItc="
+   ],
+   "root_b64": "bVb9GyaqKSH0lPiaKJ6hk1caVFby7hf245DTTJv+o2w="
+  }
+ ]
+}

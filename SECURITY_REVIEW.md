@@ -215,22 +215,34 @@ CSP would then be the only guard against them.
   remote. **Every commit** carries a `Claude-Session` trailer; scrubbing it
   rewrites history and every tag, so it waits for the owner's explicit decision before
   publishing.
-- **Log scaling (A4) — measured, not redesigned.** Each page check downloads the whole
-  `entries` list and `evaluate()` re-hashes it: O(N) network, memory and CPU per
-  navigation. `scripts/bench-evaluate.ts` (one laptop, Node, network excluded): **1k**
-  entries 0.3 MiB / ~29 ms; **10k** 2.8 MiB / ~160–200 ms; **100k** 28.5 MiB / ~1.6–1.9 s.
-  Past roughly 110k entries of that size the 32 MiB cap refuses with `log_too_large`
-  instead of hanging. That is enough for one project's release log for years, not for a
-  log shared by many sites. Inclusion and consistency proofs alone cannot decide
-  `revoked` or `outdated` — both need to know about *later* leaves — so a bounded design
-  is a protocol change, for the owner to choose: (1) a range endpoint plus a client-side
-  Merkle frontier, so a returning visitor fetches only new leaves and checks consistency
-  (needs a SPEC version bump); (2) a signed per-origin index served with the checkpoint
-  (latest release and revocation per origin, each with an inclusion proof); or (3) the
-  WAICT prefix-tree path: `ChainHeadWithProof` keys the latest chain head by domain with
-  a proof that grows with log N. It is implemented as a library verifier
-  (`chainProof.ts`) but **not wired into the extension**, whose own-log path is the O(N)
-  one measured here.
+- **Log scaling (A4) — a returning verifier is bounded since v0.15.0; first contact is not.**
+  Until v0.14 every page check downloaded the whole `entries` list and re-hashed it: O(N)
+  network, memory and CPU per navigation. Since v0.15 the extension remembers a **view**
+  (the tree's Merkle frontier, O(log N) hashes, plus its own site's leaves) and reads only
+  the **entry bundles** appended since (C2SP tlog-tiles layout; SPEC §9 item 4, §10b).
+  The frontier plus the new entries must give the signed root, which also proves the new
+  tree extends the remembered one. `scripts/bench-evaluate.ts`, one laptop under load
+  (same run for every column; absolute times about 1.7× the earlier recording):
+
+  | Entries | First contact | Returning, `{size, root}` anchor (≤ v0.14) | Returning with a view, 10 new |
+  |---|---|---|---|
+  | 1k | 0.3 MiB, 45 ms | 0.3 MiB, 62 ms | 60 KiB (1 bundle), 14 ms |
+  | 10k | 2.8 MiB, 295 ms | 2.8 MiB, 380 ms | 4 KiB (1 bundle), 13 ms |
+  | 100k | 28.5 MiB, 3.0 s | 28.5 MiB, 3.5 s | 42 KiB (1 bundle), 13 ms |
+
+  (The bundle size depends on where the new entries fall in a 256-entry bundle, not on N.)
+  Equivalence is tested, not assumed: a property test runs random multi-site logs —
+  releases, revokes, re-releases, other sites, `generic`, malformed entries — at random
+  sizes across bundle boundaries, and requires the incremental and whole-log decisions to
+  match (it catches an off-by-one index and a dropped remembered leaf when they are planted).
+  The one difference, by name only: a log that rewrote the past and grew is refused as
+  `log_mismatch` rather than `forked`. In Firefox, a returning visitor read one bundle and
+  never the whole list; a tampered bundle was refused; and the view survived a restart.
+  The v0.14 extension fails all three checks. **Still O(N):** first contact (and a
+  verifier more than 32 bundles, 8,192 entries, behind), capped at 32 MiB (`log_too_large`).
+  A bounded first contact needs a verifiable per-origin map (WAICT's prefix tree;
+  `chainProof.ts` verifies it but is not wired into the extension). The fallback for a
+  verifier that far behind is code review only (the harness does not build an 8k log).
 - **No upstream CHWP/cosignature vectors; no live service.** WAICT ships KATs only for
   the Merkle-Patricia tree (which we pass cross-implementation). For
   `ChainHeadWithProof` and `waict-cosignature` there are none, so we publish frozen,

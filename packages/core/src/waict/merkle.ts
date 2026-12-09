@@ -128,3 +128,41 @@ export function verifyConsistency(m: number, n: number, rootM: Uint8Array, rootN
   }
   return sn === 0 && bytesEqual(fr, rootM) && bytesEqual(sr, rootN);
 }
+
+/**
+ * The FRONTIER (compact range) of a tree of `size` leaves: the roots of its perfect
+ * subtrees, largest first — one per set bit of `size`. In an RFC 6962 tree each of those
+ * is a node of every larger tree, so a client that remembers the frontier can append the
+ * NEW leaves and recompute a larger tree's root without the earlier leaves: if it equals
+ * a signed root, that tree extends the one the client saw (no consistency proof needed).
+ */
+export function frontierOf(leaves: readonly Uint8Array[]): Uint8Array[] {
+  const f: Uint8Array[] = [];
+  leaves.forEach((leaf, size) => frontierPush(f, size, leaf));
+  return f;
+}
+
+/** Append one leaf hash to the frontier of a tree of `size` leaves, in place. */
+export function frontierPush(frontier: Uint8Array[], size: number, leaf: Uint8Array): void {
+  frontier.push(leaf);
+  for (let s = size; s % 2 === 1; s = Math.floor(s / 2)) {
+    const right = frontier.pop()!;
+    const left = frontier.pop()!;
+    frontier.push(nodeHash(left, right));
+  }
+}
+
+/** The root of the tree a frontier describes (= rootHash of its leaves). */
+export function frontierRoot(frontier: readonly Uint8Array[]): Uint8Array {
+  if (frontier.length === 0) return sha256(new Uint8Array(0));
+  let r = frontier[frontier.length - 1]!;
+  for (let i = frontier.length - 2; i >= 0; i--) r = nodeHash(frontier[i]!, r);
+  return r;
+}
+
+/** How many hashes the frontier of a tree of `size` leaves holds (the set bits of `size`). */
+export function frontierLength(size: number): number {
+  let n = 0;
+  for (let s = size; s > 0; s = Math.floor(s / 2)) n += s % 2;
+  return n;
+}

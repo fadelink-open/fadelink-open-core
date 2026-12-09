@@ -1,4 +1,4 @@
-# Verifiable-delivery format — specification (v0.3-draft)
+# Verifiable-delivery format — specification (v0.4-draft)
 
 This is the normative wire-format specification for the mechanism this project
 implements: a browser (or an auditor) checks that the code a site serves is a
@@ -9,9 +9,11 @@ is exactly that, and it is checked against the committed conformance vectors
 (`vectors/vectors.json`, see §11).
 
 **Status.** A *candidate* specification of this reference. It composes three
-existing drafts — C2SP signed notes / tlog-checkpoint / tlog-cosignature, and the
-RFC 6962 / RFC 9162 Merkle tree, and the WAICT integrity-manifest draft — with one
-**private-use** post-quantum extension (algorithm `0xc0`, §5). `0xc0` claims **no**
+existing drafts — C2SP signed notes / tlog-checkpoint / tlog-cosignature (and the
+entry-bundle layout of tlog-tiles), the RFC 6962 / RFC 9162 Merkle tree, and the WAICT
+integrity-manifest draft — with one **private-use** post-quantum extension (algorithm
+`0xc0`, §5). v0.4-draft adds entry bundles (§9 item 4) and incremental verification
+(§10b); a v0.3 verifier still works against a v0.4 log (it reads the whole list). `0xc0` claims **no**
 IETF-LAMPS-composite compatibility; aligning or registering it is roadmap.
 
 Notation: `‖` is concatenation; `H` is SHA-256; byte values are hex. "base64" is
@@ -149,6 +151,21 @@ A conforming site publishes:
    `/.well-known/transparency/v1` and MUST be origin-relative: a value beginning
    `//`, containing `\`, a tab/newline, or an absolute URL is rejected (it must not
    point the verifier at another origin).
+4. **Entry bundles** at `<origin><logPath>/tile/entries/<N>[.p/<W>]` — the entry-bundle
+   layout of C2SP tlog-tiles (https://c2sp.org/tlog-tiles; editor's copy read
+   2026-12-09). Bundle `N` holds entries `256·N … 256·N+255`. `<N>` is written as
+   zero-padded 3-digit groups, all but the last prefixed `x` (`0`→`000`,
+   `1000`→`x001/000`, `1234067`→`x001/x234/067`). A partial bundle `<N>.p/<W>` (`W` =
+   1…255, no leading zeros) holds the first `W` entries of bundle `N`. Each entry is a
+   big-endian uint16 byte length followed by the leaf's UTF-8 bytes — exactly the bytes its
+   leaf hash covers (so a leaf longer than 65,535 bytes cannot be logged; one that
+   satisfies §8 is under 2.2 KB). A log MUST serve every full bundle and, for each
+   checkpoint it serves, the partial bundle of that size, at least until a newer
+   checkpoint is published (the reference CLI also keeps the previous one's, for a
+   verifier mid-check). Bundles MUST NOT be redirects. **Hash tiles are not served**, so
+   this is not a full tlog-tiles log. A verifier MUST check a checkpoint (§10 steps 0–2)
+   before fetching any bundle, and MUST NOT fetch a partial bundle that no checkpoint it
+   verified requires.
 
 ## 10. Verify algorithm (trust policy)
 Given trusted log keys, trusted witness keys, `minWitnesses`, `maxCosignatureAgeSeconds`,
@@ -188,12 +205,42 @@ step is deliberately not part of this rule. Per-request (server-rendered) HTML c
 listed and is therefore refused by this verifier; an explicit opt-in may be specified
 later.
 
+### 10b. Incremental verification (optional; normative for verifiers that use it)
+A verifier MAY remember, with the last tree it accepted, a **view**: the tree's
+**frontier** — the roots of its perfect subtrees, largest first, one per set bit of its
+size (in an RFC 6962 tree each is a node of every larger tree, and folding them
+right-to-left, `H(f₀, H(f₁, …))`, gives the root) — and every leaf for its site or
+`generic`, with its index in the log. On the next check it:
+1. runs steps 0–2, learning the checkpoint's size `M` and root;
+2. if `M` is smaller than the view's size → `rolled_back`; if equal and the root differs → `forked`;
+3. otherwise reads entries `[size, M)` from the entry bundles (§9 item 4), appends their
+   leaf hashes to the frontier, and requires the resulting root to be the checkpoint's —
+   else `log_mismatch`. A malformed bundle (wrong entry count, truncated, bytes after
+   its entries) is `log_mismatch`;
+4. reads each new entry as strict UTF-8 that re-encodes to the same bytes, then by §8's
+   leaf rules — an entry that fails either is malformed, and steps 5–7 refuse
+   `log_mismatch` exactly as in §10 — and runs steps 5–7 over the remembered leaves plus
+   the new ones.
+
+It MUST reach the same decision as §10 over the whole log, with one difference in name
+only: a log that rewrote the past and grew is refused as `log_mismatch`, not `forked`
+(telling a fork from wrong entries needs the whole log). A verifier with no view, one it
+cannot use (wrong shape, another site, a frontier that does not give its root), or more
+than its bundle budget behind, reads the whole log as in §10 — keeping its last
+`{size, root}` for step 4. **Cost:** first contact is still O(N); a returning verifier
+reads only the bundles holding new entries (O(new), plus at most 255 entries it already
+has) and keeps O(log N) hashes plus its site's leaves.
+
 ## 11. Conformance vectors
 `vectors/vectors.json` (TEST-ONLY keys; `@noble/post-quantum` 0.2.0) holds byte-exact
 deterministic outputs, frozen (verify-only) signatures with negatives, and pure
 policy decisions. `tests/vectors.test.ts` checks the reference against them;
 `tests/independentConsumer.test.ts` checks `scripts/independent-verifier.mjs` — which
 imports no code from this project — against the note, checkpoint and Merkle vectors.
+`vectors/tiles/vectors.json` (deterministic; bundle paths — including C2SP tlog-tiles'
+own `1234067` example — bundle bytes, malformed bundles, and frontiers up to 1000
+leaves) pins §9 item 4 and §10b; both the reference and the independent verifier
+reproduce it, and its generator must reproduce the committed file.
 `vectors/document/vectors.json` (13 deterministic SHA-256 cases, outcomes written from
 §10a) pins the document-integrity rule; both the reference and the independent verifier
 must reproduce every expected verdict. Further self-generated, verify-only vectors for the

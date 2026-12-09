@@ -97,10 +97,10 @@ export function withLock<T>(lockPath: string, fn: () => T): T {
   }
 }
 
-export function writeAtomic(file: string, data: string, mode = 0o644): void {
+export function writeAtomic(file: string, data: string | Uint8Array, mode = 0o644): void {
   const dir = dirname(file);
   const tmp = join(dir, `.${basename(file)}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`);
-  const bytes = Buffer.from(data, 'utf8');
+  const bytes = typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data);
   const fd = openSync(tmp, 'wx', mode);
   try {
     let off = 0;
