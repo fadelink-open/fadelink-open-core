@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { join, relative, sep } from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const COVERED = ['packages', 'tests', 'scripts', 'extensions', 'vectors'];
+const COVERED = ['packages', 'tests', 'scripts', 'extensions', 'vectors', 'site'];
 const SKIP = new Set(['node_modules', 'dist', '.git']);
 
 function walk(dir: string, acc: string[]): void {

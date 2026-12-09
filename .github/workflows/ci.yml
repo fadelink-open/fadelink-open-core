@@ -25,4 +25,5 @@ jobs:
       - run: npm test # all suites, incl. the end-to-end chain and conformance vectors
       - run: npm run typecheck
       - run: npm run build:verify
+      - run: npm run build:lab
       - run: npm run check-sync

@@ -102,7 +102,7 @@
     },
     {
       "path": "packages/core/src/waict/note.ts",
-      "sha256": "97954d5ebaa3e0659b341b0d33302ec48db609b4f1c9b113a192bb027ad2d939"
+      "sha256": "b691fa62ad66116db8bb3637d0ef6fa27ed85526b4fe841289099dbe8f3eca6b"
     },
     {
       "path": "packages/core/src/waict/policy.ts",
@@ -182,7 +182,7 @@
     },
     {
       "path": "tests/manifestCoverage.test.ts",
-      "sha256": "9c1a3b56861f6539d4a9b60d48f8b658eefe0ae18c0329f5e314cf7ae10574fc"
+      "sha256": "05667b32d1d4f92c533e11fb6cdad8407330b0f841618cd35d3c55d89af5609d"
     },
     {
       "path": "tests/vectors.test.ts",
@@ -218,7 +218,7 @@
     },
     {
       "path": "tests/waictHybrid.test.ts",
-      "sha256": "7a97178b02efc7f970403cb2ee3046c26f38b7039c48300330ebaff1255dd7d3"
+      "sha256": "a80c0a4456530e3acc2a27a07f015fb532227cc2e84375df230e27d3382da3ba"
     },
     {
       "path": "tests/waictMpt.test.ts",
@@ -391,6 +391,30 @@
     {
       "path": "scripts/ci-local.mjs",
       "sha256": "277ece0c748e1cbc3d18da3cc765ffd4fd39a66a3d202048880a1bb1cf22c324"
+    },
+    {
+      "path": "site/lab/scenarios.ts",
+      "sha256": "c5d627b7af1a31523b6d757444ab63dc0f0fdbd6303470a180419792e9fe0e1a"
+    },
+    {
+      "path": "site/lab/judge.ts",
+      "sha256": "e151d7dd85f66b2f086681ea9e744127d0770f0661b798f877b254011054d4ed"
+    },
+    {
+      "path": "site/lab/page.ts",
+      "sha256": "8e2cbd83d7435925f2a8ab7c08483ed0f33138aa734691e4231245389008e5ff"
+    },
+    {
+      "path": "site/lab/template.html",
+      "sha256": "09a7dbefaa38a30542d0b7a3b9e50c58488e024797023cc56d8039bfabde8846"
+    },
+    {
+      "path": "scripts/build-lab.ts",
+      "sha256": "16cd6881eac2474c1b0264f46abb0919fb605fc9df629f2f3c01f64efdd1790d"
+    },
+    {
+      "path": "tests/tamperLab.test.ts",
+      "sha256": "c1cd123e8f265b1cf7febbecec4a7fffca4318290c632b80903c49a336e6c41a"
     }
   ]
 }

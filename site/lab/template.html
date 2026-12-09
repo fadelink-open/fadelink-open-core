@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tamper Lab</title>
+<meta name="claude:search" content="An interactive lab where you try to sneak a backdoor past a browser verifier: swap a script, forge a signature, roll a transparency log back. Each attack runs through the real FadeLink Open Core verifier in the page and shows where it is refused. Black and white with a mint pass state and red tamper-tape refusals; like a security inspection line.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Try to get a browser to run code that is not in a public, post-quantum transparency log. Every verdict comes from the real FadeLink Open Core verifier, running in this page.">
+<style>
+/* VOICE work: a precise, honest demo of a security check, read by engineers and reviewers
+   IDEA an inspection line with tamper-evident tape: a page travels past six seals and either runs or is voided
+   PICTURE the route itself, six stations on one bold line, the page stopping at the seal that refuses it
+   COLOUR white and black, mint #b8f5d0 for a page that runs, signal red #e8251a for a refusal
+   TYPE the system sans in heavy weight for titles, the system mono for evidence; no web fonts, no requests
+   LAYOUT attacks in a left column, route and verdict on the right; on a phone: title, route, verdict, attacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0f0f);--ink:light-dark(#0b0b0b,#f1f1ee);--soft:light-dark(#5b5f5c,#a7aca8);--line:light-dark(#d9dcd9,#2c302e);--panel:light-dark(#f4f5f3,#161918);--mint:#b8f5d0;--mintink:light-dark(#0b3a22,#b8f5d0);--red:light-dark(#e8251a,#ff5a4a);--redsoft:light-dark(#fde4e1,#3a1512)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+code,pre,textarea,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+a{color:inherit;text-underline-offset:3px}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.015em;margin:0 0 14px;font-weight:800;text-wrap:balance}
+.lead{font-size:18px;max-width:62ch;margin:0}
+.prov{color:var(--soft);font-size:14px;margin:10px 0 0;max-width:80ch}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+.stamp{border:2px solid var(--ink);padding:8px 12px;font-size:14px;line-height:1.3;max-width:240px}
+.stamp b{display:block;font-size:16px}
+.main{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:28px;align-items:start}
+.attacks{display:grid;gap:18px}
+.group h3{font-size:14px;color:var(--soft);font-weight:600;margin:0 0 6px}
+.group ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.atk{width:100%;min-height:44px;text-align:left;font:inherit;font-size:15px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.atk:hover{border-color:var(--ink)}
+.atk:focus-visible,.btn:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.atk[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.atk .tag{font-size:12px;white-space:nowrap;border-radius:99px;padding:1px 8px;border:1px solid currentColor;opacity:.8}
+.stage{display:grid;gap:18px}
+.route{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:8px 0 0}
+.route::before{content:"";position:absolute;left:calc(100%/14);right:calc(100%/14);top:27px;height:4px;background:var(--ink)}
+.st{position:relative;display:grid;justify-items:center;gap:8px;text-align:center;font-size:13px;line-height:1.25;padding:0 2px}
+.seal{width:42px;height:42px;border-radius:50%;border:4px solid var(--ink);background:var(--bg);display:grid;place-items:center;font-weight:800;font-size:18px;transition:background .25s,border-color .25s,transform .25s;transition-delay:calc(var(--i)*90ms)}
+.st.pass .seal{background:var(--ink);color:var(--bg)}
+.st.fail .seal{background:var(--red);border-color:var(--red);color:#fff;transform:scale(1.12)}
+.st.skip{opacity:.38}
+.st.end .seal{border-radius:8px}
+.st.end.pass .seal{background:var(--mint);border-color:var(--mint);color:#0b3a22}
+.st .lbl{max-width:13ch}
+.page{position:absolute;top:-6px;width:22px;height:28px;left:calc(50% + 16px);transition:none}
+.verdict{border:2px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--bg)}
+.tape{height:18px;background:repeating-linear-gradient(-45deg,var(--red) 0 14px,#fff 14px 28px)}
+.verdict.runs .tape{background:var(--mint)}
+.vbody{padding:18px 20px;display:grid;gap:10px}
+.vhead{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+.vword{font-size:clamp(34px,5vw,48px);font-weight:800;letter-spacing:-.02em;line-height:1}
+.verdict.refused .vword{color:var(--red)}
+.verdict.runs .vword{color:var(--mintink)}
+.verdict.runs .code{display:none}
+.legend{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;font-size:14px;line-height:1.4;color:var(--soft)}
+.legend li{padding:6px 0 6px 12px;border-left:3px solid var(--line)}
+.legend b{color:var(--ink)}
+.legend li.hit{border-color:var(--red);color:var(--ink)}
+.code{font-size:15px;padding:2px 8px;border-radius:6px;background:var(--panel)}
+.detail{font-size:15px;margin:0}
+.story{margin:0;font-size:17px}
+.lesson{margin:0;padding:10px 12px;border-left:4px solid var(--ink);background:var(--panel)}
+.verdict.refused .lesson{border-color:var(--red)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 0;padding:0;list-style:none}
+.facts li{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;line-height:1.35}
+.facts b{display:block;font-size:13px;color:var(--soft);font-weight:600}
+.ok{color:var(--mintink);font-weight:700}
+:root:not([data-theme=dark]) .ok{color:#0a7a3e}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ok{color:var(--mint)}}
+.bad{color:var(--red);font-weight:700}
+.play{background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.editors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ed label{display:block;font-weight:700;font-size:14px;margin:0 0 4px}
+.ed small{display:block;color:var(--soft);font-size:13px;margin:0 0 6px}
+textarea{width:100%;height:230px;font-size:13px;line-height:1.45;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical;overflow-wrap:anywhere}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:14px}
+.controls label{font-size:14px;font-weight:600;display:grid;gap:4px}
+select{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.btn{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border-radius:8px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.cols ul{margin:0;padding-left:20px;display:grid;gap:8px}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;line-height:1.5;margin:0}
+.copy{margin-top:8px}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.stage{order:-1}.editors{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}textarea{height:170px}}
+@media(max-width:600px){.facts,.legend{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr)}.stamp{max-width:none}.route{grid-template-columns:minmax(0,1fr);gap:10px;padding-left:4px}.route::before{left:23px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.st{grid-template-columns:42px minmax(0,1fr) 24px;justify-items:start;align-items:center;text-align:left;font-size:15px;gap:12px}.st .lbl{max-width:none}.page{position:static}}
+@media(prefers-reduced-motion:reduce){.seal{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>Tamper Lab</h1>
+      <p class="lead">Try to get a browser to run code that is not in the public log. Pick an attack, or write your own below. Every verdict comes from the real FadeLink Open Core verifier, running in this page.</p>
+      <p class="prov" id="prov">A demo site (<span class="mono">clinic.example</span>), a demo log and fresh keys were generated when this page was built; the verifier's clock is pinned to that moment so the page keeps working. This page loads nothing from the network.</p>
+    </div>
+    <div class="stamp"><b>Post-quantum</b>The log signs with Ed25519 and ML-DSA-65 together. Both must verify.</div>
+  </div>
+</header>
+
+<main class="band" style="padding-top:0">
+  <div class="wrap main">
+    <nav class="attacks" id="attacks" aria-label="Attacks"></nav>
+    <section class="stage" aria-label="Verifier">
+      <div class="route" id="route"></div>
+      <article class="verdict" id="verdict" aria-live="polite">
+        <div class="tape"></div>
+        <div class="vbody">
+          <div class="vhead"><span class="vword" id="vword">…</span><code class="code" id="vcode"></code></div>
+          <p class="story" id="vstory"></p>
+          <p class="detail" id="vdetail"></p>
+          <p class="lesson" id="vlesson"></p>
+          <ul class="facts" id="facts"></ul>
+        </div>
+      </article>
+      <ol class="legend" id="legend" aria-label="What each seal checks">
+        <li id="lg-signature"><b>Signed by the log.</b> The checkpoint (the log's size and root hash) carries the log's hybrid signature. Both halves must verify.</li>
+        <li id="lg-witness"><b>Cosigned by a witness.</b> An independent witness vouches, within the last 7 days, that it has seen only this history.</li>
+        <li id="lg-memory"><b>Same history as before.</b> If this browser visited before, the log must extend the one it saw then.</li>
+        <li id="lg-logged"><b>Release is in the log.</b> A log entry for this site commits to the exact manifest the site serves.</li>
+        <li id="lg-current"><b>Latest, not revoked.</b> The release is one of the site's two newest, and the site has not revoked it.</li>
+        <li id="lg-files"><b>Every file matches.</b> The page and each script hash to exactly what that release lists.</li>
+      </ol>
+    </section>
+  </div>
+</main>
+
+<section class="band play" id="play" aria-labelledby="play-h">
+  <div class="wrap">
+    <h2 id="play-h">Write your own attack</h2>
+    <p class="lead" style="margin-bottom:16px">These are the bytes the server sends for the attack picked above. Change anything, then run the verifier. The log's entries stay as served.</p>
+    <div class="editors">
+      <div class="ed"><label for="ed-app">/app.js</label><small>The script the page loads.</small><textarea id="ed-app" spellcheck="false"></textarea></div>
+      <div class="ed"><label for="ed-manifest">Manifest</label><small>The release's file hashes, as JSON.</small><textarea id="ed-manifest" spellcheck="false"></textarea></div>
+      <div class="ed"><label for="ed-cp">Checkpoint</label><small>The log's signed size and root, then signature lines.</small><textarea id="ed-cp" spellcheck="false"></textarea></div>
+    </div>
+    <div class="controls">
+      <label for="ed-memory">Your browser remembers
+        <select id="ed-memory"><option value="none">Nothing: a first visit</option><option value="seen">The 7-entry log, from yesterday</option></select></label>
+      <label for="ed-clock">Clock
+        <select id="ed-clock"><option value="0">When the log was signed</option><option value="691200">8 days later</option></select></label>
+      <button class="btn" id="run" type="button">Run the verifier</button>
+      <button class="btn alt" id="reset" type="button">Reset to this attack</button>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="limits-h">
+  <div class="wrap cols">
+    <div>
+      <h2 id="limits-h">What a pass proves</h2>
+      <ul>
+        <li>The page and every script are the exact bytes of a release the site published in a public, append-only log.</li>
+        <li>That log entry is signed with a key that survives a quantum computer, and at least one independent witness has seen the same log recently.</li>
+        <li>Nobody can show this one browser a backdoored release without publishing it where anyone can find it, unless they also control the witnesses and you have never visited.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>What it does not prove</h2>
+      <ul>
+        <li>That the code is good. It proves the code is public and the same for everyone, so others can audit it.</li>
+        <li>That the code was built from the source it names. The build stamp is the builder's claim, not a rebuild.</li>
+        <li>On a first visit, with every witness compromised, a private history can pass. Require two or more independent witnesses.</li>
+        <li>This page runs the decision logic only. The browser extension enforces it, on real pages, before any code runs.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" aria-labelledby="run-h">
+  <div class="wrap cols">
+    <div>
+      <h2 id="run-h">Run it yourself</h2>
+      <p style="margin:0 0 12px">The same checks, as a test suite, a command-line verifier and a Firefox extension. Nothing is trusted by default: you enrol the log and witness keys you choose.</p>
+      <p id="repo" style="margin:0"></p>
+    </div>
+    <div>
+      <pre id="cmds">npm ci
+npm test               # every suite, incl. these 13 attacks
+npm run build:verify   # the Firefox extension
+npm run build:lab      # this page</pre>
+      <button class="btn alt copy" id="copy" type="button">Copy</button>
+    </div>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">FadeLink Open Core, MPL-2.0. This page is <span class="mono">site/lab</span> in the repository: the verifier, the demo log and its public keys are all inside it. It includes @noble/curves, @noble/hashes and @noble/post-quantum by Paul Miller (MIT licence).</div></footer>
+<!--LAB-DATA-->
+<!--LAB-SCRIPT-->
+</body>
+</html>

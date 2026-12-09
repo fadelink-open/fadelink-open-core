@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check-sync": "node scripts/check-sync.mjs",
     "build:verify": "node extensions/fadelink-verify/build.mjs --out dist/verify",
+    "build:lab": "node --import tsx scripts/build-lab.ts --out dist/lab",
     "test:browser": "node --import tsx tests/browser/firefox-extension.ts",
     "ci:local": "node scripts/ci-local.mjs"
   },

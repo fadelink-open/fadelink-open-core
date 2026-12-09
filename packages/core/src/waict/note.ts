@@ -234,6 +234,27 @@ export function verifyHybrid(pub: Uint8Array, message: Uint8Array, sig: Uint8Arr
   }
 }
 
+/**
+ * DIAGNOSTIC ONLY — never use this for a decision; `verifyHybrid` is the check. Reports
+ * each half of a 0xc0 composite signature separately (both halves are always checked),
+ * so a tool can show WHICH half failed, e.g. "Ed25519 verifies, ML-DSA-65 does not".
+ * A signature of the wrong shape reports both halves as failed.
+ */
+export function hybridSignatureHalves(pub: Uint8Array, message: Uint8Array, sig: Uint8Array): { ed25519: boolean; mlDsa65: boolean } {
+  if (pub.length !== HYBRID_PUB_LEN || sig.length !== HYBRID_SIG_LEN) return { ed25519: false, mlDsa65: false };
+  const half = (f: () => boolean): boolean => {
+    try {
+      return f();
+    } catch {
+      return false;
+    }
+  };
+  return {
+    ed25519: half(() => ed25519.verify(sig.slice(0, ED_SIG_LEN), message, pub.slice(0, ED_PUB_LEN), { zip215: false })),
+    mlDsa65: half(() => ml_dsa65.verify(pub.slice(ED_PUB_LEN), mldsaExternalMessage(message), sig.slice(ED_SIG_LEN))),
+  };
+}
+
 // --- Post-quantum witness cosignature (0xc4): same composite, a distinct role ---
 // A DISTINCT ML-DSA context and a DISTINCT HKDF salt from the 0xc0 note hybrid, so a
 // 0xc0 note / 0xc6 WAICT signature can never be replayed here and the per-role key

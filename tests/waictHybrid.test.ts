@@ -18,6 +18,7 @@ import {
   formatPrivateKey,
   formatVerifierKey,
   hybridPublicKey,
+  hybridSignatureHalves,
   hybridSignerFromSeed,
   parseNote,
   parsePrivateKey,
@@ -60,6 +61,24 @@ describe('hybrid composite note signatures (0xc0)', () => {
     const last = body.length - 1;
     body[last] = ((body[last] ?? 0) ^ 0xff) & 0xff;
     expect(verifyHybrid(s.pub, enc(text), body)).toBe(false);
+  });
+
+  it('hybridSignatureHalves (diagnostic) names the half that fails, and agrees with verifyHybrid', () => {
+    const s = hybridSignerFromSeed('fadelink-log', seed());
+    const { text, signatures } = parseNote(signNote(TEXT, [s]));
+    const good = signatures[0]!.body;
+    const flip = (i: number) => { const b = Uint8Array.from(good); b[i] = (b[i]! ^ 0x01) & 0xff; return b; };
+    const cases: [Uint8Array, { ed25519: boolean; mlDsa65: boolean }][] = [
+      [good, { ed25519: true, mlDsa65: true }],
+      [flip(0), { ed25519: false, mlDsa65: true }],
+      [flip(good.length - 1), { ed25519: true, mlDsa65: false }],
+      [good.slice(0, 64), { ed25519: false, mlDsa65: false }],
+    ];
+    for (const [body, want] of cases) {
+      const got = hybridSignatureHalves(s.pub, enc(text), body);
+      expect(got).toEqual(want);
+      expect(verifyHybrid(s.pub, enc(text), body)).toBe(got.ed25519 && got.mlDsa65);
+    }
   });
 
   it('REJECTS a note whose Ed25519 half is corrupted', () => {
