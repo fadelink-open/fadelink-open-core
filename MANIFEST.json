@@ -423,10 +423,6 @@
     {
       "path": "tests/withdrawal.test.ts",
       "sha256": "848acb54b2f23d07b7fd69df3656d295ea4695a44501fb4f7aef0d69a62374a1"
-    },
-    {
-      "path": "SPEC.md",
-      "sha256": "3487f62ac80f34b3b30354b8c27883a4a243eb890ec640f2907cfb0211206241"
     }
   ]
 }
