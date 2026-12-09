@@ -6,6 +6,8 @@ authors:
   - name: "FadeLink Open Core contributors"
 version: "0.16.0-draft"
 license: MPL-2.0
+repository-code: "https://github.com/fadelink-open/fadelink-open-core"
+url: "https://fadelink-open.github.io/fadelink-open-core/"
 abstract: >-
   A browser extension and a reference library that let a browser run a web page's code
   only if that exact code appears in a public, append-only transparency log whose

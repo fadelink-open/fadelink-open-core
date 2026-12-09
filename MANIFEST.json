@@ -346,7 +346,7 @@
     },
     {
       "path": "tests/browser/firefox-extension.ts",
-      "sha256": "9ce0f3f68b6a652ed0be7449a54c73075d27bea2f3434c36519a91841d372d23"
+      "sha256": "b8c1502592811aa0d87593ca7c82750fdf84d18e8ccd5c0d762c744f3e9a3c0e"
     },
     {
       "path": "tests/witnessPolicy.test.ts",
@@ -394,7 +394,7 @@
     },
     {
       "path": "site/lab/scenarios.ts",
-      "sha256": "6a2037234ca080af65aee2dd3776e5a2c25a4a92446efbb091cd7ea2a9d97307"
+      "sha256": "a732eaf773d1dace78d73e6c212704008dc5e9e64e7a2409c1f560a28252a4be"
     },
     {
       "path": "site/lab/judge.ts",
@@ -410,11 +410,11 @@
     },
     {
       "path": "scripts/build-lab.ts",
-      "sha256": "16cd6881eac2474c1b0264f46abb0919fb605fc9df629f2f3c01f64efdd1790d"
+      "sha256": "5affb058348fd6d0d54ff30ce13303fdedcb959a4aa5cdf8597e5770d2d0b59d"
     },
     {
       "path": "tests/tamperLab.test.ts",
-      "sha256": "f1cae012bfd6c09261e60a938be896c1f6498c71d336d6c47a3714f003f7197d"
+      "sha256": "76450288ff51c99a5adec3968a28135ae7dd936d0260f870c65bb0c5ff0b988c"
     },
     {
       "path": "scripts/publish-preflight.mjs",
@@ -431,6 +431,26 @@
     {
       "path": "tests/witnessProtocol.test.ts",
       "sha256": "8826de0504c0e711a99078d425d8a4ed065d97f89cf5f1c34e6493d4dccac56e"
+    },
+    {
+      "path": ".github/workflows/pages.yml",
+      "sha256": "ce0af060d2acb7d90dfd4ef530b2574da9d7df050ec7e4dea28aa9b534b53010"
+    },
+    {
+      "path": "CITATION.cff",
+      "sha256": "3c8a841013f1924986b2644629e673bd1f84ebbb8c19247f29bd3ceb27cbb1a9"
+    },
+    {
+      "path": "GOVERNANCE.md",
+      "sha256": "8ac11db8649399df17fe199ed694673aabdf97eadfa7689234eb4aa3c88a4f8c"
+    },
+    {
+      "path": "README.md",
+      "sha256": "1fb5ff48c6a2cd8912b6dc154746f3c793139c0ec34db7819406ff443853d407"
+    },
+    {
+      "path": "package.json",
+      "sha256": "e5d6f7c487e25dd2bc01f64eb1cf2e3d9a9db4e5ea16ab346535dbd270f487b4"
     }
   ]
 }

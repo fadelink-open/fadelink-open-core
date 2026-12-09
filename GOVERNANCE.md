@@ -38,9 +38,13 @@ The repository is not public yet. Before it is:
 - [ ] Let CI (`.github/workflows/ci.yml`) run once on the remote and record the result.
       Until then the claim is only that its steps pass in a clean container
       (`npm run ci:local`).
-- [ ] Turn on GitHub Pages (Settings → Pages → Source: GitHub Actions) so
-      `.github/workflows/pages.yml` publishes the Tamper Lab, then put its address in the
-      README's Tamper Lab link (until then, its placeholder blocks `npm run preflight`).
+- [ ] Publish the Tamper Lab at the README's address (`https://fadelink-open.github.io/fadelink-open-core/`): build it
+      with `npm run lab`, put `dist/lab/index.html` and an empty `.nojekyll` on a `gh-pages`
+      branch, set Settings → Pages → Deploy from a branch → `gh-pages` / root, and check
+      that the address answers 200 and every card gives its expected verdict before the
+      link is announced. (`.github/workflows/pages.yml` can take over once CI has run.)
+      The org and repository names appear in `README.md`, `package.json`, `CITATION.cff`
+      and the `lab` script; if they change, change all four.
 - [ ] `npm run preflight` passes: no home paths, private addresses, stray keys, unfilled
       markers or session trailers; MANIFEST.json matches.
 - [ ] `BREAK_IT.md` makes a good-faith promise in the maintainer's name: keep it, or

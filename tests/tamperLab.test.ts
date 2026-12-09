@@ -39,3 +39,26 @@ describe('Tamper Lab scenarios get the verdict their card promises', () => {
     expect(judge(data, byId.get('withdraw-fake')!.served, null, data.generated).outcome).toBe('not_logged');
   });
 });
+
+describe('the built Lab page (scripts/build-lab.ts)', () => {
+  it('inlines the script byte for byte, so its CSP hash matches, and leaves no template marker', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const { mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { createHash } = await import('node:crypto');
+    const out = mkdtempSync(join(tmpdir(), 'lab-build-'));
+    try {
+      const r = spawnSync('node', ['--import', 'tsx', join(__dirname, '..', 'scripts', 'build-lab.ts'), '--out', out], { encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+      const html = readFileSync(join(out, 'index.html'), 'utf8');
+      expect(html).not.toContain('<!--LAB-');
+      const pinned = /script-src 'sha256-([A-Za-z0-9+/=]+)'/.exec(html)![1];
+      const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+      expect(scripts).toHaveLength(1);
+      expect(createHash('sha256').update(scripts[0]!, 'utf8').digest('base64')).toBe(pinned);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

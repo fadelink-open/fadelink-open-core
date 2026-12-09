@@ -14,8 +14,8 @@
 import { build } from 'esbuild';
 import { createHash, getRandomValues } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildLab } from '../site/lab/scenarios';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,12 +54,16 @@ const csp = [
 let html = readFileSync(join(ROOT, 'site', 'lab', 'template.html'), 'utf8');
 const cspMeta = args.includes('--no-csp') ? '' : `<meta http-equiv="Content-Security-Policy" content="${csp}">\n`;
 const head = `${cspMeta}${repo ? `<meta name="fadelink-repo" content="${repo}">\n` : ''}`;
+// Replacer FUNCTIONS, not strings: in a replacement string `$&`, `$'` and `` $` `` are
+// patterns, and minified code contains them (`$&&` re-inserted the marker into the script).
 html = html
-  .replace('<meta name="viewport"', `${head}<meta name="viewport"`)
-  .replace('<!--LAB-DATA-->', `<script type="application/json" id="lab-data">${json}</script>`)
-  .replace('<!--LAB-SCRIPT-->', `<script>${js}</script>`);
+  .replace('<meta name="viewport"', () => `${head}<meta name="viewport"`)
+  .replace('<!--LAB-DATA-->', () => `<script type="application/json" id="lab-data">${json}</script>`)
+  .replace('<!--LAB-SCRIPT-->', () => `<script>${js}</script>`);
+if (!html.includes(`<script>${js}</script>`)) throw new Error('the script was not inserted byte for byte (its CSP hash would not match)');
 if (html.includes('<!--LAB-')) throw new Error('template placeholders left unfilled');
 
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'index.html'), html);
 console.log(`Tamper Lab built → ${join(out, 'index.html')} (${(html.length / 1024).toFixed(0)} KiB, ${data.scenarios.length} attacks, script ${(js.length / 1024).toFixed(0)} KiB)`);
+console.log(`Open it in a browser (it works offline, from disk): ${pathToFileURL(resolve(out, 'index.html')).href}`);

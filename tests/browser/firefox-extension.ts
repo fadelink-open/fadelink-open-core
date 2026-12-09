@@ -26,6 +26,10 @@
  *     — with a CONTROL: a fresh profile accepts that same older log;
  *   - a service worker at a non-/sw.js path cannot register                   (F2)
  *     — with a CONTROL: the same registration on a non-enrolled origin succeeds.
+ *   - a withdrawal: the newest is refused as `withdrawn`, a replayed one is `outdated`;
+ *   - the built Tamper Lab, opened from disk (file://, as `npm run lab` gives it): its
+ *     hash-pinned script runs under its own CSP, and every attack card shows the verdict
+ *     the Lab's data expects.
  *
  * Exit 0 only if every check passes. The service-worker checks run last (if a worker
  * ever registered, it could serve later pages).
@@ -595,6 +599,32 @@ async function main() {
   await go('/');
   s = await waitFor((x) => verified(x) && x.app === 'ran');
   check('the release that replaced the withdrawal verifies and runs', verified(s) && s.app === 'ran', JSON.stringify(s));
+
+  // The Tamper Lab from disk: no server, its own CSP, every card's verdict.
+  const labDir = join(work, 'lab');
+  const lb = spawnSync('node', ['--import', 'tsx', join(SCRIPTS, 'build-lab.ts'), '--out', labDir], { cwd: ROOT, encoding: 'utf8' });
+  if (lb.status !== 0) throw new Error(`build-lab failed: ${lb.stderr || lb.stdout}`);
+  const labHtml = readFileSync(join(labDir, 'index.html'), 'utf8');
+  const labData = JSON.parse(/<script type="application\/json" id="lab-data">([\s\S]*?)<\/script>/.exec(labHtml)![1]!) as { scenarios: { id: string; expect: string }[] };
+  await goTo(`file://${join(labDir, 'index.html')}`);
+  const labRead = async () => {
+    try {
+      const r = await S.bidi('script.evaluate', {
+        target: { context: S.context },
+        awaitPromise: false,
+        expression: `JSON.stringify({ csp: !!document.querySelector('meta[http-equiv="Content-Security-Policy"]'), cards: [...document.querySelectorAll('.atk')].map((b) => { b.click(); return [b.id.slice(4), document.getElementById('vcode').textContent]; }) })`,
+      });
+      return JSON.parse(r.result.value) as { csp: boolean; cards: [string, string][] };
+    } catch {
+      return { csp: false, cards: [] };
+    }
+  };
+  let lab = await labRead();
+  for (let i = 0; i < 20 && lab.cards.length === 0; i++) { await sleep(250); lab = await labRead(); }
+  const wrong = labData.scenarios.filter((sc) => lab.cards.find(([id]) => id === sc.id)?.[1] !== sc.expect);
+  check(`the Tamper Lab from disk (file://): its script runs under its own CSP, all ${labData.scenarios.length} cards give the expected verdict`,
+    lab.csp && lab.cards.length === labData.scenarios.length && wrong.length === 0,
+    `csp=${lab.csp} cards=${lab.cards.length} wrong=${JSON.stringify(wrong.map((w) => w.id))}`);
 
   S.ws.close();
   console.log(`\nFirefox: ${FIREFOX}`);

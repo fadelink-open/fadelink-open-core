@@ -3,6 +3,11 @@
   "version": "0.16.0-draft",
   "private": true,
   "license": "MPL-2.0",
+  "homepage": "https://fadelink-open.github.io/fadelink-open-core/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fadelink-open/fadelink-open-core.git"
+  },
   "description": "FadeLink Open Core: a complete, runnable reference implementation of verifiable, post-quantum web delivery. Build a manifest for any site, log it, cosign it as an independent witness, and verify it (hybrid Ed25519 + ML-DSA-65, Integrity-Policy-WAICT-v1). See PROTOCOL.md.",
   "type": "module",
   "scripts": {
@@ -11,6 +16,7 @@
     "check-sync": "node scripts/check-sync.mjs",
     "build:verify": "node extensions/fadelink-verify/build.mjs --out dist/verify",
     "build:lab": "node --import tsx scripts/build-lab.ts --out dist/lab",
+    "lab": "node --import tsx scripts/build-lab.ts --out dist/lab --repo https://github.com/fadelink-open/fadelink-open-core",
     "test:browser": "node --import tsx tests/browser/firefox-extension.ts",
     "ci:local": "node scripts/ci-local.mjs",
     "preflight": "node scripts/publish-preflight.mjs --history"

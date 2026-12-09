@@ -186,7 +186,7 @@ export function buildLab(opts: { now: number; random: (n: number) => Uint8Array 
   // The page attacks.
   const backdoored = APP_V3 + BACKDOOR;
   const mBackdoor = manifestFor(INDEX_HTML, backdoored);
-  const skimmed = INDEX_HTML.replace('<script src="/app.js">', `${SKIMMER}<script src="/app.js">`);
+  const skimmed = INDEX_HTML.replace('<script src="/app.js">', () => `${SKIMMER}<script src="/app.js">`);
 
   // Revoked: the clinic revoked v3 after the fact.
   const withRevoke = [...honest, leaf('revoke', LAB_ORIGIN, 'v3', m3, T - DAY, 7)];

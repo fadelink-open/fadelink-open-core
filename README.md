@@ -9,9 +9,11 @@ append-only transparency log, signed with Ed25519 **and** ML-DSA-65 (both must v
 and cosigned by independent witnesses. To backdoor one visitor, an attacker first has to
 publish the backdoor where anyone can see it.
 
-**Try to break it in your browser, with nothing to install: the [Tamper Lab](LINK-AT-PUBLISH).**
-Thirteen attacks, from two extra lines in a script to a forged signature, each run
-through the real verifier, plus an editor for your own. (Or build it: `npm run build:lab`.)
+**Try to break it in your browser, with nothing to install: the [Tamper Lab](https://fadelink-open.github.io/fadelink-open-core/).**
+Sixteen attacks, from two extra lines in a script to a forged signature or a replayed
+withdrawal, each run through the real verifier, plus an editor for your own. It is one
+self-contained page that makes no network requests. To run it from this checkout,
+offline: `npm run lab`, then open the `file://` link it prints.
 
 > **Status: early, pre-1.0.** It works end to end and is tested by 423 tests and in a
 > real Firefox (26 checks), but it has not had an independent security review, and no
