@@ -12,16 +12,20 @@
  * of the extension (`build.mjs --preset`), installs it as a temporary add-on in a fresh
  * headless profile, then checks — by reading the DOM — what the extension actually does:
  *
- *   1. an honest page is verified (the extension's CSP <meta> is injected; scripts run);
- *   2. a modified "/" is blocked            → notice `no_manifest_match`      (V1)
- *   3. an absolute manifest URL is blocked  → notice `bad_manifest_url`       (F1)
- *   4. a tampered script is blocked         → notice `modified_file`
- *   5. a cross-origin iframe never loads    (`frame-src 'self'`; the other server sees 0 hits)
- *   6. a service worker at a non-/sw.js path cannot register                   (F2)
- *      — with a CONTROL: the same registration on a non-enrolled origin succeeds.
+ *   - an honest page is verified (the extension's CSP <meta> is injected; scripts run);
+ *   - a modified "/" is blocked            → `no_manifest_match`                (V1)
+ *   - an absolute manifest URL is blocked  → `bad_manifest_url`                 (F1)
+ *   - a tampered script is blocked         → `modified_file`
+ *   - a cross-origin iframe never loads    (`frame-src 'self'`; other server: 0 hits)
+ *   - a second release verifies; serving the OLDER log afterwards is refused
+ *     (`rolled_back`) — in the same session, and again AFTER A BROWSER RESTART, which
+ *     shows the accepted anchor was stored and reloaded (persistence, not crash-safety)
+ *     — with a CONTROL: a fresh profile accepts that same older log;
+ *   - a service worker at a non-/sw.js path cannot register                   (F2)
+ *     — with a CONTROL: the same registration on a non-enrolled origin succeeds.
  *
- * Exit 0 only if every check passes. Run order matters: the service-worker check is last
- * (if it ever registered, it could serve later pages).
+ * Exit 0 only if every check passes. The service-worker checks run last (if a worker
+ * ever registered, it could serve later pages).
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
@@ -68,12 +72,21 @@ const run = (script: string, args: string[]) => {
 };
 const vkeyOf = (out: string) => out.trim().split('\n').map((l) => l.trim()).filter(Boolean).at(-1)!;
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// ---- 1. Two servers: the enrolled site, and a different origin for the frame check. ----
+// ---- 1. Two servers: the enrolled site, and a different origin for the cross-origin checks. ----
 let docOverride: string | null = null;
 let headerOverride: string | null = null;
 const fileOverrides: Record<string, string> = {};
-let otherHits = 0;
+/** What the site serves as its log + manifest; `pinned` replays an OLDER state (rollback test). */
+interface LogView { checkpoint: string; entries: string; manifestText: string }
+const liveLog = (): LogView => ({
+  checkpoint: readFileSync(join(logDir, 'checkpoint'), 'utf8'),
+  entries: readFileSync(join(logDir, 'entries.json'), 'utf8'),
+  manifestText: readFileSync(join(build, 'waict', 'manifest.json'), 'utf8').trim(),
+});
+let pinned: LogView | null = null;
+const otherHits: string[] = [];
 let siteWorkerHits = 0; // requests for /bg-worker.js that REACHED the enrolled site's server
 let controlWorkerHeader: string | undefined; // the Service-Worker header Firefox sent on the control origin
 const listen = (s: Server) => new Promise<number>((r) => s.listen(0, () => r((s.address() as AddressInfo).port)));
@@ -83,29 +96,23 @@ const listen = (s: Server) => new Promise<number>((r) => s.listen(0, () => r((s.
 // enrolled-origin rejection is the extension's doing, not a profile without workers.
 const other = createServer((req, res) => {
   const url = (req.url ?? '/').split('?')[0]!;
-  if (url === '/frame') {
-    otherHits++;
-    res.writeHead(200, { 'content-type': 'text/html' });
-    return res.end('<!doctype html><p>third-party frame</p>');
-  }
   const local = join(site, url.replace(/^\//, ''));
   if (url === '/bg-worker.js') controlWorkerHeader = String(req.headers['service-worker'] ?? '');
   if (['/sw.html', '/sw-test.js', '/bg-worker.js'].includes(url) && existsSync(local)) {
     res.writeHead(200, { 'content-type': TYPES[extname(url)] ?? 'text/plain' });
     return res.end(readFileSync(local));
   }
-  res.writeHead(404);
-  res.end('not found');
+  otherHits.push(url); // anything else here is third-party content an enrolled page tried to load
+  res.writeHead(200, { 'content-type': url.endsWith('.js') ? 'text/javascript' : 'text/html' });
+  res.end(url.endsWith('.js') ? 'self.thirdParty = "ran";\n' : '<!doctype html><p>third-party</p>');
 });
 servers.push(other);
 
 let ORIGIN = '';
 const siteServer = createServer((req, res) => {
   const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
-  const entries = JSON.parse(readFileSync(join(logDir, 'entries.json'), 'utf8')) as string[];
-  const checkpoint = readFileSync(join(logDir, 'checkpoint'), 'utf8');
-  const manifestText = readFileSync(join(build, 'waict', 'manifest.json'), 'utf8').trim();
-  const { body, id } = manifestResponse(manifestText, entries, checkpoint, ORIGIN);
+  const L = pinned ?? liveLog();
+  const { body, id } = manifestResponse(L.manifestText, JSON.parse(L.entries) as string[], L.checkpoint, ORIGIN);
   const send = (status: number, buf: string | Buffer, headers: Record<string, string> = {}) => {
     res.writeHead(status, headers);
     res.end(buf);
@@ -113,8 +120,8 @@ const siteServer = createServer((req, res) => {
   const page = (buf: string | Buffer) =>
     send(200, buf, { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': headerOverride ?? waictHeaderValue(id) });
   if (url === `${MANIFEST_PREFIX}${id}`) return send(200, body, { 'content-type': 'text/plain' });
-  if (url === `${DEFAULT_LOG_PATH}/checkpoint`) return send(200, checkpoint);
-  if (url === `${DEFAULT_LOG_PATH}/entries`) return send(200, readFileSync(join(logDir, 'entries.json')));
+  if (url === `${DEFAULT_LOG_PATH}/checkpoint`) return send(200, L.checkpoint);
+  if (url === `${DEFAULT_LOG_PATH}/entries`) return send(200, L.entries);
   if (url === '/bg-worker.js') siteWorkerHits++;
   if (url === '/') return page(docOverride ?? readFileSync(join(site, 'index.html')));
   if (url in fileOverrides) return send(200, fileOverrides[url]!, { 'content-type': TYPES[extname(url)] ?? 'application/octet-stream' });
@@ -124,6 +131,52 @@ const siteServer = createServer((req, res) => {
   return send(200, readFileSync(local), { 'content-type': TYPES[extname(url)] ?? 'application/octet-stream' });
 });
 servers.push(siteServer);
+
+// ---- Firefox sessions (relaunchable on the same profile, for the restart check). ----
+interface Session { bidi: (method: string, params?: object) => Promise<any>; context: string; ws: WebSocket }
+
+async function launch(profile: string, ext: string): Promise<Session> {
+  ff = spawn(FIREFOX!, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const wsUrl = await new Promise<string>((res, rej) => {
+    let buf = '';
+    const onData = (d: Buffer) => {
+      buf += d.toString();
+      const m = /WebDriver BiDi listening on (ws:\/\/\S+)/.exec(buf);
+      if (m) res(m[1]!);
+    };
+    ff!.stderr!.on('data', onData);
+    ff!.stdout!.on('data', onData);
+    ff!.on('exit', (c) => rej(new Error(`firefox exited ${c}: ${buf.slice(-300)}`)));
+  });
+  const ws = new WebSocket(`${wsUrl}/session`);
+  await new Promise<void>((r, j) => { ws.onopen = () => r(); ws.onerror = () => j(new Error('BiDi socket error')); });
+  let nextId = 0;
+  const pending = new Map<number, (m: any) => void>();
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(String(ev.data));
+    if (typeof m.id === 'number' && pending.has(m.id)) { pending.get(m.id)!(m); pending.delete(m.id); }
+  };
+  const bidi = (method: string, params: object = {}) =>
+    new Promise<any>((res, rej) => {
+      const id = ++nextId;
+      pending.set(id, (m) => (m.type === 'success' ? res(m.result) : rej(new Error(`${method}: ${m.error} ${m.message ?? ''}`))));
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  await bidi('session.new', { capabilities: {} });
+  await bidi('webExtension.install', { extensionData: { type: 'path', path: ext } });
+  const tree = await bidi('browsingContext.getTree', {});
+  await sleep(1500); // let the extension load its sites before the first navigation
+  return { bidi, context: tree.contexts[0].context, ws };
+}
+
+/** A graceful quit (so the profile is written as a real shutdown would), then wait for exit. */
+async function quit(S: Session): Promise<void> {
+  const exited = new Promise<void>((r) => (ff?.exitCode !== null ? r() : ff!.once('exit', () => r())));
+  try { await Promise.race([S.bidi('browser.close'), sleep(5000)]); } catch { /* the socket closes as it quits */ }
+  await Promise.race([exited, sleep(15000)]);
+  if (ff && ff.exitCode === null) ff.kill('SIGKILL');
+  ff = null;
+}
 
 async function main() {
   const otherPort = await listen(other);
@@ -151,11 +204,17 @@ async function main() {
   git('config', 'user.name', 'browser-test');
   git('add', '-A');
   git('commit', '-q', '-m', 'browser test site');
+  const logKey = join(work, 'log-key');
+  const witnessKey = join(work, 'witness-key');
   run('waict-manifest.ts', ['--dir', site, '--out', build]);
-  const logVkey = vkeyOf(run('waict-log.ts', ['new-key', '--name', 'log.browser.test/releases', '--out', join(work, 'log-key'), '--alg', 'hybrid']));
-  const witnessVkey = vkeyOf(run('waict-witness.ts', ['new-key', '--name', 'witness.browser.test', '--out', join(work, 'witness-key')]));
-  run('waict-log.ts', ['append', '--key', join(work, 'log-key'), '--origin', ORIGIN, '--dist', build, '--log', logDir, '--allow-unreproducible']);
-  run('waict-witness.ts', ['cosign', '--key', join(work, 'witness-key'), '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', logDir]);
+  const logVkey = vkeyOf(run('waict-log.ts', ['new-key', '--name', 'log.browser.test/releases', '--out', logKey, '--alg', 'hybrid']));
+  const witnessVkey = vkeyOf(run('waict-witness.ts', ['new-key', '--name', 'witness.browser.test', '--out', witnessKey]));
+  const release = () => {
+    run('waict-log.ts', ['append', '--key', logKey, '--origin', ORIGIN, '--dist', build, '--log', logDir, '--allow-unreproducible']);
+    run('waict-witness.ts', ['cosign', '--key', witnessKey, '--log-key', logVkey, '--state', join(work, 'wstate'), '--log', logDir]);
+  };
+  release();
+  const firstLog = liveLog(); // the log at size 1, replayed later as a rollback
 
   // ---- 3. A test build of the extension with this site enrolled. ----
   const preset = join(work, 'sites.json');
@@ -164,47 +223,25 @@ async function main() {
   const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', ext, '--preset', preset], { cwd: ROOT, encoding: 'utf8' });
   if (b.status !== 0) throw new Error(`extension build failed: ${b.stderr}`);
 
-  // ---- 4. Headless Firefox, a fresh profile, BiDi. ----
-  const profile = join(work, 'profile');
-  mkdirSync(profile);
-  writeFileSync(join(profile, 'user.js'), [
-    'user_pref("dom.security.https_first", false);',
-    'user_pref("dom.security.https_only_mode", false);',
-    'user_pref("browser.shell.checkDefaultBrowser", false);',
-  ].join('\n'));
-  ff = spawn(FIREFOX!, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const wsUrl = await new Promise<string>((res, rej) => {
-    let buf = '';
-    const onData = (d: Buffer) => {
-      buf += d.toString();
-      const m = /WebDriver BiDi listening on (ws:\/\/\S+)/.exec(buf);
-      if (m) res(m[1]!);
-    };
-    ff!.stderr!.on('data', onData);
-    ff!.stdout!.on('data', onData);
-    ff!.on('exit', (c) => rej(new Error(`firefox exited ${c}: ${buf.slice(-300)}`)));
-  });
-  const ws = new WebSocket(`${wsUrl}/session`);
-  await new Promise<void>((r, j) => { ws.onopen = () => r(); ws.onerror = () => j(new Error('BiDi socket error')); });
-  let nextId = 0;
-  const pending = new Map<number, (m: any) => void>();
-  ws.onmessage = (ev) => {
-    const m = JSON.parse(String(ev.data));
-    if (typeof m.id === 'number' && pending.has(m.id)) { pending.get(m.id)!(m); pending.delete(m.id); }
+  // ---- 4. Headless Firefox on a fresh profile. The keep* prefs make the temporary add-on's
+  // storage survive its removal at shutdown (Firefox 140 kept it across this restart even
+  // without them; the fresh-profile CONTROL below is what shows the refusal comes from
+  // stored state). ----
+  const newProfile = (name: string) => {
+    const dir = join(work, name);
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'user.js'), [
+      'user_pref("dom.security.https_first", false);',
+      'user_pref("dom.security.https_only_mode", false);',
+      'user_pref("browser.shell.checkDefaultBrowser", false);',
+      'user_pref("extensions.webextensions.keepStorageOnUninstall", true);',
+      'user_pref("extensions.webextensions.keepUuidOnUninstall", true);',
+    ].join('\n'));
+    return dir;
   };
-  const bidi = (method: string, params: object = {}) =>
-    new Promise<any>((res, rej) => {
-      const id = ++nextId;
-      pending.set(id, (m) => (m.type === 'success' ? res(m.result) : rej(new Error(`${method}: ${m.error} ${m.message ?? ''}`))));
-      ws.send(JSON.stringify({ id, method, params }));
-    });
+  const profile = newProfile('profile');
+  let S = await launch(profile, ext);
 
-  await bidi('session.new', { capabilities: {} });
-  await bidi('webExtension.install', { extensionData: { type: 'path', path: ext } });
-  const tree = await bidi('browsingContext.getTree', {});
-  const context: string = tree.contexts[0].context;
-
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const STATE = `JSON.stringify({
     blocked: document.querySelector('[data-fadelink-verify-blocked]')?.getAttribute('data-fadelink-verify-blocked') ?? null,
     csp: [...document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]')].map((m) => m.content).join(' | ') || null,
@@ -215,15 +252,16 @@ async function main() {
   })`;
   const state = async () => {
     try {
-      const r = await bidi('script.evaluate', { expression: STATE, target: { context }, awaitPromise: false });
+      const r = await S.bidi('script.evaluate', { expression: STATE, target: { context: S.context }, awaitPromise: false });
       return JSON.parse(r.result.value) as Record<string, string | null>;
     } catch {
       return {} as Record<string, string | null>; // mid-navigation
     }
   };
-  const go = async (path: string) => {
-    try { await bidi('browsingContext.navigate', { context, url: `${ORIGIN}${path}`, wait: 'complete' }); } catch { /* a reload may interrupt */ }
+  const goTo = async (url: string) => {
+    try { await S.bidi('browsingContext.navigate', { context: S.context, url, wait: 'complete' }); } catch { /* a reload may interrupt */ }
   };
+  const go = (path: string) => goTo(`${ORIGIN}${path}`);
   const waitFor = async (pred: (s: Record<string, string | null>) => boolean, ms = 15000) => {
     const t0 = Date.now();
     let s = await state();
@@ -232,46 +270,80 @@ async function main() {
   };
   const verified = (s: Record<string, string | null>) => !s.blocked && !!s.csp && s.csp.includes("frame-src 'self'");
 
-  // Let the extension load its preset sites before the first navigation.
-  await sleep(1500);
-
   const results: Array<{ name: string; pass: boolean; detail: string }> = [];
   const check = (name: string, pass: boolean, detail: string) => results.push({ name, pass, detail });
 
-  // 1. honest page
+  // honest page
   await go('/');
   let s = await waitFor((x) => verified(x) && x.app === 'ran');
   check('honest page is verified and runs', verified(s) && s.h1 === 'verified-page' && s.inline === 'ran' && s.app === 'ran', JSON.stringify(s));
 
-  // 2. modified "/" (V1)
+  // modified "/" (V1)
   docOverride = '<!doctype html><html><body><form action="/collect"><input name="passphrase"></form></body></html>';
   await go('/');
   s = await waitFor((x) => !!x.blocked);
   check('modified "/" is blocked (no_manifest_match)', s.blocked === 'no_manifest_match', JSON.stringify(s));
   docOverride = null;
 
-  // 3. absolute manifest URL (F1)
+  // absolute manifest URL (F1)
   headerOverride = 'max-age=300, mode-script=report, manifest="https://elsewhere.example/.well-known/waict/m/x"';
   await go('/');
   s = await waitFor((x) => !!x.blocked);
   check('absolute manifest URL is blocked (bad_manifest_url)', s.blocked === 'bad_manifest_url', JSON.stringify(s));
   headerOverride = null;
 
-  // 4. tampered script
+  // tampered script
   fileOverrides['/app.js'] = 'document.body.dataset.app = "evil";\n';
   await go('/');
   s = await waitFor((x) => !!x.blocked);
   check('tampered script is blocked (modified_file), never runs', s.blocked === 'modified_file' && s.app !== 'evil', JSON.stringify(s));
   delete fileOverrides['/app.js'];
 
-  // 5. cross-origin frame
-  otherHits = 0;
+  // cross-origin frame (A1)
+  otherHits.length = 0;
   await go('/frame.html');
   s = await waitFor((x) => verified(x) && x.h1 === 'frame-test');
   await sleep(1500);
-  check('cross-origin iframe never loads (frame-src)', verified(s) && s.h1 === 'frame-test' && otherHits === 0, `${JSON.stringify(s)} otherHits=${otherHits}`);
+  check('cross-origin iframe never loads (frame-src)', verified(s) && s.h1 === 'frame-test' && otherHits.length === 0, `${JSON.stringify(s)} otherHits=${JSON.stringify(otherHits)}`);
 
-  // 6. service worker at a non-/sw.js path (F2) — LAST
+  // A second release: the log grows to 2 and the page verifies against it.
+  writeFileSync(join(site, 'v2.txt'), 'release two\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'release two');
+  run('waict-manifest.ts', ['--dir', site, '--out', build]);
+  release();
+  await go('/');
+  s = await waitFor((x) => verified(x) && x.app === 'ran');
+  check('a second release verifies (log size 2)', verified(s) && s.app === 'ran', JSON.stringify(s));
+
+  // Rollback in the same session: the server replays the size-1 log.
+  pinned = firstLog;
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  check('replaying the older log is refused (rolled_back)', s.blocked === 'rolled_back', JSON.stringify(s));
+
+  // Restart: quit gracefully, relaunch the SAME profile, reinstall — the anchor (size 2) must
+  // have been stored, so the older log is still refused; the current log still verifies.
+  await quit(S);
+  S = await launch(profile, ext);
+  await go('/');
+  s = await waitFor((x) => !!x.blocked);
+  check('after a browser restart the older log is still refused (anchor persisted)', s.blocked === 'rolled_back', JSON.stringify(s));
+  // CONTROL: the same extension on a FRESH profile (no stored anchor) accepts that older log —
+  // so the refusal above came from state the first profile stored, not from anything else.
+  await quit(S);
+  S = await launch(newProfile('profile-fresh'), ext);
+  await go('/');
+  s = await waitFor((x) => verified(x) && x.app === 'ran');
+  check('control: a fresh profile (no stored anchor) accepts the older log', verified(s) && s.app === 'ran', JSON.stringify(s));
+  await quit(S);
+  S = await launch(profile, ext);
+  pinned = null;
+  await go('/');
+  s = await waitFor((x) => verified(x) && x.app === 'ran');
+  check('after the restart the current log verifies', verified(s) && s.app === 'ran', JSON.stringify(s));
+
+  // service worker at a non-/sw.js path (F2) — LAST
   await go('/sw.html');
   s = await waitFor((x) => !!x.sw);
   // Zero hits on the server = the fetch was cancelled BEFORE it was sent, i.e. in
@@ -280,13 +352,13 @@ async function main() {
   const swPass = verified(s) && !!s.sw && s.sw.startsWith('rejected') && siteWorkerHits === 0;
   check('service worker at /bg-worker.js cannot register (F2), cancelled before send', swPass, `${JSON.stringify(s)} siteWorkerHits=${siteWorkerHits}`);
 
-  // 6b. CONTROL: the same page on the NON-enrolled origin registers fine.
-  try { await bidi('browsingContext.navigate', { context, url: `${OTHER}/sw.html`, wait: 'complete' }); } catch { /* ignore */ }
+  // CONTROL: the same page on the NON-enrolled origin registers fine.
+  await goTo(`${OTHER}/sw.html`);
   s = await waitFor((x) => !!x.sw);
   check('control: the same worker registers on a NON-enrolled origin, with a Service-Worker header',
     s.sw === 'registered' && !s.csp && controlWorkerHeader === 'script', `${JSON.stringify(s)} header=${JSON.stringify(controlWorkerHeader)}`);
 
-  ws.close();
+  S.ws.close();
   console.log(`\nFirefox: ${FIREFOX}`);
   for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name}\n      ${r.detail}`);
   const failed = results.filter((r) => !r.pass).length;

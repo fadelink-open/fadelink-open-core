@@ -122,8 +122,17 @@ function trustFor(site: SiteRecord): Trust {
   };
 }
 
-async function saveSites(): Promise<void> {
-  await browser.storage.local.set({ sites: [...sites.values()] });
+/**
+ * Saves run ONE AT A TIME, and each writes the sites as they are when it RUNS (not when it
+ * was asked for): checks for different origins commit concurrently, and a slow earlier
+ * write must never land over a later one carrying another origin's newer anchor. A failed
+ * save rejects for its caller and does not block the saves after it.
+ */
+let saveChain: Promise<void> = Promise.resolve();
+function saveSites(): Promise<void> {
+  const run = saveChain.then(() => browser.storage.local.set({ sites: [...sites.values()] }) as Promise<void>);
+  saveChain = run.catch(() => {});
+  return run;
 }
 
 async function loadSites(): Promise<void> {
@@ -304,7 +313,13 @@ async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
     const step = advanceAnchor(site.state, decision.state);
     if (!step.ok) return refuse(step.reason, step.detail);
     site.state = step.state;
-    void saveSites();
+    // Durable BEFORE the page is released: a verified page whose anchor was never stored
+    // would let a restart forget it, re-opening rollback to an older log.
+    try {
+      await saveSites();
+    } catch (err) {
+      return refuse('storage_failed', `the log anchor could not be saved: ${(err as Error).message}`);
+    }
     const list = [decision.manifest, ...(accepted.get(origin) ?? []).filter((m) => m !== decision.manifest)].slice(0, 2);
     accepted.set(origin, list);
     tabs.set(tabId, {
