@@ -237,6 +237,39 @@ async function judge(site: SiteRecord, manifestHref: string) {
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();
 
+type Policed = { ok: true; html: string; at: number; scripts: string[]; styles: string[] } | { ok: false; reason: string; detail: string };
+
+/**
+ * The inline code of a document the release lists: each inline <script>/<style> must be
+ * one the release contains, and their hashes become the CSP this verifier injects. Shared
+ * by top-level pages and same-origin frames (a frame's CSP is NOT inherited from its parent).
+ */
+function policeDocument(bytes: Uint8Array, manifest: WaictManifest): Policed {
+  let html: string;
+  try {
+    html = decoder.decode(bytes);
+  } catch {
+    return { ok: false, reason: 'bad_document', detail: 'the document is not valid UTF-8' };
+  }
+  const at = afterDoctype(html);
+  if (at < 0) return { ok: false, reason: 'bad_document', detail: 'the document does not start with <!DOCTYPE html>' };
+  const scripts: string[] = [];
+  const styles: string[] = [];
+  for (const el of inlineElements(html)) {
+    if (el.kind === 'script' && (el.external || el.inert)) continue;
+    const v = el.kind === 'script' ? classifyInline(el.body, manifest) : classifyStyle(el.body, manifest);
+    if (!v.ok) {
+      return { ok: false, reason: el.kind === 'script' ? 'inline_script' : 'inline_style', detail: `an inline ${el.kind} the release does not contain: ${el.body.slice(0, 80)}` };
+    }
+    (el.kind === 'script' ? scripts : styles).push(v.cspHash);
+  }
+  return { ok: true, html, at, scripts, styles };
+}
+
+/** The document with the verifier's CSP written in straight after its doctype. */
+const withPolicy = (p: Extract<Policed, { ok: true }>): Uint8Array =>
+  encoder.encode(p.html.slice(0, p.at) + `<meta http-equiv="Content-Security-Policy" content="${verifyPolicy(p.scripts, p.styles)}">` + p.html.slice(p.at));
+
 async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
   const origin = originOf(d.url)!;
   const siteAtStart = sites.get(origin)!;
@@ -290,26 +323,8 @@ async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
     if (!dv.ok) {
       return refuse(dv.reason, dv.reason === 'no_manifest_match' ? 'the page is not the document the release lists' : 'this page is not part of the release');
     }
-    let html: string;
-    try {
-      html = decoder.decode(bytes);
-    } catch {
-      return refuse('bad_document', 'the page is not valid UTF-8');
-    }
-    const at = afterDoctype(html);
-    if (at < 0) {
-      return refuse('bad_document', 'the page does not start with <!DOCTYPE html>');
-    }
-    const scripts: string[] = [];
-    const styles: string[] = [];
-    for (const el of inlineElements(html)) {
-      if (el.kind === 'script' && (el.external || el.inert)) continue;
-      const v = el.kind === 'script' ? classifyInline(el.body, decision.manifest) : classifyStyle(el.body, decision.manifest);
-      if (!v.ok) {
-        return refuse(el.kind === 'script' ? 'inline_script' : 'inline_style', `an inline ${el.kind} the release does not contain: ${el.body.slice(0, 80)}`);
-      }
-      (el.kind === 'script' ? scripts : styles).push(v.cspHash);
-    }
+    const policed = policeDocument(bytes, decision.manifest);
+    if (!policed.ok) return refuse(policed.reason, policed.detail);
     const step = advanceAnchor(site.state, decision.state);
     if (!step.ok) return refuse(step.reason, step.detail);
     site.state = step.state;
@@ -335,21 +350,22 @@ async function onDocument(d: any, bytes: Uint8Array): Promise<Uint8Array> {
     });
     setBadge(tabId, 'verified');
     record({ origin, event: 'verified', release: decision.leaf.release, leaf: decision.leafIndex, size: decision.state.size });
-    const meta = `<meta http-equiv="Content-Security-Policy" content="${verifyPolicy(scripts, styles)}">`;
-    return encoder.encode(html.slice(0, at) + meta + html.slice(at));
+    return withPolicy(policed);
   });
 }
 
 /** Is this response one the release lists, byte for byte? null = not judged (not code, not listed). */
-function judgeResource(d: any, bytes: Uint8Array, hash: string): 'ok' | 'mismatch' | 'unlisted' | null {
+function judgeResource(d: any, hash: string): { verdict: 'ok' | 'mismatch' | 'unlisted' | null; manifest?: WaictManifest } {
   const origin = originOf(d.url)!;
   const path = servedPathOf(new URL(d.url).pathname);
-  if (path === null) return CODE_TYPES.has(d.type) ? 'unlisted' : null;
+  const notListed = { verdict: CODE_TYPES.has(d.type) ? ('unlisted' as const) : null };
+  if (path === null) return notListed;
   const tab = tabs.get(d.tabId);
   const manifests = tab?.manifest ? [tab.manifest] : accepted.get(origin) ?? [];
-  const listed = manifests.map((m) => m.url_hashes[path]).filter((h): h is string => typeof h === 'string');
-  if (listed.length) return listed.includes(hash) ? 'ok' : 'mismatch';
-  return CODE_TYPES.has(d.type) ? 'unlisted' : null;
+  const listing = manifests.filter((m) => typeof m.url_hashes[path] === 'string');
+  if (!listing.length) return notListed;
+  const match = listing.find((m) => m.url_hashes[path] === hash);
+  return match ? { verdict: 'ok', manifest: match } : { verdict: 'mismatch' };
 }
 
 async function sha256b64u(bytes: Uint8Array): Promise<string> {
@@ -359,9 +375,37 @@ async function sha256b64u(bytes: Uint8Array): Promise<string> {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** Request types that run code or carry a document. */
+const CROSS_ORIGIN_REFUSED = new Set(['script', 'sub_frame', 'object', 'xslt']);
+
+/**
+ * The enrolled origin this request is made FROM, if it is loading code from a different
+ * origin: the page, frame or worker that asked (`originUrl`/`documentUrl`) or any frame
+ * above it (`frameAncestors`). Checked on the request itself, not on a tab record, so a
+ * frame nested inside a same-origin frame, or a worker's importScripts, is caught too.
+ */
+function enrolledInitiator(d: any, target: string | null): string | null {
+  const from = [d.originUrl, d.documentUrl, ...((d.frameAncestors ?? []) as { url?: string }[]).map((a) => a.url)];
+  for (const u of from) {
+    const o = typeof u === 'string' ? originOf(u) : null;
+    if (o && o !== target && sites.has(o)) return o;
+  }
+  return null;
+}
+
 function onBeforeRequest(d: any): object {
   if (fromExtension(d)) return {};
   const origin = originOf(d.url);
+  // Code from ANOTHER origin, asked for by an enrolled page, frame or worker, runs code no
+  // log vouches for (and a path-only manifest cannot list it): refused, at any depth. The
+  // injected CSP says the same for the page; this also covers nested frames and workers.
+  if (CROSS_ORIGIN_REFUSED.has(d.type)) {
+    const from = enrolledInitiator(d, origin);
+    if (from) {
+      record({ origin: from, event: 'cross_origin_refused', type: d.type, url: d.url });
+      return { cancel: true };
+    }
+  }
   if (!origin || !sites.has(origin)) return {};
   const path = new URL(d.url).pathname;
   if (path === '/sw.js') {
@@ -407,9 +451,16 @@ function onBeforeRequest(d: any): object {
       if (d.type === 'main_frame') {
         filter.write(await onDocument(d, bytes));
       } else {
-        const verdict = judgeResource(d, bytes, await sha256b64u(bytes));
+        const { verdict, manifest } = judgeResource(d, await sha256b64u(bytes));
         if (verdict === 'mismatch' || verdict === 'unlisted') {
           block(d.tabId, origin, verdict === 'mismatch' ? 'modified_file' : 'unlisted_file', `${path} is ${verdict === 'mismatch' ? 'not the bytes the release lists' : 'not part of the release'}`, d.url);
+        } else if (d.type === 'sub_frame' && manifest) {
+          // A listed same-origin frame gets the page's CSP: a frame does not inherit its
+          // parent's, so without it it could nest another origin's frame or script, or eval.
+          // Not an HTML document (e.g. an SVG, which can run script): refused, as a page is.
+          const policed = policeDocument(bytes, manifest);
+          if (policed.ok) filter.write(withPolicy(policed));
+          else block(d.tabId, origin, policed.reason, `${path}: ${policed.detail}`, d.url);
         } else {
           filter.write(bytes);
         }
@@ -438,6 +489,20 @@ function onBeforeSendHeaders(d: any): object {
   record({ origin, event: 'worker_refused', url: d.url });
   void purgeWorkers(origin);
   return { cancel: true };
+}
+
+/**
+ * A worker's policy comes from its script's RESPONSE, not from the page that started it, so
+ * every script from an enrolled origin carries the verifier's policy as a header: no eval,
+ * code only from this origin (whose bytes the filter checks). On a classic script the header
+ * has no effect; on a dedicated or shared worker it is that worker's policy.
+ */
+const WORKER_POLICY = "script-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'";
+function onScriptHeaders(d: any): object {
+  if (fromExtension(d)) return {};
+  const origin = originOf(d.url);
+  if (!origin || !sites.has(origin)) return {};
+  return { responseHeaders: [...(d.responseHeaders ?? []), { name: 'Content-Security-Policy', value: WORKER_POLICY }] };
 }
 
 function onHeadersReceived(d: any): object {
@@ -500,6 +565,7 @@ browser.webRequest.onHeadersReceived.addListener(onHeadersReceived, { urls: ['ht
   'blocking',
   'responseHeaders',
 ]);
+browser.webRequest.onHeadersReceived.addListener(onScriptHeaders, { urls: ['http://*/*', 'https://*/*'], types: ['script'] }, ['blocking', 'responseHeaders']);
 
 // Start: load the enrolled sites, unregister their workers, and reload their open
 // tabs — a page opened before this started was not checked.

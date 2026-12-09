@@ -30,7 +30,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "74e4e955ca9c602f7b5a4ed3f27b566873e48a1a5d11099bf9b25c98f9691746"
+      "sha256": "bbf63748a68b143cff02c995acd30f9fa3e18190a45217421ab2084366956c18"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -346,7 +346,7 @@
     },
     {
       "path": "tests/browser/firefox-extension.ts",
-      "sha256": "588cba2ef185c489b21c94c24f429f580ff9a6b23fc6ef7e3848d20367db87a5"
+      "sha256": "39ac4bfe2babdb4dafca9c6944faee7f47a9f0be2a61ab555d67a9709c368ed2"
     },
     {
       "path": "tests/witnessPolicy.test.ts",

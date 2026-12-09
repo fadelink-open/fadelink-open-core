@@ -17,6 +17,9 @@
  *   - an absolute manifest URL is blocked  → `bad_manifest_url`                 (F1)
  *   - a tampered script is blocked         → `modified_file`
  *   - a cross-origin iframe never loads    (`frame-src 'self'`; other server: 0 hits)
+ *   - a listed same-origin frame gets the CSP: its third-party frame/script never load
+ *   - a listed worker cannot importScripts another origin or eval
+ *   - a listed frame that is not HTML (an SVG, which can run script) is refused
  *   - a second release verifies; serving the OLDER log afterwards is refused
  *     (`rolled_back`) — in the same session, and again AFTER A BROWSER RESTART, which
  *     shows the accepted anchor was stored and reloaded (persistence, not crash-safety)
@@ -71,7 +74,7 @@ const run = (script: string, args: string[]) => {
   return r.stdout;
 };
 const vkeyOf = (out: string) => out.trim().split('\n').map((l) => l.trim()).filter(Boolean).at(-1)!;
-const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 1. Two servers: the enrolled site, and a different origin for the cross-origin checks. ----
@@ -198,6 +201,22 @@ async function main() {
     '  try { await navigator.serviceWorker.register("/bg-worker.js"); b.dataset.sw = "registered"; }\n' +
     '  catch (e) { b.dataset.sw = "rejected:" + (e && e.name); } })();\n');
   writeFileSync(join(site, 'bg-worker.js'), 'self.addEventListener("fetch", () => {});\n');
+  // Frames: a listed same-origin frame that tries to nest a third-party frame and script.
+  writeFileSync(join(site, 'nesthost.html'), '<!doctype html><html><body><h1>nest-test</h1><iframe src="/nest.html"></iframe></body></html>');
+  writeFileSync(join(site, 'nest.html'),
+    '<!doctype html><html><body><p>nest</p><script>parent.document.body.dataset.frameInline="ran"</script>' +
+    `<script src="${OTHER}/framescript.js"></script><iframe src="${OTHER}/nested.html"></iframe></body></html>`);
+  // Workers: a listed dedicated worker that tries another origin's script and eval.
+  writeFileSync(join(site, 'wk.html'), '<!doctype html><html><body><h1>worker-test</h1><script src="/wk-test.js"></script></body></html>');
+  writeFileSync(join(site, 'wk-test.js'),
+    'const w = new Worker("/wk.js"); w.onmessage = (e) => { document.body.dataset.worker = e.data; };\n' +
+    'w.onerror = (e) => { document.body.dataset.worker = "error:" + (e.message || ""); };\n');
+  writeFileSync(join(site, 'wk.js'),
+    `let r = []; try { importScripts("${OTHER}/imported.js"); r.push("import:ok"); } catch (e) { r.push("import:" + e.name); }\n` +
+    'try { r.push("eval:" + eval("1+1")); } catch (e) { r.push("eval:" + e.name); } postMessage(r.join(","));\n');
+  // A listed frame that is not an HTML document: an SVG, which can run script.
+  writeFileSync(join(site, 'svghost.html'), '<!doctype html><html><body><h1>svg-test</h1><iframe src="/pic.svg"></iframe></body></html>');
+  writeFileSync(join(site, 'pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>parent.document.body.dataset.svg="ran"</script></svg>');
   const git = (...a: string[]) => spawnSync('git', ['-C', site, ...a], { encoding: 'utf8' });
   git('init', '-q');
   git('config', 'user.email', 'browser@example.test');
@@ -249,6 +268,10 @@ async function main() {
     inline: document.body?.dataset.inline ?? null,
     app: document.body?.dataset.app ?? null,
     sw: document.body?.dataset.sw ?? null,
+    frameInline: document.body?.dataset.frameInline ?? null,
+    frameCsp: document.querySelector('iframe')?.contentDocument?.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content ?? null,
+    worker: document.body?.dataset.worker ?? null,
+    svg: document.body?.dataset.svg ?? null,
   })`;
   const state = async () => {
     try {
@@ -305,6 +328,30 @@ async function main() {
   s = await waitFor((x) => verified(x) && x.h1 === 'frame-test');
   await sleep(1500);
   check('cross-origin iframe never loads (frame-src)', verified(s) && s.h1 === 'frame-test' && otherHits.length === 0, `${JSON.stringify(s)} otherHits=${JSON.stringify(otherHits)}`);
+
+  // A listed same-origin frame gets the page's CSP; it cannot nest another origin's frame or
+  // script (frame-src would otherwise be bypassed by nesting), and its own inline script runs.
+  otherHits.length = 0;
+  await go('/nesthost.html');
+  s = await waitFor((x) => verified(x) && x.frameInline === 'ran' && !!x.frameCsp);
+  await sleep(1500);
+  check('same-origin frame gets the CSP; its third-party frame + script never load',
+    verified(s) && s.frameInline === 'ran' && !!s.frameCsp?.includes("frame-src 'self'") && otherHits.length === 0,
+    `${JSON.stringify(s)} otherHits=${JSON.stringify(otherHits)}`);
+
+  // A listed worker: no importScripts from another origin, no eval.
+  otherHits.length = 0;
+  await go('/wk.html');
+  s = await waitFor((x) => !!x.worker);
+  check('a worker cannot import another origin\'s script or eval',
+    verified(s) && !!s.worker && !s.worker.includes('import:ok') && !s.worker.includes('eval:2') && !otherHits.includes('/imported.js'),
+    `${JSON.stringify(s)} otherHits=${JSON.stringify(otherHits)}`);
+
+  // A listed frame that is not an HTML document (SVG can run script) is refused.
+  await go('/svghost.html');
+  s = await waitFor((x) => !!x.blocked);
+  await sleep(500);
+  check('a non-HTML frame (SVG) is refused (bad_document), its script never runs', s.blocked === 'bad_document' && s.svg !== 'ran', JSON.stringify(s));
 
   // A second release: the log grows to 2 and the page verifies against it.
   writeFileSync(join(site, 'v2.txt'), 'release two\n');
