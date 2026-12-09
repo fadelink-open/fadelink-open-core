@@ -10,6 +10,12 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
   under one name (a paired witness counts only with both). It replaces this project's own
   `0xc4`. OpenSSL 3.5 derives the same keys and accepts our signatures, and we accept its
   (`npm run check:openssl`); C2SP publishes no vectors for the signed bytes.
+- **Chromium.** The extension also runs in desktop Chromium, through `chrome.debugger`,
+  with the same decisions as in Firefox (`src/engine.ts`): 34 checks pass in Chromium 144
+  and Chrome for Testing 156. It shows a debugging bar while it runs; Safari, the
+  browsers on iOS and Chrome on Android cannot run it at all (`docs/BROWSERS.md`).
+- **A red team of the whole open core**, eight findings fixed, each with a test
+  (`SECURITY_REVIEW.md`, "Red team (v0.18)").
 
 ## Done (v0.17)
 
@@ -34,7 +40,9 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 ## Next: open it up
 
 - **Publish** the repository, the Tamper Lab (GitHub Pages) and the CI results.
-- **List the extension** on addons.mozilla.org, with a brand-neutral name and add-on ID.
+- **List the extension** on addons.mozilla.org, with a brand-neutral name and add-on ID,
+  and ask the Chrome Web Store, whose review of the `debugger` permission decides whether
+  it can be listed there.
 - **A second log and witness run by someone else.** The witness side is ready to run
   (`waict-witness.ts serve`, `docs/RUN_A_WITNESS.md`). Until one exists, nothing here is
   watched by anyone but the maintainer: that proves the format, not the trust model.
@@ -89,8 +97,10 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
   It should stay an option a site turns on, never the default.
 - **An independent security review**, scoped to the `0xc0` construction and the policy
   evaluator, published in full.
-- **Chromium.** Manifest V3 cannot filter response bodies the way Firefox can; write down
-  exactly what can and cannot be enforced there before building anything.
+- **Chromium, the rest.** Test what `docs/BROWSERS.md` lists as untested (an update of
+  the extension, prerendering, restored tabs, the debugging bar's cancel button) and
+  branded Chrome, Edge and Brave by hand. The bar stays as long as reading a response's
+  bytes in Chromium needs the debugger.
 
 ## Not planned
 

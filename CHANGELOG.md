@@ -45,8 +45,24 @@ Witnesses use C2SP's post-quantum cosignature.
     and finds the exact script body after "İ" (it was off by one per "İ");
   - a valid leaf is at most 65,535 bytes of UTF-8 (SPEC §8), the most an entry bundle
     carries, so both ways of reading a log agree, and the bound is checked before parsing.
-- Firefox: a shared worker, which belongs to no tab, runs when listed and never runs when
-  tampered.
+- **Chromium.** The extension also runs in desktop Chromium 125 or later, through
+  `chrome.debugger` (`src/chromium.ts`), with the same decisions as in Firefox, which now
+  live in `src/engine.ts`. A `declarativeNetRequest` rule blocks the enrolled sites in
+  every tab the debugger is not attached to; in attached tabs every response is paused
+  and read before the page gets it. It shows a debugging bar while it runs. Build it with
+  `npm run build:verify:chromium`, test it with `npm run test:browser:chromium` (34
+  checks in Chromium 144 and Chrome for Testing 156). `docs/BROWSERS.md` covers every
+  browser: Safari, the browsers on iOS and Chrome on Android cannot run it at all.
+- **A cached copy no longer keeps a site blocked** (red team R8). A script's address
+  fetched passively, answered with tampered bytes and a long cache life, kept the site
+  blocked after its server sent the right bytes again (the tampered bytes never ran).
+  After refusing a file the extension now clears the cache before reloading; Firefox can
+  only clear every site's.
+- The browser harness is `tests/browser/extension.ts` (was `firefox-extension.ts`) and
+  runs either browser. New checks: a shared worker, which belongs to no tab, runs when
+  listed and never runs when tampered; the cache, as above; a script from the same host
+  on another port never loads; and in Chromium, the extension crashing while a checked
+  page loads a tampered script. Firefox 33 checks.
 - Policy vectors 71 → 83 (the pairing rule, a key with a stale and a fresh line, entries
   that are not a list, the leaf size bound); ML-DSA-44 in the CBOM; Firefox with an
   ML-DSA-44 witness.

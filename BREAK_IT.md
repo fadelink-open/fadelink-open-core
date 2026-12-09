@@ -12,11 +12,11 @@ Everything that passes there and should not is a lead.
 
 ## What counts as a break
 
-1. **Code runs that the release does not list.** On an enrolled origin, in Firefox with
-   the extension: any script, inline script, event handler, worker, module, frame,
-   WebAssembly, service worker or other code that runs although its bytes are not in the
-   logged release. The real-browser harness (`npm run test:browser`, 30 checks) is the
-   place to reproduce it.
+1. **Code runs that the release does not list.** On an enrolled origin, in Firefox or
+   desktop Chromium with the extension: any script, inline script, event handler, worker,
+   module, frame, WebAssembly, service worker or other code that runs although its bytes
+   are not in the logged release. The real-browser harness (`npm run test:browser`, 33 checks;
+   `npm run test:browser:chromium`, 34) is the place to reproduce it.
 2. **A checkpoint is accepted that should not be.** Not signed by the trusted log key; a
    hybrid (`0xc0`) signature with either half invalid; a classical-only signature where a
    hybrid key is trusted (downgrade); too few distinct, recent cosignatures from trusted
@@ -41,6 +41,11 @@ Everything that passes there and should not is a lead.
   with **every** trusted witness compromised, a first-time visitor can be shown a private
   history (the Tamper Lab shows this); the build stamp's `reproducible` flag is the
   builder's claim, not a rebuild.
+- In Chromium, the limits in `docs/BROWSERS.md`: cancelling the debugging bar (the site
+  is then blocked in that tab, not let through); an enrolled site inside another site's
+  frame is blocked there, not checked; branded Chrome ignores `--load-extension`; and the
+  cases it lists as not tested. Unlisted code running in a tab the extension is attached
+  to, or the site loading in a tab it is not attached to, is a break.
 - WAICT categories this verifier does not support (event handler, style attribute and
   similar hashes) are **refused**, which is the safe side.
 - Anything that needs a malicious browser, extension or operating system, or physical

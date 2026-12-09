@@ -28,14 +28,15 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **527 tests** (v0.17.0; 407 at v0.15.0), including: 71 hand-written §10 decision
-  vectors that the reference and a second, independent implementation both satisfy;
+- **551 tests** (v0.18.0; 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
+  §10 decision vectors that the reference and a second implementation (same author, no
+  shared code) both satisfy;
   the C2SP tlog-witness status rules and a witness over real HTTP; the withdrawal rules
   on both verification paths; an equivalence property test of incremental vs whole-log
-  verification (generating withdrawals since v0.17), entry-bundle/frontier vectors that the independent verifier reproduces;
+  verification (generating withdrawals since v0.17), entry-bundle/frontier vectors that the second verifier reproduces;
   WAICT's own 65 Merkle-Patricia KATs; a 77-vector
   **Wycheproof strict-Ed25519** subset (all 8 `SmallOrderPublicKey` forgeries
-  rejected); the conformance vectors + from-scratch independent verifier; an
+  rejected); the conformance vectors + the from-scratch second verifier; an
   end-to-end `ChainHeadWithProof` battery with the full negative set (now including
   **equivocation** and **cross-protocol replay**); frozen `0xc6` / CHWP fixtures; a
   seeded **randomized MPT property test**; and seeded **mutation fuzzing** of the
@@ -65,7 +66,11 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   upgrade (each fails with its guard disabled), for the withdrawal (without the newest-only
   rule exactly the replay check fails, 28/29; without step 8 both withdrawal checks fail,
   27/29); and an in-harness fresh-profile control for B2. Since v0.17 it also opens the
-  built Tamper Lab from `file://` and checks every card's verdict.
+  built Tamper Lab from `file://` and checks every card's verdict. 33 checks since v0.18,
+  in Firefox 140.7.0 ESR.
+- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 34 checks,
+  all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
+  See *Chromium (v0.18)*.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
   since v0.15.0) — see *Log scaling*.
 - **Clean-container CI run** (`npm run ci:local`, v0.15.0): the workflow's five `run:`
@@ -268,6 +273,7 @@ AI help); the rest came from the fuzzers, timings and live runs described here.
 | R5 | The HTML scanner's search loop (`indexOf` + `startsWith`) became quadratic in V8 once optimised: after one large script tag, 512 KiB of `</<</scrip` took 78 s, and a page may be 16 MiB | a hostile page stalled the extension's background for minutes; the page was held, not let through | one linear regex scan for the next comment, script or style; 16 MiB now takes about 50 ms, with the same output as before on 30,000 random documents | `tests/parserTiming.test.ts` (fails without the fix) |
 | R6 | A leaf had no size bound: 16 MiB of nested brackets took 5.8 s to reject, and a leaf over 65,535 bytes was valid when the whole log was read but could not be put in an entry bundle | only through entries that already hash to a signed, cosigned root (both paths parse leaves after that check), so it needs the log's key | SPEC §8 now bounds a valid leaf at 65,535 bytes of UTF-8, the most an entry bundle carries, in both implementations, checked before parsing. A first cap of 4,096 characters was wrong (leaves may carry extra members) and was replaced before release | 2 boundary vectors (83 in all); a negative control: without the bound in the second implementation, exactly the over-limit vector fails |
 | R7 | The HTML scanner found tags in a lower-cased copy and sliced the original with those indexes, but "İ" (U+0130, the one such code point) lower-cases to two code units: each one before a script shifted its body by a character | the builder and the verifier computed the same wrong hash, so the browser blocked the site's own inline scripts (fails closed); any page with "İ" before an inline script, Turkish text for one | case-insensitive search on the text itself, folding ASCII letters only, as the HTML tokenizer does | `tests/parserTiming.test.ts`; unchanged output on 30,000 random documents |
+| R8 | A plain `fetch()` of a script's address is passive, so the extension does not read it. A server that answered one with tampered bytes and a long cache life got them cached. Firefox's response filter sees cache hits too, so the script element that followed was refused and the bytes never ran, but the copy stayed cached: the site stayed blocked after its server sent the right bytes again | availability only: one tampered response kept a site blocked for as long as the server let it be cached; no unlisted code ran | after refusing a file the extension clears the cache before reloading: in Firefox the whole HTTP cache (it cannot clear one site's), in Chromium the site's | the cache check in both browsers, which now has a trace for a run and a recovery step; a negative control: without the cache clear, Firefox fails it and the seven checks after it (25/33) |
 
 **Checked and found solid this round.**
 
@@ -309,6 +315,38 @@ has looked at v0.18. The fuzzer mutates the 83 vectors and does not invent new t
 policies or logs from scratch. The many-scripts page above is linear but not cheap;
 a page is capped at 16 MiB, which caps it.
 
+## Chromium (v0.18)
+
+The extension also runs in desktop Chromium (`extensions/fadelink-verify/src/chromium.ts`;
+the design, its costs and what is not tested are in `docs/BROWSERS.md`). Firefox and
+Chromium share every decision (`src/engine.ts`); only the reading of responses differs.
+In Manifest V3 only the debugger lets an extension read a response's bytes, so the
+Chromium version attaches `chrome.debugger` to each tab showing an enrolled site, pauses
+every response there with the DevTools `Fetch` domain, and replaces it with what the
+engine decides. A persistent `declarativeNetRequest` rule blocks the enrolled hosts
+wherever it is not attached, so what it cannot read is blocked, not let through.
+
+**Found while building it**, each fixed before any release:
+
+| Found | Impact | Fix | Evidence |
+|---|---|---|---|
+| The `Fetch` domain's request headers lack `Sec-Fetch-Dest` (the network stack adds it later), so passive loads could not be told from code | a site's favicon was refused as an unlisted file (fails closed) | the destination comes from the `Network` domain's report of the headers sent; one still unknown counts as code | the honest-page check |
+| Holding a tab's service workers until their interception was on stalled every service-worker registration in the tab, any site's | another site's service worker never started in an attached tab | service workers run at once, without interception: their requests come from no tab, so the block rule stops any to an enrolled site, and attached tabs do not use site workers | the control: another site's worker registers |
+| On a restart the worker detached every tab, then attached again. An attachment outlives a crashed worker, and a response it held paused at that moment could have reached the page unread | a window, after a crash of the extension, in which a tampered file might have reached a page. Not seen in three runs (the restarted worker read and refused the file first); whether Chromium lets a paused response through on detach was not tested | attachments that outlived the worker are kept, with interception on again; the allow rule goes back only to tabs with interception on | the crash check: the attachment kept, the tampered file read and refused, no trace of it running |
+
+The third was raised by the second AI model reviewing this work, together with a flaw in
+the first version of the crash check: it read "the script did not run" from the page
+after the extension had reloaded it, which erases any sign. The crash and cache checks
+now look for a request the tampered script would send to another server, and a control
+shows such a request gets through from a checked page.
+
+**Limits.** The checks run headless, where Chromium shows no debugging bar, and were not
+each re-run with their guard removed, as Firefox's were; the controls are the ones named
+above. Not tested: an update of the extension (an extension loaded with
+`--load-extension` does not come back from `chrome.runtime.reload()` in headless Chrome
+for Testing), prerendering, tabs restored after a browser restart, an attach that fails,
+the bar's cancel button, and branded Chrome, Edge or Brave.
+
 ## Documented gaps — NOT fixed here (by design)
 
 - **Legacy vs post-quantum (own-log witnesses) — now closable, with caveats.** The
@@ -332,7 +370,8 @@ a page is capped at 16 MiB, which caps it.
   injection and external/other-origin scripts are **blocked**; same-origin script bytes
   (including dynamic `import()`) are SHA-256-filtered against the manifest; the enrolled
   site's **service workers are purged** and a worker-script fetch at any path is refused
-  (F2 — confirmed in Firefox 140.7 ESR); listed same-origin **frames are hash-checked and
+  (F2 — confirmed in Firefox 140.7 ESR, and since v0.18 in Chromium 144 and Chrome for
+  Testing 156); listed same-origin **frames are hash-checked and
   get the same CSP** (non-HTML frames refused), other-origin code asked for by any enrolled
   page, frame or worker is cancelled, and workers carry the policy as a header (A1, B3). (SW invalidation and iframes *are* implemented — an earlier draft of
   this list wrongly said otherwise.) **The navigated document itself is now enforced**
