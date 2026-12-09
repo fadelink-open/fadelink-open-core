@@ -11,7 +11,7 @@ every browser; only the way the bytes are read differs.
 | Firefox for Android | The same API exists there | Not tested |
 | Chromium-based desktop browsers, 125 or later: Chromium, Chrome, Edge, Brave, Opera, Vivaldi | Yes, through the debugger. `chrome.debugger` with the DevTools `Fetch` domain pauses each response, and a `declarativeNetRequest` rule blocks the site wherever the debugger is not attached | Tested: Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless, 34 checks (`npm run test:browser:chromium`). Branded Chrome, Edge and the others: not tested |
 | Safari on macOS, iOS and iPadOS | No. Safari's extension APIs cannot read or replace a response body; its `declarativeNetRequest` blocks by address, not by content | Not possible as an extension |
-| Every browser on iOS and iPadOS | No. They all use WebKit, with Safari's extension model | Not possible |
+| Other browsers on iOS and iPadOS | No, in practice. They use WebKit, with Safari's extension model (since iOS 17.4 the EU allows other engines, but we know of none that ships one with extensions that could do this) | Not possible today |
 | Chrome on Android | No. It has no extensions | Not possible |
 
 Where an extension cannot enforce, only the browser itself can: that is what WAICT is for.

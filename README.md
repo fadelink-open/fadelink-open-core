@@ -4,11 +4,11 @@
 
 A server that is hacked, seized or quietly ordered to can send one person a backdoored
 version of a web app, and nobody else would ever see it. FadeLink Verify, a browser
-extension for Firefox and for desktop Chromium, refuses to run a page's code unless those exact bytes are in a public,
-append-only transparency log, signed with Ed25519 **and** ML-DSA-65 (both must verify)
-and cosigned by independent witnesses (with ML-DSA-44, C2SP's post-quantum witness
-cosignature). To backdoor one visitor, an attacker first has to
-publish the backdoor where anyone can see it.
+extension for Firefox and for desktop Chromium, refuses to run a page's code unless
+those exact bytes are in a public, append-only transparency log, signed with Ed25519
+**and** ML-DSA-65 (both must verify) and cosigned by independent witnesses (with
+ML-DSA-44, C2SP's post-quantum witness cosignature). To backdoor one visitor, an
+attacker first has to publish the backdoor where anyone can see it.
 
 **Try to break it in your browser, with nothing to install: the [Tamper Lab](https://fadelink-open.github.io/fadelink-open-core/).**
 Sixteen attacks, from two extra lines in a script to a forged signature or a replayed
@@ -20,8 +20,9 @@ offline: `npm run lab`, then open the `file://` link it prints.
 > browsers (Firefox, 33 checks; Chromium and Chrome for Testing, 34 each), but it has not
 > had an independent security review, and no site depends on it yet. In Chromium it works
 > through the browser's debugger, which shows a bar while it runs; Safari and the browsers
-> on iOS cannot run it at all. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser. The licence (MPL-2.0) covers this repository only; the FadeLink
-> product it came from stays proprietary.
+> on iOS cannot run it. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser. The
+> licence (MPL-2.0) covers this repository only; the FadeLink product it came from stays
+> proprietary.
 
 ## Start here
 

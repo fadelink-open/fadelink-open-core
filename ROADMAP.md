@@ -13,7 +13,7 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 - **Chromium.** The extension also runs in desktop Chromium, through `chrome.debugger`,
   with the same decisions as in Firefox (`src/engine.ts`): 34 checks pass in Chromium 144
   and Chrome for Testing 156. It shows a debugging bar while it runs; Safari, the
-  browsers on iOS and Chrome on Android cannot run it at all (`docs/BROWSERS.md`).
+  browsers on iOS and Chrome on Android cannot run it (`docs/BROWSERS.md`).
 - **A red team of the whole open core**, eight findings fixed, each with a test
   (`SECURITY_REVIEW.md`, "Red team (v0.18)").
 

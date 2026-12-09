@@ -46,14 +46,14 @@ the whole open core had a red team.
     and finds the exact script body after "İ" (it was off by one per "İ");
   - a valid leaf is at most 65,535 bytes of UTF-8 (SPEC §8), the most an entry bundle
     carries, so both ways of reading a log agree, and the bound is checked before parsing.
-- **Chromium.** The extension also runs in desktop Chromium 125 or later, through
-  `chrome.debugger` (`src/chromium.ts`), with the same decisions as in Firefox, which now
-  live in `src/engine.ts`. A `declarativeNetRequest` rule blocks the enrolled sites in
-  every tab the debugger is not attached to; in attached tabs every response is paused
-  and read before the page gets it. It shows a debugging bar while it runs. Build it with
+- **Chromium.** The extension also runs in desktop Chromium (it needs 125 or later;
+  tested in 144 and 156), through `chrome.debugger` (`src/chromium.ts`), with the same
+  decisions as in Firefox, which now live in `src/engine.ts`. A `declarativeNetRequest`
+  rule blocks the enrolled sites in every tab the debugger is not attached to; in
+  attached tabs every response is paused and read before the page gets it. It shows a debugging bar while it runs. Build it with
   `npm run build:verify:chromium`, test it with `npm run test:browser:chromium` (34
   checks in Chromium 144 and Chrome for Testing 156). `docs/BROWSERS.md` covers every
-  browser: Safari, the browsers on iOS and Chrome on Android cannot run it at all.
+  browser: Safari, the browsers on iOS and Chrome on Android cannot run it.
 - **A cached copy no longer keeps a site blocked** (red team R8). A script's address
   fetched passively, answered with tampered bytes and a long cache life, kept the site
   blocked after its server sent the right bytes again (the tampered bytes never ran).
