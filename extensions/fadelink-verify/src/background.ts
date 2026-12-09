@@ -136,7 +136,12 @@ function saveSites(): Promise<void> {
 }
 
 async function loadSites(): Promise<void> {
-  const stored = ((await browser.storage.local.get('sites')).sites ?? []) as SiteRecord[];
+  let stored: SiteRecord[] = [];
+  try {
+    stored = ((await browser.storage.local.get('sites')).sites ?? []) as SiteRecord[];
+  } catch (err) {
+    record({ event: 'load_failed', err: String(err) }); // the built-in sites still load
+  }
   for (const p of [...DEFAULT_SITES, ...stored]) {
     const prev = sites.get(p.origin);
     sites.set(p.origin, { ...p, state: (p as SiteRecord).state ?? prev?.state ?? null });
@@ -559,17 +564,33 @@ browser.runtime.onMessage.addListener(async (msg: any) => {
 });
 
 browser.tabs.onRemoved.addListener((tabId: number) => tabs.delete(tabId));
-browser.webRequest.onBeforeRequest.addListener(onBeforeRequest, { urls: ['http://*/*', 'https://*/*'] }, ['blocking']);
-browser.webRequest.onBeforeSendHeaders.addListener(onBeforeSendHeaders, { urls: ['http://*/*', 'https://*/*'] }, ['blocking', 'requestHeaders']);
-browser.webRequest.onHeadersReceived.addListener(onHeadersReceived, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] }, [
+
+/**
+ * Until the enrolled sites and their stored log anchors are loaded, nothing is judged
+ * against an empty list (which would let an enrolled page through, or check it with no
+ * anchor): every listener WAITS for the load. Firefox lets a blocking listener answer with
+ * a Promise, and filterResponseData still works after the wait (probed in Firefox 140).
+ */
+let sitesLoaded = false;
+const ready = loadSites().finally(() => {
+  sitesLoaded = true;
+});
+const afterLoad =
+  <A>(listener: (d: A) => object) =>
+  (d: A): object | Promise<object> =>
+    sitesLoaded ? listener(d) : ready.then(() => listener(d));
+
+browser.webRequest.onBeforeRequest.addListener(afterLoad(onBeforeRequest), { urls: ['http://*/*', 'https://*/*'] }, ['blocking']);
+browser.webRequest.onBeforeSendHeaders.addListener(afterLoad(onBeforeSendHeaders), { urls: ['http://*/*', 'https://*/*'] }, ['blocking', 'requestHeaders']);
+browser.webRequest.onHeadersReceived.addListener(afterLoad(onHeadersReceived), { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] }, [
   'blocking',
   'responseHeaders',
 ]);
-browser.webRequest.onHeadersReceived.addListener(onScriptHeaders, { urls: ['http://*/*', 'https://*/*'], types: ['script'] }, ['blocking', 'responseHeaders']);
+browser.webRequest.onHeadersReceived.addListener(afterLoad(onScriptHeaders), { urls: ['http://*/*', 'https://*/*'], types: ['script'] }, ['blocking', 'responseHeaders']);
 
-// Start: load the enrolled sites, unregister their workers, and reload their open
-// tabs — a page opened before this started was not checked.
-void loadSites().then(async () => {
+// Start: once the sites are loaded, unregister their workers and reload their open tabs —
+// a page opened before this extension started was not checked.
+void ready.then(async () => {
   for (const origin of sites.keys()) await purgeWorkers(origin);
   const open = (await browser.tabs.query({})) as { id: number; url?: string }[];
   for (const t of open) if (t.url && sites.has(originOf(t.url) ?? '')) browser.tabs.reload(t.id).catch(() => {});
