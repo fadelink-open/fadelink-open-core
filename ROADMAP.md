@@ -1,92 +1,108 @@
 # Roadmap
 
-Where this goes next, in order. Each item ships something anyone can check. Dates are
-not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
+The aim: a small, dependable piece of shared infrastructure that lets any site, or any
+project that ships code, publish each release in a public, post-quantum transparency log,
+have witnesses run by other people vouch for it, and let anyone check, in a browser or a
+script, that the code they were given is the code that was logged.
 
-## Done (v0.20)
+**Where it stands (December 2026).** It works end to end and is tested (`README.md`), but
+it has **one maintainer**, **no site depends on it**, it has had **no independent security
+review**, and its CI is set up but **has not yet run** on a hosted service. It is pre-1.0:
+nothing is promised to stay compatible yet. Dates are not promised either.
 
-- **Preloading in Chromium closed** for the cases a page can start: a site's
-  `Speculation-Rules` header, and another site's page prefetching an enrolled site's page
-  in a tab the extension was attached to (`docs/BROWSERS.md`, "Preloading").
-- **A fourth AI-model review's issues, closed** (`SECURITY_REVIEW.md`, "Fourth review by
-  another AI model"): a response paused across a restart that cannot read the sites is
-  refused; an enrolment Chromium cannot block is undone; damaged saved sites are found as
-  damaged, and can be set aside from the settings page; a site whose service workers could
-  not be removed is refused until they are; the popup's status follows each navigation.
-- **Release builds carry no test code**, checked by a test.
+Every item below says when it is done. Most of the ones that matter most cannot be done by
+the maintainer alone: they are done when someone else runs, ports, reviews or uses the
+thing. That is deliberate. A project others depend on is one that does not depend on one
+person.
 
-## Done (v0.19)
+## What does not change
 
-- **A third AI-model review's issues, closed**, each first shown on v0.18's code and now
-  checked in both browsers (`SECURITY_REVIEW.md`, "Third review by another AI model"): unreadable
-  saved sites no longer turn checking off; the popup describes only the page a tab shows
-  now; responses that stop or trickle are given up at a deadline; the settings page asks
-  for two cosignatures by default.
-- **Trust operations written down** (`docs/RUN_A_WITNESS.md`): what makes witnesses
-  independent, how log and witness keys reach visitors out of band, and how they are
-  rotated.
+- **Fail closed.** A page that cannot be checked is not run, and checking never turns
+  itself off; only the visitor can turn it off.
+- **Every claim checkable.** Behaviour is pinned by vectors and tests anyone can run, and
+  release files by `MANIFEST.json`.
+- **Follow the drafts; extend only where they are silent.** The WAICT drafts and C2SP
+  formats are followed where they exist. Where they say nothing (post-quantum
+  signatures), this project proposes rather than forks.
+- **Static files for sites.** A site needs only static files: its manifest and its log.
+  A witness is a small service anyone can run.
 
-## Done (v0.18)
+## 1. Safe to depend on
 
-- **Witnesses sign with C2SP's post-quantum cosignature.** ML-DSA-44 (`0x06`) over the
-  `CosignedSubtree` bytes, as tlog-cosignature specifies, alone or paired with Ed25519
-  under one name (a paired witness counts only with both). It replaces this project's own
-  `0xc4`. OpenSSL 3.5 derives the same keys and accepts our signatures, and we accept its
-  (`npm run check:openssl`); C2SP publishes no vectors for the signed bytes.
-- **Chromium.** The extension also runs in desktop Chromium, through `chrome.debugger`,
-  with the same decisions as in Firefox (`src/engine.ts`): 36 checks passed in Chromium 144
-  and Chrome for Testing 156. It shows a debugging bar while it runs; Safari, the
-  browsers on iOS and Chrome on Android cannot run it (`docs/BROWSERS.md`).
-- **A red team of the whole open core**, eight findings fixed, each with a test
-  (`SECURITY_REVIEW.md`, "Red team (v0.18)").
+The things people check before they rely on a project. They come before features.
 
-## Done (v0.17)
+| Item | Done when |
+|---|---|
+| **CI that has run.** `.github/workflows/ci.yml` runs the tests, the type-check, the builds and the integrity check; so far only its steps have run, in a clean local container (`npm run ci:local`). | It has run on the public repository and the README links the result. |
+| **A versioned spec with a compatibility promise.** `SPEC.md` 1.0: which wire formats and vectors are frozen, how a change is proposed, and how long a deprecated format is still accepted. | `SPEC.md` carries a version and a written compatibility policy, and the vectors are versioned with it. |
+| **This project's own releases, logged.** Each release's files in a manifest, appended to a log for the project, cosigned by witnesses run by others. | Someone who has never talked to the maintainer verifies a release with `scripts/verify-release.ts`. |
+| **A security process that is not one person.** Private vulnerability reporting on; published advisories; a second person who can receive and act on a report. | Two people can handle a report end to end. |
+| **A second maintainer.** | Someone other than the original author has reviewed and merged changes to the security-critical code (`packages/core/src/waict/`, the extension's engine). |
+| **An independent security review**, scoped to the `0xc0` construction, the trust-policy evaluator and the extension's engine. | The report is published in full, with the fixes. |
+| **A neutral home and name.** The open core still carries the product's name, and its repository, name and keys are held by one person. | A brand-neutral name is chosen, and the repository, name and release keys are held by an organisation (a foundation or fiscal host), not the author alone. |
 
-- A browser extension that enforces the integrity rule in Firefox, checked in a real
-  Firefox by 30 checks (`SECURITY_REVIEW.md` says which were also run with their guard
-  removed, and failed).
-- A post-quantum log: checkpoints signed Ed25519 **and** ML-DSA-65, valid only if both
-  verify; post-quantum witness cosignatures too (C2SP's ML-DSA-44 since v0.18).
-- A returning visitor reads only new log entries (C2SP tlog-tiles entry bundles).
-- A normative spec, conformance vectors and WAICT interop vectors, and a second
-  implementation of the whole verify decision that agrees with the reference on 71 cases
-  (83 since v0.18)
-  whose outcomes were written by hand. Writing it found eight places where the spec was
-  silent; it now says them.
-- Witnesses over the network: a C2SP tlog-witness `add-checkpoint` endpoint
-  (`waict-witness.ts serve`) and its client (`submit`).
-- A site can withdraw publicly, in its own log (WAICT's emergency opt-out). Verifiers
-  refuse its pages, and only the visitor can turn checking off.
-- The Tamper Lab: 16 attacks through the real verifier, in any browser, no install; or
-  offline with `npm run lab`.
+## 2. Easy to adopt
 
-## Next: open it up
+Today a site runs four command-line tools by hand (`README.md`). Each item here removes
+steps.
 
-- **Publish** the repository, the Tamper Lab (GitHub Pages) and the CI results.
-- **List the extension** on addons.mozilla.org, with a brand-neutral name and add-on ID,
-  and ask the Chrome Web Store, whose review of the `debugger` permission decides whether
-  it can be listed there.
-- **A second log and witness run by someone else.** The witness side is ready to run
-  (`waict-witness.ts serve`, `docs/RUN_A_WITNESS.md`). Until one exists, nothing here is
-  watched by anyone but the maintainer: that proves the format, not the trust model.
-- **A port in another language** that passes the vectors (`docs/PORTING.md`).
+| Item | Done when |
+|---|---|
+| **Packages.** The core and the command-line tools as versioned packages (today the package is private). | A manifest can be built with one command from the registry, with no checkout. |
+| **Build-tool plugins.** A plugin for the common bundlers (Vite, Rollup, webpack, esbuild) that writes the manifest at build time. | A project not run by the maintainer uses one in its own releases. |
+| **A release step for CI.** A reusable step that builds the manifest, appends it to the log, asks witnesses to cosign and publishes the log as static files: a plain script for any CI, and a GitHub Action. | One outside project's releases are logged by it. |
+| **Hosting recipes.** How to serve the manifest and log from GitHub Pages, a CDN or object storage, with the headers each needs. | Tested on at least two hosts, and written up. |
+| **A monitor.** A small tool that watches a log and tells a site owner of every release logged for their origin. Logging only helps if someone notices an unexpected entry. | A site owner is told of a new release of their origin by a tool they run themselves. |
+| **Listed extensions.** The extension on addons.mozilla.org under a brand-neutral name and add-on ID, and a request to the Chrome Web Store, whose review of the `debugger` permission decides whether it can be listed there. | Installable from a store, in at least Firefox. |
 
-## Then: make it a standard
+## 3. Pieces others can use on their own
 
-- Align the composite signature identifier with the IETF LAMPS composite-signature draft;
-  ask C2SP for a codepoint; take the post-quantum profile in `proposals/` to the WAICT
-  working group. `0xc0` and `0xc6` are self-assigned: the signed-note registry has no
-  private-use range, so until one is registered, moving them to `0xff` plus an
-  identifier (the registry's escape for longer identifiers) is the safe step. Deferred
-  because it changes frozen vectors and every enrolled key.
-- **Test the ML-DSA-44 cosignature against another tlog-cosignature implementation.**
-  The signature encoding agrees with OpenSSL's; the signed bytes rest on our reading of
-  the spec text until a second implementation (Go's, when one ships) is tested against
-  `vectors/cosignature-mldsa44/`.
-- Answer the WAICT proofs-spec questions in `proposals/waict-proofs-clarifications.md`
-  with the editors, and keep the interop vectors in step.
+Parts of this project are useful beyond web pages: any transparency log, whether for
+packages, programs or keys, needs signed checkpoints, witnesses and a way to test
+implementations against each other.
 
-## Then: close the honest limits
+| Item | Done when |
+|---|---|
+| **Post-quantum signed notes and cosignatures as a small library**: the `0xc0` hybrid checkpoint signature (Ed25519 and ML-DSA-65, valid only if both verify) and C2SP's ML-DSA-44 witness cosignature, with their vectors. | Another log or witness implementation uses it, or tests itself against its vectors. |
+| **The conformance vectors as a suite with a runner**: the trust decision (83 hand-written cases), documents, cosignatures, tiles and the WAICT interop vectors, runnable against another implementation in one command (`docs/PORTING.md`). | A port in another language passes them in its own CI. |
+| **The witness as a small program or container** (`waict-witness.ts serve`, `docs/RUN_A_WITNESS.md`). | Two people other than the maintainer run one. |
+| **Beyond web pages.** The manifest describes a set of files by hash, so the same log and decision may fit other releases: browser extensions, downloadable programs, package archives. To explore, not promised. | One release that is not a web page is logged and verified with the existing tools, and the steps are written up. |
+
+## 4. Other operators
+
+The trust model needs people other than the maintainer. Until they take part, nothing here
+is watched by anyone but the maintainer: that proves the format, not the trust model.
+
+| Item | Done when |
+|---|---|
+| **A log and witnesses run by others.** The witness side is ready to run (`docs/RUN_A_WITNESS.md`). | At least two witnesses, run by different people or organisations, cosign a public log for a month. |
+| **A test against another tlog-witness implementation.** Submit this log's checkpoints to a witness not written here, and serve this witness to a client not written here. | Both directions are tested and the result, pass or fail, is recorded. |
+| **The ML-DSA-44 cosignature against another implementation.** The signature encoding agrees with OpenSSL's; the signed bytes rest on our reading of the spec text until a second implementation is tested against `vectors/cosignature-mldsa44/`. | Tested against one, with the result recorded. |
+| **A port in another language** that passes the vectors (`docs/PORTING.md`). | Written by someone else, and listed there. |
+
+## 5. Toward browsers
+
+The lasting path is the browser checking this itself, through the WAICT drafts
+(`WAICT_ALIGNMENT.md`). This project's part there is post-quantum signatures, test vectors
+and careful reading of the drafts.
+
+- **Keep in step with the WAICT drafts.** Answer the proofs-spec questions in
+  `proposals/waict-proofs-clarifications.md` with the editors, and keep the interop
+  vectors current.
+- **The post-quantum profile, as a standards-track proposal** to the WAICT working group
+  (`proposals/waict-pq-signature-profile.md`). Done when the group has discussed it.
+- **Identifiers.** Align the composite signature identifier with the IETF LAMPS
+  composite-signature draft, and ask C2SP for a codepoint. `0xc0` and `0xc6` are
+  self-assigned: the signed-note registry has no private-use range, so until one is
+  registered, moving them to `0xff` plus an identifier (the registry's escape for longer
+  identifiers) is the safe step. Deferred because it changes frozen vectors and every
+  enrolled key.
+- **Compare with Firefox's own WAICT implementation**, in development, once it can be
+  turned on: run the same sites through both and publish where their verdicts differ.
+- **The extension's end state.** When browsers check WAICT themselves, the extension
+  becomes a test bed and a post-quantum add-on, not the main path. That is a good outcome.
+
+## 6. Limits to close
 
 - **Bounded first contact.** A first visit still reads the whole log; a returning visit
   reads only what is new. Measured with `scripts/bench-evaluate.ts` (i5-10300H, Node 22,
@@ -118,22 +134,53 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
   monitors, and a visitor's guarantee becomes "at least one witness I trust verified the
   index" instead of "I verified it". Until that exists, a first visit reads the whole log.
   It should stay an option a site turns on, never the default.
-- **An independent security review**, scoped to the `0xc0` construction and the policy
-  evaluator, published in full.
 - **Chromium, the rest.** Test what `docs/BROWSERS.md` lists as untested (an update of
   the extension, restored tabs, the debugging bar's cancel button, preloading the browser
   starts on its own, a page restored from the back/forward cache) and branded Chrome, Edge
   and Brave by hand. Preloading could also be turned off while the extension runs, at the
   cost of one more permission (`privacy`); not decided. The bar stays as long as reading a
   response's bytes in Chromium needs the debugger.
+- **Short windows after a start or an enrolment.** In Firefox, a page requested in the
+  moments after the browser starts, before a site's service workers are removed again; and
+  the moments between saving an enrolment and adding its rule (`SECURITY_REVIEW.md`,
+  "Preloading, and review round 4").
 - **A memory budget across responses.** Each response is read within its own byte limit,
   but many at once are not limited together: a site could make the browser hold several
   large responses at a time.
 - **The notice after a restart.** Keep a withheld file's notice until a load that was
   given it has committed, so that two overlapping reloads after a crash of the Chromium
-  worker cannot lose it (`SECURITY_REVIEW.md`, "Third review by another AI model").
+  worker cannot lose it (`SECURITY_REVIEW.md`, "Review round 3").
+
+## Done so far
+
+The full list is in `CHANGELOG.md`.
+
+- **v0.20**: preloading in Chromium closed for the cases a page can start (a site's
+  `Speculation-Rules` header, and another site's page prefetching an enrolled site's page
+  in a tab the extension was attached to). The issues from review round 4 closed: a
+  response paused across a restart that cannot read the sites is refused, an enrolment
+  Chromium cannot block is undone, damaged saved sites are found and can be set aside, a
+  site whose service workers could not be removed is refused until they are, and the
+  popup's status follows each navigation. Release builds carry no test code.
+- **v0.19**: the issues from review round 3 closed, each first shown on v0.18's code and
+  checked in both browsers: unreadable saved sites no longer turn checking off; the popup
+  describes only the page a tab shows now; responses that stop or trickle are given up at
+  a deadline; two cosignatures by default. Trust operations written down
+  (`docs/RUN_A_WITNESS.md`).
+- **v0.18**: witnesses sign with C2SP's ML-DSA-44 cosignature, alone or paired with
+  Ed25519 (OpenSSL 3.5 derives the same keys and accepts our signatures, and we accept
+  its: `npm run check:openssl`). The extension runs in desktop Chromium through
+  `chrome.debugger`, with the same decisions as in Firefox. A red team of the whole open
+  core, by the author, with AI help: eight findings fixed, each with a test.
+- **v0.17 and before**: the Firefox extension; checkpoints signed Ed25519 and ML-DSA-65,
+  valid only if both verify; returning visitors read only new entries (C2SP tlog-tiles
+  entry bundles); a normative spec, conformance vectors, WAICT interop vectors and a
+  second implementation of the verify decision; witnesses over the network (C2SP
+  tlog-witness); public withdrawal in a site's own log; the Tamper Lab.
 
 ## Not planned
 
-Anything specific to the FadeLink product (chat, files, calls, accounts, billing). This
-repository is the mechanism only.
+- Anything specific to the FadeLink product (chat, files, calls, accounts, billing). This
+  repository is the mechanism only.
+- A service run for this project that sees which pages people visit. Checking happens in
+  the visitor's browser.

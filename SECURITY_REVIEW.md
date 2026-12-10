@@ -643,8 +643,8 @@ defensive hardening, not vulnerabilities.)
 
 ### Tools and scope (v0.8)
 
-- **Tools.** `semgrep` and `CodeQL` are set up in CI (which has not run yet), plus secrets
-  scanning. All were run by hand in the v0.8 round: `semgrep` (`p/javascript` + `p/secrets`) 0, `npm audit --omit=dev` 0, and the
+- **Tools.** `semgrep`, CodeQL and a secrets sweep, run by hand in the v0.8 round (CI
+  runs neither scanner): `semgrep` (`p/javascript` + `p/secrets`) 0, `npm audit --omit=dev` 0, and the
   CodeQL `security-extended` suite 6 results → **0 real defects** after triage (above).
 - **Scope, applied by hand to this verifier:** cryptographic operations (strict
   Ed25519 `zip215:false`; hybrid both-must-verify + no-downgrade; `0xc0`/`0xc6` domain

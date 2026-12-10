@@ -41,6 +41,11 @@ its two follow-up passes (`SECURITY_REVIEW.md`, "Preloading, and review round 4"
   extension manifests at 0.20.0.
 - How the code and its reviews were done is stated once, in `GOVERNANCE.md` ("How this is
   built"); the reviews are numbered as rounds.
+- **`ROADMAP.md` rewritten** around what it takes for others to depend on this: project
+  health first (CI that has run, a versioned spec with a compatibility promise, logged
+  releases, a second maintainer, an independent review, a neutral home), then adoption
+  tooling, reusable pieces, other operators, the browser path and the known limits. Each
+  item says when it is done.
 
 ## v0.19.0-draft
 Fixes from review round 3 (not an audit), of v0.18.0-draft (`SECURITY_REVIEW.md`,

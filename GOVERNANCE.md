@@ -58,3 +58,4 @@ The repository is not public yet. Before it is:
 ## Growing up
 This file changes by the same review as code. As the project gains more maintainers,
 a public issue tracker and independent review, this document should grow with it.
+`ROADMAP.md`, "Safe to depend on", lists what that takes and when each step is done.

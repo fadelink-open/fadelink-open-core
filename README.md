@@ -36,7 +36,8 @@ offline: `npm run lab`, then open the `file://` link it prints.
 | an implementer | [`docs/PORTING.md`](./docs/PORTING.md) and [`SPEC.md`](./SPEC.md): write a verifier, prove it agrees |
 | deciding whether to trust it | [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md): every finding, fix and limit |
 
-Where it is going: [`ROADMAP.md`](./ROADMAP.md).
+Where it is going, and what it needs before others can depend on it (each item says
+when it is done): [`ROADMAP.md`](./ROADMAP.md).
 
 > **Relationship to WAICT.** This implements the **WAICT** integrity draft's header
 > and manifest closely (the `waict-wg` drafts, targeting W3C WebAppSec), and adds a
