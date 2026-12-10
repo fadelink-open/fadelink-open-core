@@ -353,7 +353,14 @@ async function launchChromium(profile: string, ext: string): Promise<Session> {
   ff = spawn(BROWSER_BIN!, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--load-extension=${ext}`, `--disable-extensions-except=${ext}`,
     '--no-first-run', '--no-default-browser-check', '--disable-features=LocalNetworkAccessChecks', 'about:blank'], { stdio: 'ignore' });
   let port: string[] | undefined;
-  for (let i = 0; i < 150 && !port; i++) { await sleep(100); try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n'); } catch { /* not yet */ } }
+  // Taken only once whole: Chromium may still be writing it (a port line and no path yet).
+  for (let i = 0; i < 150 && !port; i++) {
+    await sleep(100);
+    try {
+      const lines = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
+      if (/^\d+$/.test(lines[0] ?? '') && (lines[1] ?? '').startsWith('/devtools/')) port = lines;
+    } catch { /* not yet */ }
+  }
   if (!port) throw new Error('chromium did not open its DevTools port');
   const ws = new WebSocket(`ws://127.0.0.1:${port[0]}${port[1]}`);
   await new Promise<void>((r, j) => { ws.onopen = () => r(); ws.onerror = () => j(new Error('CDP socket error')); });

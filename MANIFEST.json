@@ -483,7 +483,7 @@
     },
     {
       "path": "tests/browser/extension.ts",
-      "sha256": "6588dc2ae31b825b9a26432382533c4c8a1030fb1bf688554c22135464fc61ac"
+      "sha256": "96bcf30e8e249e8d6c839989a55602747a4cffe828cce6c0a47b0850c4b48290"
     },
     {
       "path": "extensions/fadelink-verify/src/enrolForm.ts",

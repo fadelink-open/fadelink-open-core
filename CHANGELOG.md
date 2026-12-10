@@ -46,8 +46,9 @@ moment (unit tests, seen to fail on v0.20's engine).
 - **Smaller:** a page paused across a restart of the Chromium worker, before the worker
   had the tab back, was judged as one of its files (refused, never let through); it is now
   judged as a page. Test builds take a read size, a held-bytes limit and a start-up
-  removal delay (`src/testHooks.ts`); release builds carry none of them. Both extension
-  manifests at 0.21.0.
+  removal delay (`src/testHooks.ts`); release builds carry none of them. The browser
+  harness waits until Chromium has written its DevTools port file whole (a soak run read
+  it half-written once). Both extension manifests at 0.21.0.
 - **Tests 574 → 587.** **Browser checks 44 → 47** in Firefox and **46 → 49** in
   Chromium and Chrome for Testing.
 
