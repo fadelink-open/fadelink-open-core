@@ -26,7 +26,7 @@ moment (unit tests, seen to fail on v0.20's engine).
   is taken off the rule again.
 - **A withheld file's notice after a crash of the Chromium worker** is no longer lost: the
   restart's own reload no longer replaces it (lost in 3 of 24 probe rounds on
-  v0.20.0-draft, in none of 59 rounds with a refused file after). A notice is kept
+  v0.20.0-draft, in none of 119 rounds with a refused file after). A notice is kept
   until the load given it is the tab's page, for 30 seconds from the refusal at most.
 - **The bytes received for responses being read are limited together**, at 256 MiB,
   besides each response's own limit, each counted once (the copies made checking and

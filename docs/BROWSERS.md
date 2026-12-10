@@ -83,7 +83,7 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   blocked until it is loaded again. The restart's own reload of the tab does not take that
   notice away: a notice already shown is shown again by it, and one still waiting is kept
   until a load given it is the tab's page, for 30 seconds from the refusal at most (before v0.21 it could be lost, though the file
-  was still refused: in 3 of 24 rounds of a probe, against none of 59 now;
+  was still refused: in 3 of 24 rounds of a probe, against none of 119 now;
   `SECURITY_REVIEW.md`, S5). Tested by stopping the worker while a checked page is
   open and having the page load a tampered script at once: the script is read and refused
   and never runs, and the attachment is kept. An update is not tested: an extension loaded

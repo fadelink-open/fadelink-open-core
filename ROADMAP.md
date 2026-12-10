@@ -156,7 +156,7 @@ The full list is in `CHANGELOG.md`.
   in both browsers; in Firefox a site's pages wait, after a start or during an enrolment,
   until its service workers are removed, and Chromium blocks a site before saving its
   enrolment; a withheld file's notice survives a crash of the Chromium worker (lost in 3
-  of 24 probe rounds before, in none of 59 after); and the bytes received for
+  of 24 probe rounds before, in none of 119 after); and the bytes received for
   responses being read are limited together (256 MiB). The eight points of review round 5
   fixed.
 
