@@ -4,6 +4,25 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.21.1-draft
+A withheld file's notice held when the Chromium worker stops (`SECURITY_REVIEW.md`, U1).
+- **The notice survives the worker.** A notice waiting for its reload, or shown less than
+  30 seconds before, was kept only in the Chromium worker's memory: if the worker stopped
+  and the server had sent the changed bytes once only, the page came back checked afresh,
+  with nothing to say a file had been withheld (the file was still refused). The notices
+  are now kept in the browser's session storage before the reload is asked for, and a
+  worker that starts again shows each one, still within 30 seconds of the refusal, with
+  its own reload. In a probe, 10 rounds of each case in each Chromium build: lost in 40 of
+  40 on v0.21.0-draft's code, shown in 40 of 40 with the fix; the file ran in none. Firefox is unchanged: its background page does not
+  stop while the browser runs.
+- **Wording.** `SECURITY_REVIEW.md` now marks, where review round 4's items are listed,
+  the ones v0.21 closed (S1 to S6).
+- **Test builds** take `holdSwitch`: the message `test:holdReload` holds a withheld file's
+  reload back, so a check can stop the worker before it is made. Release builds carry
+  none of it. Both extension manifests at 0.21.1.
+- **Tests 587 → 591.** **Browser checks 49 → 51** in Chromium and Chrome for Testing;
+  Firefox's stay at 47.
+
 ## v0.21.0-draft
 The four items v0.20 left (`SECURITY_REVIEW.md`, "The items left in v0.20"), and review
 round 5 (not an audit) of this version before its release: of its eight points, six fixed

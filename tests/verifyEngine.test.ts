@@ -639,3 +639,128 @@ describe('a reload this verifier asks for as it starts, and the notice', () => {
     }
   });
 });
+
+describe('a notice held when the Chromium worker stops', () => {
+  // Two copies of the engine with one session store between them: the worker before a stop
+  // and the one that starts after it (Chromium's adapter keeps the notices in session storage).
+  const worker = async (box: { notices?: unknown }, more: Partial<Platform> = {}) => {
+    const E = await fresh();
+    const f = fake(async () => stored);
+    const atReload: unknown[] = [];
+    f.platform.reloadTab = (t) => {
+      f.calls.reloads.push(t);
+      atReload.push(structuredClone(box.notices));
+    };
+    f.platform.keepNotices = async (notices) => {
+      box.notices = structuredClone(notices);
+    };
+    f.platform.keptNotices = async () => box.notices;
+    Object.assign(f.platform, more);
+    await E.start(f.platform);
+    return { E, ...f, atReload };
+  };
+  const shows = async (E: Awaited<ReturnType<typeof fresh>>, tabId: number, url = `${A}/`) =>
+    new TextDecoder().decode(await E.onDocument({ url, tabId, seq: E.navOf(tabId) }, null, new Uint8Array())).match(/data-fadelink-verify-blocked="(\w+)"/)?.[1];
+  const tick = () => new Promise((r) => setTimeout(r, 10));
+
+  it('a notice still waiting for its reload when the worker stops is shown by the reload the next worker makes as it starts', async () => {
+    const box: { notices?: unknown } = {};
+    const one = await worker(box);
+    one.E.navigated(1, `${A}/`);
+    one.E.block(1, A, 'modified_file', 'x', `${A}/app.js`);
+    await tick();
+    // kept before the reload was asked for
+    expect(one.calls.reloads).toEqual([1]);
+    expect(one.atReload).toEqual([[expect.objectContaining({ tabId: 1, origin: A, reason: 'modified_file' })]]);
+    // the worker stops before that reload shows the notice; the next one starts
+    const two = await worker(box);
+    two.E.tabsAtStart([{ id: 1, url: `${A}/` }]);
+    two.E.reloading(1);
+    two.E.navigated(1, `${A}/`);
+    expect(await shows(two.E, 1)).toBe('modified_file');
+    two.E.committed(1, `${A}/`);
+    two.E.navigated(1, `${A}/`); // the person reloads: checked as usual
+    expect(await shows(two.E, 1)).toBe('no_policy');
+  });
+
+  it('a notice already shown when the worker stops is shown again by the next worker\'s reload; not once the tab has loaded another page', async () => {
+    const box: { notices?: unknown } = {};
+    const one = await worker(box);
+    one.E.navigated(1, `${A}/`);
+    one.E.block(1, A, 'modified_file', 'x', `${A}/app.js`);
+    one.E.navigated(1, `${A}/`);
+    expect(await shows(one.E, 1)).toBe('modified_file');
+    one.E.committed(1, `${A}/`);
+    one.E.navigated(2, `${A}/`);
+    one.E.block(2, A, 'modified_file', 'x', `${A}/app.js`);
+    one.E.navigated(2, `${A}/`);
+    expect(await shows(one.E, 2)).toBe('modified_file');
+    one.E.committed(2, `${A}/`);
+    one.E.navigated(2, `${A}/b.html`); // tab 2 moves on within the site
+    await tick();
+    const two = await worker(box);
+    two.E.tabsAtStart([{ id: 1, url: `${A}/` }, { id: 2, url: `${A}/b.html` }]);
+    for (const t of [1, 2]) {
+      two.E.reloading(t);
+      two.E.navigated(t, `${A}/`);
+    }
+    expect(await shows(two.E, 1)).toBe('modified_file');
+    expect(await shows(two.E, 2)).toBe('no_policy');
+  });
+
+  it('is not kept past NOTICE_KEEP_MS from the refusal, nor for a tab or site forgotten, nor for a tab that shows another origin when the next worker starts', async () => {
+    const box: { notices?: unknown } = {};
+    const one = await worker(box);
+    for (const t of [1, 2, 3, 4]) {
+      one.E.navigated(t, `${A}/`);
+      one.E.block(t, A, 'modified_file', 'x', `${A}/app.js`);
+    }
+    one.E.forgetTab(2);
+    await tick();
+    expect((box.notices as { tabId: number }[]).map((n) => n.tabId).sort()).toEqual([1, 3, 4]);
+    const two = await worker(box);
+    two.E.tabsAtStart([{ id: 1, url: `${A}/` }, { id: 3, url: `${B}/` }]); // 3 moved to another site; 4 was closed
+    for (const t of [1, 3, 4]) two.E.navigated(t, `${A}/`);
+    expect(await shows(two.E, 1)).toBe('modified_file');
+    expect(await shows(two.E, 3)).toBe('no_policy');
+    expect(await shows(two.E, 4)).toBe('no_policy');
+    // past NOTICE_KEEP_MS a stopped worker's notice is not taken back
+    const later = { notices: [{ tabId: 5, origin: A, reason: 'modified_file', detail: 'x', takenAt: Date.now() - 31_000 }] };
+    const three = await worker(later);
+    three.E.navigated(5, `${A}/`);
+    expect(await shows(three.E, 5)).toBe('no_policy');
+    expect(later.notices).toEqual([]);
+    // a site forgotten: none of its notices is kept
+    const box2: { notices?: unknown } = {};
+    const four = await worker(box2);
+    four.E.navigated(6, `${A}/`);
+    four.E.block(6, A, 'modified_file', 'x', `${A}/app.js`);
+    await tick();
+    expect(box2.notices).toHaveLength(1);
+    await four.E.onMessage({ type: 'forget', origin: A });
+    await tick();
+    expect(box2.notices).toEqual([]);
+  });
+
+  it('what is kept but not well-formed, from the future, or for a site not enrolled is ignored; a store that cannot be written or read is recorded, and the reload is still made', async () => {
+    const now = Date.now();
+    const box = {
+      notices: [null, { tabId: 'x', origin: A, reason: 'r', detail: 'd', takenAt: now }, { tabId: 1, origin: B, reason: 'modified_file', detail: 'x', takenAt: now },
+        { tabId: 2, origin: A, reason: 'modified_file', detail: 'x', takenAt: now + 60_000 }, { tabId: 3, origin: A, reason: 'modified_file', detail: 'x', takenAt: now }],
+    };
+    const one = await worker(box);
+    one.E.navigated(1, `${B}/`);
+    one.E.navigated(2, `${A}/`);
+    one.E.navigated(3, `${A}/`);
+    expect(await shows(one.E, 2)).toBe('no_policy');
+    expect(await shows(one.E, 3)).toBe('modified_file');
+    expect((box.notices as unknown[]).length).toBeLessThanOrEqual(1);
+    const two = await worker({}, { keepNotices: async () => { throw new Error('quota'); }, keptNotices: async () => { throw new Error('unreadable'); } });
+    two.E.navigated(1, `${A}/`);
+    two.E.block(1, A, 'modified_file', 'x', `${A}/app.js`);
+    await tick();
+    expect(two.calls.reloads).toEqual([1]);
+    const ev = (await two.E.onMessage({ type: 'evidence' })) as { event: string }[];
+    expect(ev.map((e) => e.event)).toEqual(expect.arrayContaining(['notices_not_read', 'notices_not_kept']));
+  });
+});

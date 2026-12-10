@@ -135,10 +135,18 @@ const ready = E.start({
     chrome.action.setBadgeText({ tabId, text }).catch(() => {});
     chrome.action.setBadgeBackgroundColor({ tabId, color }).catch(() => {});
   },
-  reloadTab: (tabId) => void chrome.tabs.reload(tabId).catch(() => {}),
+  reloadTab: (tabId) => {
+    const go = () => void chrome.tabs.reload(tabId).catch(() => {});
+    if (tuning.reloadHold) setTimeout(go, tuning.reloadHold);
+    else go();
+  },
   purgeWorkers: (origin) => chrome.browsingData.remove({ origins: [origin] }, { serviceWorkers: true, cache: true }),
   clearCache: (origin) => chrome.browsingData.remove({ origins: [origin] }, { cache: true }),
   recovered: () => void startUp(),
+  // Session storage: only this extension's own pages and worker can read it, and the
+  // browser empties it when it closes (tab ids last as long).
+  keepNotices: (notices) => chrome.storage.session.set({ notices }),
+  keptNotices: async () => (await chrome.storage.session.get('notices')).notices,
 });
 
 // ---- The rules: block the enrolled hosts everywhere; allow them only in attached tabs. ----
@@ -751,6 +759,7 @@ async function startUp(): Promise<void> {
   if (tuning.purgeDelay) await new Promise((r) => setTimeout(r, tuning.purgeDelay));
   await E.purgeAll();
   const open = (await chrome.tabs.query({})) as { id: number; url?: string; pendingUrl?: string }[];
+  E.tabsAtStart(open.map((t) => ({ id: t.id, url: t.pendingUrl ?? t.url ?? '' })));
   let kept = 0;
   for (const t of open) {
     const target = { tabId: t.id };

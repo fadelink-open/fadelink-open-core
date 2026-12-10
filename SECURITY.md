@@ -1,8 +1,8 @@
 # Security policy
 
 > **Latest review:** see [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) — review rounds
-> and a red team by the author, with AI help (v0.21.0-draft, 2026-12-10), backed by 587
-> tests, a real-browser harness (Firefox, 47 checks; Chromium and Chrome for Testing, 49
+> and a red team by the author, with AI help (v0.21.1-draft, 2026-12-10), backed by 591
+> tests, a real-browser harness (Firefox, 47 checks; Chromium and Chrome for Testing, 51
 > each), fixes from five review rounds (the fourth followed by two passes over its
 > fixes) and for the items the fourth left,
 > and earlier automated scans (on v0.8's code, not run again since) that produced **0

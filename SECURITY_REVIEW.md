@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.21.0-draft)
+# Security review — FadeLink Open Core (v0.21.1-draft)
 
 **What this is, and is not.** A review by the author, backed by the test batteries below.
 Like the code, it was done with AI assistance; how is written once, in `GOVERNANCE.md`
@@ -9,7 +9,7 @@ review, and none is an audit: the independent third-party cryptographic audit th
 still needs is on the roadmap (`ROADMAP.md`). Automated scans of v0.8's code, two local
 language models and CodeQL, found nothing confirmed and have not been run again since.
 Running a scan must never become "passed a red team" anywhere. First dated 2026-12-08;
-updated 2026-12-09 for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0, v0.20.0 and v0.21.0. Against
+updated 2026-12-09 for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0, v0.20.0, v0.21.0 and v0.21.1. Against
 the `waict-wg` drafts at upstream commit `174a2d5` (still the latest on 2026-12-09).
 
 ## Threat model
@@ -24,7 +24,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **587 tests** (v0.21.0; 574 at v0.20.0, 561 at v0.19.0, 551 at v0.18.0, 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
+- **591 tests** (v0.21.1; 587 at v0.21.0, 574 at v0.20.0, 561 at v0.19.0, 551 at v0.18.0, 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
   §10 decision vectors that the reference and a second implementation (same author, no
   shared code) both satisfy;
   the C2SP tlog-witness status rules and a witness over real HTTP; the withdrawal rules
@@ -61,8 +61,8 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   27/29); and an in-harness fresh-profile control for B2. Since v0.17 it also opens the
   built Tamper Lab from `file://` and checks every card's verdict. 47 checks since v0.21
   (44 at v0.20, 40 at v0.19, 35 at v0.18), in Firefox 140.7.0 ESR.
-- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 49 checks since v0.21
-  (46 at v0.20, 41 at v0.19, 36 at v0.18), all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
+- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 51 checks since v0.21.1
+  (49 at v0.21, 46 at v0.20, 41 at v0.19, 36 at v0.18), all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
   See *Chromium (v0.18)*.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
   since v0.15.0) — see *Log scaling*.
@@ -544,6 +544,20 @@ T3 corrects S6's wording above, and T8 corrects what R8 said of the build's `--o
 | T6 (low) | A withheld file's notice was dropped 30 seconds after it was first shown, but one not yet shown had no limit | had the reload it waits for never come, a later visit to the site would have shown the old notice instead of checking the page | the 30 seconds run from the refusal, shown or not | a unit test, seen to fail first |
 | T7 (low) | Firefox kept a page's policy header until the page was answered, and a response that failed or was given up never was | a site aborting its pages again and again grew the extension's memory a little each time | dropped on every end of a response | code review |
 | T8 (low) | The build's `--out` guard counted a `.js.map` beside a file the build writes as the build's own, but the build writes no source maps | a folder holding only someone's `background.js.map` would have been emptied | only files the build writes count | a test, seen to fail first |
+
+## A notice held when the Chromium worker stops (fixed in v0.21.1)
+
+Found by the author after review round 5, asking what S5 left. S5's probe stops the worker
+before the file is refused, so the new worker does the refusing. A notice the worker before
+it was holding, still waiting for its reload or just shown, was kept only in that worker's
+memory.
+
+| # | Found | Impact | Fix | Evidence |
+|---|---|---|---|---|
+| U1 (low) | A withheld file's notice lived only in the Chromium worker's memory: one waiting for the reload that shows it, or shown less than 30 seconds before, was gone if the worker stopped (a crash, an update) | the file is refused and never runs, but if the server sent the changed bytes only once, the reload the next worker makes as it starts checked the page afresh, found nothing wrong and showed it, without saying a file had been withheld | the notices are kept in the browser's session storage (only the extension can read it; the browser empties it when it closes), written before the reload is asked for. A worker that starts again takes back each one still within 30 seconds of the refusal, for a site still enrolled and a tab still showing it, and its own reload shows it. Firefox's background page does not stop while the browser runs, so Firefox keeps them in memory as before | a check in Chromium 144 and Chrome for Testing 156: the server sends a tampered script once, and the worker is stopped, once with the notice waiting (a test build holds the refusal's reload back) and once with it shown. A probe of the same, 10 rounds of each case in each browser, the four runs at once: on v0.21.0-draft's code the notice was lost in all 40 rounds; with the fix it was shown in all 40. The script ran in none of the 80. Four unit tests, seen to fail on v0.21.0's engine |
+
+**Left.** A worker that stops in the moment between the refusal and the write (the write
+starts as the file is refused) still loses the notice; the file is still refused.
 
 ## Documented gaps — NOT fixed here (by design)
 

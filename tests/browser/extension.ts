@@ -44,6 +44,9 @@
  *   - the enrolled sites unreadable on a restart (the test build's storage switch): nothing
  *     is saved or enrolled, the person is told, Chromium keeps blocking the sites enrolled
  *     before and Firefox holds every page; trying again once storage reads recovers;
+ *   - Chromium only: a withheld file's notice, waiting for its reload or already shown,
+ *     when the worker stops: the next worker's own reload shows it (the test build's
+ *     `holdSwitch` holds the first reload back);
  *   - Chromium only: the extension's service worker stopped (as a crash would) while a
  *     checked page is open; a tampered script the page loads at once is read and refused
  *     (a request to the other server would show it ran), and the tab is checked again
@@ -598,7 +601,7 @@ async function main() {
   writeFileSync(preset, JSON.stringify([{ origin: ORIGIN, logKeys: [logVkey], witnessKeys: [witnessVkey] }]));
   const ext = join(work, 'ext');
   const target = ['--target', CHROMIUM_RUN ? 'chromium' : 'firefox'];
-  const hooks = { readIdleMs: READ_IDLE_MS, readTotalMs: READ_TOTAL_MS, storageSwitch: true, heldBytes: HELD_BYTES, ...(process.env.FL_READ_CHUNK ? { readChunkBytes: Number(process.env.FL_READ_CHUNK) } : {}) };
+  const hooks = { readIdleMs: READ_IDLE_MS, readTotalMs: READ_TOTAL_MS, storageSwitch: true, holdSwitch: true, heldBytes: HELD_BYTES, ...(process.env.FL_READ_CHUNK ? { readChunkBytes: Number(process.env.FL_READ_CHUNK) } : {}) };
   const buildExt = (out: string, more: object = {}) => {
     const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', out, '--preset', preset, ...target, '--test', JSON.stringify({ ...hooks, ...more })], { cwd: ROOT, encoding: 'utf8' });
     if (b.status !== 0) throw new Error(`extension build failed: ${b.stderr}`);
@@ -733,6 +736,38 @@ async function main() {
       signalWorks && !otherHits.includes('/evil-ran') && during.app !== 'evil' && !!tampered.blocked && refused.some((r) => r.endsWith(' /poison-test.js')) &&
         kept.at(-1) === 1 && verified(again) && again.app === 'ran',
       `kept=${JSON.stringify(kept)} refused=${JSON.stringify(refused)} signalWorks=${signalWorks} otherHits=${JSON.stringify(otherHits)} during=${JSON.stringify(during)} tampered=${JSON.stringify(tampered)} again=${JSON.stringify(again)}`);
+
+    // A withheld file's notice held when the worker stops. The tampered bytes are sent once
+    // (the server sends the right ones again by then), so a fresh check of the page would
+    // pass: only the notice the stopped worker kept can say a file was withheld. First with
+    // the notice still waiting (the test build holds the refusal's reload back, and the
+    // worker is stopped meanwhile), then with it already shown. Either way the reload the
+    // next worker makes as it starts must show it, and the file never runs.
+    const mainId = (await tabList()).find((t) => t.url.startsWith(ORIGIN))?.id ?? -1;
+    const tamperedNow = async () => (await ask({ type: 'status', tabId: mainId, url: `${ORIGIN}/` })).r?.tab?.status === 'tampered';
+    for (const phase of ['waiting', 'shown'] as const) {
+      await go('/');
+      await waitFor((x) => verified(x) && x.app === 'ran');
+      await ask({ type: 'test:holdReload', ms: phase === 'waiting' ? 20000 : 0 });
+      otherHits.length = 0;
+      fileOverrides['/poison-test.js'] = `new Image().src = "${OTHER}/evil-held"; document.body.dataset.app = "evil";\n`;
+      await S.evaluate(`(() => { const s = document.createElement('script'); s.src = '/poison-test.js'; document.body.append(s); })()`).catch(() => {});
+      let refusedHere = false;
+      for (let i = 0; i < 40 && !refusedHere; i++) { await sleep(250); refusedHere = await tamperedNow(); }
+      const before = phase === 'shown' ? await waitFor((x) => !!x.blocked) : await state();
+      delete fileOverrides['/poison-test.js'];
+      await S.evaluate('globalThis.__flMark = "before-stop"').catch(() => {});
+      await S.extension!.stop();
+      await ask({ type: 'evidence' }).catch(() => ({})); // an extension page's message starts the worker again
+      await S.extension!.ready();
+      const after = await waitFor((x) => !!x.blocked, 15000);
+      const mark = await S.evaluate('String(globalThis.__flMark ?? "")').catch(() => 'unknown');
+      check(`Chromium: a withheld file's notice ${phase === 'waiting' ? 'still waiting for its reload' : 'already shown'} when the worker stops is shown by the reload the next worker makes as it starts (the server sends the right bytes again by then), and the file never runs`,
+        refusedHere && (phase === 'waiting' ? !before.blocked : !!before.blocked) && !!after.blocked && mark === '' && !otherHits.includes('/evil-held') && after.app !== 'evil',
+        `refused=${refusedHere} before=${JSON.stringify({ blocked: before.blocked, app: before.app })} after=${JSON.stringify({ blocked: after.blocked, app: after.app })} mark=${JSON.stringify(mark)} otherHits=${JSON.stringify(otherHits)}`);
+    }
+    await go('/');
+    await waitFor((x) => verified(x) && x.app === 'ran');
   }
 
   // The enrolled origin written with a user name (`http://u:p@host/`): the address no longer

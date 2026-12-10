@@ -9,7 +9,7 @@ every browser; only the way the bytes are read differs.
 |---|---|---|
 | Firefox desktop, 128 or later | Yes. `webRequest.filterResponseData` hands an extension each response's bytes before the page gets them | Tested: Firefox 140.7.0 ESR, headless, 47 checks (`npm run test:browser`) |
 | Firefox for Android | The same API exists there | Not tested |
-| Chromium-based desktop browsers, 125 or later: Chromium, Chrome, Edge, Brave, Opera, Vivaldi | Yes, through the debugger. `chrome.debugger` with the DevTools `Fetch` domain pauses each response, and a `declarativeNetRequest` rule blocks the site wherever the debugger is not attached | Tested: Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless, 49 checks (`npm run test:browser:chromium`). Branded Chrome, Edge and the others: not tested |
+| Chromium-based desktop browsers, 125 or later: Chromium, Chrome, Edge, Brave, Opera, Vivaldi | Yes, through the debugger. `chrome.debugger` with the DevTools `Fetch` domain pauses each response, and a `declarativeNetRequest` rule blocks the site wherever the debugger is not attached | Tested: Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless, 51 checks (`npm run test:browser:chromium`). Branded Chrome, Edge and the others: not tested |
 | Safari on macOS, iOS and iPadOS | No. Safari's extension APIs cannot read or replace a response body; its `declarativeNetRequest` blocks by address, not by content | Not possible as an extension |
 | Other browsers on iOS and iPadOS | No, in practice. They use WebKit, with Safari's extension model (since iOS 17.4 the EU allows other engines, but we know of none that ships one with extensions that could do this) | Not possible today |
 | Chrome on Android | No. It has no extensions | Not possible |
@@ -84,9 +84,15 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   notice away: a notice already shown is shown again by it, and one still waiting is kept
   until a load given it is the tab's page, for 30 seconds from the refusal at most (before v0.21 it could be lost, though the file
   was still refused: in 3 of 24 rounds of a probe, against none of 119 now;
-  `SECURITY_REVIEW.md`, S5). Tested by stopping the worker while a checked page is
+  `SECURITY_REVIEW.md`, S5). A notice waiting for its reload, or shown less than 30
+  seconds before, is also kept in the browser's session storage (only the extension can
+  read it; the browser empties it when it closes), so a worker that starts again shows it
+  with its own reload; before v0.21.1 it went with the worker that stopped
+  (`SECURITY_REVIEW.md`, U1). Tested by stopping the worker while a checked page is
   open and having the page load a tampered script at once: the script is read and refused
-  and never runs, and the attachment is kept. An update is not tested: an extension loaded
+  and never runs, and the attachment is kept. And by stopping it with a notice waiting
+  (the test build holds its reload back) or just shown, the tampered bytes sent once: the
+  next worker's reload shows the notice. An update is not tested: an extension loaded
   with `--load-extension` does not come back from `chrome.runtime.reload()` in headless
   Chrome for Testing.
 

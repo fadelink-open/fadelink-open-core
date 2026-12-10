@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "FadeLink Verify",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Checks that the code an enrolled site sends is a release its public transparency log vouches for, and blocks anything else.",
   "browser_specific_settings": { "gecko": { "id": "verify@fadelink.app", "strict_min_version": "128.0" } },
   "permissions": ["webRequest", "webRequestBlocking", "storage", "browsingData", "tabs", "http://*/*", "https://*/*"],

@@ -16,8 +16,8 @@ withdrawal, each run through the real verifier, plus an editor for your own. It 
 self-contained page that makes no network requests. To run it from this checkout,
 offline: `npm run lab`, then open the `file://` link it prints.
 
-> **Status: early, pre-1.0.** It works end to end and is tested by 587 tests and in real
-> browsers (Firefox, 47 checks; Chromium and Chrome for Testing, 49 each), but it has not
+> **Status: early, pre-1.0.** It works end to end and is tested by 591 tests and in real
+> browsers (Firefox, 47 checks; Chromium and Chrome for Testing, 51 each), but it has not
 > had an independent security review, and no site depends on it yet. It is built with
 > AI-assisted development ([`GOVERNANCE.md`](./GOVERNANCE.md#how-this-is-built)). In
 > Chromium it works through the browser's debugger, which shows a bar while it runs;
@@ -88,7 +88,7 @@ default; an operator enrols the log and witness keys they choose.
 | `extensions/fadelink-verify/` | The `Integrity-Policy-WAICT-v1` verifier, a browser extension: Firefox reads responses with `webRequest.filterResponseData`, desktop Chromium with `chrome.debugger` (`src/chromium.ts`), and both share the decisions (`src/engine.ts`); see [`docs/BROWSERS.md`](./docs/BROWSERS.md). **Origin- and path-generic:** it watches all sites, a release build bakes in **no** trusted sites, and each enrolled site brings its own log keys and (optionally) its own `logPath` — the default is the neutral `/.well-known/transparency/v1`; nothing vendor-specific is hard-coded. Maintained by FadeLink (hence the name), but **not** FadeLink-locked. `PROTOCOL.md` lists the remaining conformance gap (aligning the composite-signature id with the IETF LAMPS draft). |
 | `scripts/` | The **whole chain, as CLIs**: `waict-manifest.ts` (build a manifest + build stamp from *any* directory of static files — framework-agnostic), `waict-log.ts` (mint a log key, append a release, revoke one, or publicly withdraw a site), `waict-witness.ts` (independent witness cosignatures, C2SP's post-quantum ML-DSA-44 `0x06` by default or classical Ed25519 `0x04` with `--alg ed25519`, one key or both under one name, from the log directory or over HTTP: `serve` is a C2SP tlog-witness endpoint, `submit` asks one), `verify-release.ts` (check a live site from outside, the way the browser extension does), `check-sync.mjs` (integrity), `gen-vectors.ts` and `gen-policy-vectors.ts` (the conformance vectors; the policy cases' outcomes are written by hand and checked against the reference), `build-lab.ts` (the Tamper Lab), and `independent-verifier.mjs` (a second implementation of the verifier, by the same author, that imports **no** core code and decides the whole §10 policy itself), and `check-openssl-mldsa44.ts` (`npm run check:openssl`: our ML-DSA-44 witness signatures against OpenSSL's). |
 | `SPEC.md` + `vectors/` | The **normative wire-format spec** (keys, signed notes, the `0xc0` hybrid signature, checkpoints, cosignatures, the Merkle tree, the manifest, the serving contract, and the verify algorithm) and **language-neutral conformance vectors** any implementation can check itself against. |
-| `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM, log-path, **conformance-vector** and **second-verifier** (`scripts/independent-verifier.mjs`) suites **and a full end-to-end test** (`waictEndToEnd.test.ts`: build → mint → log → cosign → serve → verify, plus its refusal cases) — 587 tests in all — with the known-good composite checkpoint fixture; and `tests/browser/` (the extension in real Firefox and Chromium, opt-in). |
+| `tests/` | The WAICT, trust-policy, hybrid-signature, CBOM, log-path, **conformance-vector** and **second-verifier** (`scripts/independent-verifier.mjs`) suites **and a full end-to-end test** (`waictEndToEnd.test.ts`: build → mint → log → cosign → serve → verify, plus its refusal cases) — 591 tests in all — with the known-good composite checkpoint fixture; and `tests/browser/` (the extension in real Firefox and Chromium, opt-in). |
 
 **Deliberately not here:** the FadeLink chat/file-transfer/calling product, the
 relay server, the business/workspace edition, monetisation, and anything that is
@@ -102,7 +102,7 @@ to be public — and it is what lets the claim be independently checked.
 ```bash
 npm ci                 # reproducible install from the pinned lockfile
 
-npm test               # 1. all suites, incl. the end-to-end chain and the Tamper Lab's 16 attacks — 587/587
+npm test               # 1. all suites, incl. the end-to-end chain and the Tamper Lab's 16 attacks — 591/591
 npm run typecheck      # 2. the core type-checks on its own
 npm run build:verify   # 3. build the verifier extension for Firefox (load via about:debugging);
                        #    build:verify:chromium for Chromium (chrome://extensions, developer mode)

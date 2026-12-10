@@ -13,7 +13,10 @@
  *   - `heldBytes`: the most bytes held at once for responses being read (the release's is
  *     HELD_BYTES_LIMIT), small enough for a test to reach with two files;
  *   - `startPurgeDelayMs`: wait this long before removing the enrolled sites' service
- *     workers at start, so a test can make a request in that window.
+ *     workers at start, so a test can make a request in that window;
+ *   - `holdSwitch` (Chromium): the message `test:holdReload` with `ms` holds the reload a
+ *     withheld file asks for back that long (0 lets it go at once), so a test can stop the
+ *     worker before it is made. It lasts as long as the worker that got it.
  */
 import type { Store } from './sites';
 
@@ -26,6 +29,7 @@ export interface TestHooks {
   readChunkBytes?: number;
   heldBytes?: number;
   startPurgeDelayMs?: number;
+  holdSwitch?: boolean;
 }
 
 const TEST: TestHooks | null = typeof __FL_TEST__ === 'string' ? (JSON.parse(__FL_TEST__) as TestHooks) : null;
@@ -35,7 +39,7 @@ const FAIL_LOAD_KEY = '__testFailLoad';
 export const readDeadlineOverrides: { idleMs?: number; totalMs?: number } = { idleMs: TEST?.readIdleMs, totalMs: TEST?.readTotalMs };
 
 /** Other values a test build changes (none in a release): see the list above. */
-export const tuning: { chunk?: number; held?: number; purgeDelay?: number } = {
+export const tuning: { chunk?: number; held?: number; purgeDelay?: number; reloadHold?: number } = {
   chunk: TEST?.readChunkBytes,
   held: TEST?.heldBytes,
   purgeDelay: TEST?.startPurgeDelayMs,
@@ -46,8 +50,12 @@ export async function beforeLoad(store: Store): Promise<void> {
   if (TEST?.storageSwitch && (await store.get(FAIL_LOAD_KEY))[FAIL_LOAD_KEY]) throw new Error('storage could not be read (test switch)');
 }
 
-/** A message only a test build answers (`test:failLoad`); null for any other. */
-export async function extraMessage(store: Store, msg: { type?: string; on?: boolean } | null): Promise<{ ok: true } | null> {
+/** A message only a test build answers (`test:failLoad`, `test:holdReload`); null for any other. */
+export async function extraMessage(store: Store, msg: { type?: string; on?: boolean; ms?: number } | null): Promise<{ ok: true } | null> {
+  if (TEST?.holdSwitch && msg?.type === 'test:holdReload') {
+    tuning.reloadHold = typeof msg.ms === 'number' && msg.ms > 0 ? msg.ms : undefined;
+    return { ok: true };
+  }
   if (!TEST?.storageSwitch || msg?.type !== 'test:failLoad') return null;
   await (msg.on ? store.set({ [FAIL_LOAD_KEY]: true }) : store.remove(FAIL_LOAD_KEY));
   return { ok: true };

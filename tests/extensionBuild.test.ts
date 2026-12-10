@@ -15,7 +15,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(tmpdir(), 'flv-build-'));
 afterAll(() => rmSync(out, { recursive: true, force: true }));
 
-const TEST_CODE = /__testFailLoad|storageSwitch|test:failLoad|readIdleMs|readChunkBytes|heldBytes|startPurgeDelayMs/g;
+const TEST_CODE = /__testFailLoad|storageSwitch|test:failLoad|readIdleMs|readChunkBytes|heldBytes|startPurgeDelayMs|holdSwitch|test:holdReload/g;
 function background(target: 'firefox' | 'chromium', test: boolean): string {
   const dir = join(out, `${target}${test ? '-test' : ''}`);
   const args = [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', dir, '--target', target];

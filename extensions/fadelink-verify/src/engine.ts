@@ -112,6 +112,16 @@ export interface Req {
   seq?: number;
 }
 
+/** A withheld file's notice as kept for a worker that starts again (`Platform.keepNotices`). */
+export interface KeptNotice {
+  tabId: number;
+  origin: string;
+  reason: string;
+  detail: string;
+  /** When the file was refused (ms since the epoch): the notice lasts NOTICE_KEEP_MS from then. */
+  takenAt: number;
+}
+
 /** The browser, as this module needs it. */
 export interface Platform {
   loadSites(): Promise<SiteRecord[]>;
@@ -130,6 +140,14 @@ export interface Platform {
    * Only on the person's word, from the settings page (`setAside`).
    */
   setAsideSites(): Promise<string>;
+  /**
+   * Chromium: keep the notices waiting for a reload, or just shown, where a worker that
+   * starts again finds them (`keptNotices`): its service worker can stop at any moment, and
+   * what it held in memory goes with it. Session storage, emptied when the browser closes.
+   * Firefox has neither: its background page runs as long as the browser does.
+   */
+  keepNotices?(notices: KeptNotice[]): Promise<void>;
+  keptNotices?(): Promise<unknown>;
 }
 
 /**
@@ -341,6 +359,71 @@ const ownReload = new Map<number, number>();
  * notice.
  */
 const lastShown = new Map<number, { entry: { origin: string; reason: string; detail: string; takenAt?: number }; nav: number }>();
+
+/**
+ * The notices a worker that starts again needs (Chromium, `Platform.keepNotices`): each
+ * tab's waiting notice, or else the one it showed last while that page is still the tab's,
+ * within NOTICE_KEEP_MS of the refusal. Written in order, the newest state each time; a
+ * write that fails is recorded, and nothing waits on it longer than it takes.
+ */
+let noticeWrite: Promise<void> = Promise.resolve();
+function keepNotices(): Promise<void> {
+  const keep = P?.keepNotices;
+  if (!keep) return Promise.resolve();
+  noticeWrite = noticeWrite
+    .then(() => {
+      const now = Date.now();
+      const fresh = (at: number | undefined): at is number => at !== undefined && now - at <= NOTICE_KEEP_MS;
+      const list: KeptNotice[] = [];
+      for (const [tabId, w] of showOnReload) if (fresh(w.takenAt)) list.push({ tabId, origin: w.origin, reason: w.reason, detail: w.detail, takenAt: w.takenAt });
+      for (const [tabId, l] of lastShown) {
+        if (showOnReload.has(tabId) || l.nav !== navOf(tabId) || !fresh(l.entry.takenAt)) continue;
+        list.push({ tabId, origin: l.entry.origin, reason: l.entry.reason, detail: l.entry.detail, takenAt: l.entry.takenAt });
+      }
+      return keep(list);
+    })
+    .catch((err) => record({ event: 'notices_not_kept', err: String(err) }));
+  return noticeWrite;
+}
+
+/**
+ * As the sites are read: the notices a worker before this one kept, each waiting for the
+ * tab's next load of its site (the reload this verifier makes as it starts), if still within
+ * NOTICE_KEEP_MS and the site still enrolled. What is not well-formed is ignored.
+ */
+async function restoreNotices(): Promise<void> {
+  if (!P.keptNotices) return;
+  let kept: unknown;
+  try {
+    kept = await P.keptNotices();
+  } catch (err) {
+    record({ event: 'notices_not_read', err: String(err) });
+    return;
+  }
+  const now = Date.now();
+  for (const n of Array.isArray(kept) ? (kept as Partial<KeptNotice>[]) : []) {
+    if (!n || !Number.isInteger(n.tabId) || n.tabId! < 0 || typeof n.origin !== 'string' || typeof n.reason !== 'string' || typeof n.detail !== 'string') continue;
+    if (typeof n.takenAt !== 'number' || !(now - n.takenAt <= NOTICE_KEEP_MS) || n.takenAt > now) continue;
+    if (!sites.has(n.origin) || showOnReload.has(n.tabId!)) continue;
+    showOnReload.set(n.tabId!, { origin: n.origin, reason: n.reason, detail: n.detail, takenAt: n.takenAt });
+  }
+  await keepNotices(); // what was not taken back is not kept either
+}
+
+/**
+ * The tabs open as an adapter starts (Chromium): a notice taken back for a tab that is gone,
+ * or that shows another origin now (it moved while no worker ran), is dropped.
+ */
+export function tabsAtStart(open: readonly { id: number; url: string }[]): void {
+  const at = new Map(open.map((t) => [t.id, originOf(t.url)]));
+  let dropped = false;
+  for (const [id, w] of showOnReload) {
+    if (at.get(id) === w.origin) continue;
+    showOnReload.delete(id);
+    dropped = true;
+  }
+  if (dropped) void keepNotices();
+}
 /**
  * The origin of the page each tab is navigating to or showing (null: not http(s)), as the
  * adapters report every top-level navigation (`navigated`). Absent until the first one is
@@ -371,7 +454,10 @@ export function reloading(tabId: number): void {
   // The page is a notice this verifier showed: the reload shows it again.
   const last = lastShown.get(tabId);
   const fresh = last?.entry.takenAt === undefined || Date.now() - last.entry.takenAt <= NOTICE_KEEP_MS;
-  if (last && fresh && last.nav === navOf(tabId) && !showOnReload.has(tabId)) showOnReload.set(tabId, { ...last.entry });
+  if (last && fresh && last.nav === navOf(tabId) && !showOnReload.has(tabId)) {
+    showOnReload.set(tabId, { ...last.entry });
+    void keepNotices();
+  }
 }
 
 /**
@@ -385,6 +471,7 @@ export function committed(tabId: number, url: string): void {
   if (!w || w.takenBy === undefined) return;
   if (originOf(url) !== w.origin) {
     showOnReload.delete(tabId);
+    void keepNotices();
     return;
   }
   if (w.takenBy !== navOf(tabId)) return;
@@ -395,6 +482,7 @@ export function committed(tabId: number, url: string): void {
   }
   showOnReload.delete(tabId);
   lastShown.set(tabId, { entry: { origin: w.origin, reason: w.reason, detail: w.detail, takenAt: w.takenAt }, nav: navOf(tabId) });
+  void keepNotices();
 }
 /**
  * A file refused for `req`: the tab is told (status, badge, a reload to show why) only if
@@ -424,8 +512,15 @@ export function navigated(tabId: number, url: string, starting = true): void {
     tabs.delete(tabId);
     P.setBadge(tabId, null);
   }
+  let changed = false;
   const waiting = showOnReload.get(tabId);
-  if (waiting && waiting.origin !== origin) showOnReload.delete(tabId);
+  if (waiting && waiting.origin !== origin) {
+    showOnReload.delete(tabId);
+    changed = true;
+  }
+  // A notice the tab showed belongs to that load: once another starts, it is not put back.
+  if (starting && lastShown.delete(tabId)) changed = true;
+  if (changed) void keepNotices();
 }
 
 /**
@@ -456,12 +551,12 @@ export function block(tabId: number, origin: string, reason: string, detail: str
     // passive, so it is not read, and the server can give it a long life): empty the cache
     // first, so the site is not kept blocked by bytes its server no longer sends. Then
     // reload, unless another load (one this verifier asked for as it started) has shown the
-    // notice meanwhile: reloading then would replace the notice with the page.
-    void P.clearCache(origin)
-      .catch((err) => record({ origin, event: 'cache_clear_failed', err: String(err) }))
-      .finally(() => {
-        if (showOnReload.get(tabId) === waiting && waiting.takenBy === undefined) P.reloadTab(tabId);
-      });
+    // notice meanwhile: reloading then would replace the notice with the page. The notice is
+    // kept for a worker that starts again (Chromium) before the reload is asked for: should
+    // this one stop before the reload shows it, the next shows it with its own.
+    void Promise.all([P.clearCache(origin).catch((err) => record({ origin, event: 'cache_clear_failed', err: String(err) })), keepNotices()]).finally(() => {
+      if (showOnReload.get(tabId) === waiting && waiting.takenBy === undefined) P.reloadTab(tabId);
+    });
   }
 }
 
@@ -668,6 +763,7 @@ export async function onDocument(req: { url: string; tabId: number; seq?: number
   if (shown && (shown.origin !== origin || (shown.takenAt !== undefined && Date.now() - shown.takenAt > NOTICE_KEEP_MS))) {
     showOnReload.delete(tabId);
     shown = undefined;
+    void keepNotices();
   }
   if (shown) {
     // Kept until this load commits (`committed`): if it is replaced first, the next load shows it.
@@ -1069,9 +1165,9 @@ export async function onMessage(msg: any, after?: (event: SitesEvent, origin: st
 export const forgetTab = (tabId: number): void => {
   tabs.delete(tabId);
   topOrigin.delete(tabId);
-  showOnReload.delete(tabId);
+  const had = showOnReload.delete(tabId);
   ownReload.delete(tabId);
-  lastShown.delete(tabId);
+  if (lastShown.delete(tabId) || had) void keepNotices();
 };
 
 /** A site no longer enrolled: nothing said about it stays on show, and nothing accepted for it vouches. */
@@ -1083,6 +1179,7 @@ function forgetOrigin(origin: string): void {
   }
   for (const [id, w] of showOnReload) if (w.origin === origin) showOnReload.delete(id);
   for (const [id, l] of lastShown) if (l.entry.origin === origin) lastShown.delete(id);
+  void keepNotices();
   accepted.delete(origin);
   workersRemain.delete(origin);
 }
@@ -1101,7 +1198,7 @@ let readyPromise: Promise<void> | null = null;
 export function start(platform: Platform): Promise<void> {
   P = platform;
   readyPromise ??= loadSites()
-    .then(() => {})
+    .then((ok) => (ok ? restoreNotices() : undefined))
     .finally(() => {
       loaded = true;
     });

@@ -19,7 +19,7 @@
     },
     {
       "path": "extensions/fadelink-verify/manifest.json",
-      "sha256": "3644721d5127eb3e706b03de7ade99a8cd361f1287e10d62c91b54f7b1537c27"
+      "sha256": "e0052513c8944cd79132363b6f5161b184ccc9b3a0d3de08b7b79d9e7f6f6df6"
     },
     {
       "path": "extensions/fadelink-verify/options.html",
@@ -471,19 +471,19 @@
     },
     {
       "path": "extensions/fadelink-verify/src/engine.ts",
-      "sha256": "b0e044fd1b20d4c0c1cdc389578d6af5b6dc02724eb3a8551adf691b44de7051"
+      "sha256": "2e1453de380c75b587d65bf3927828d47738e3c59f1fee8a52ae1247a4f6a192"
     },
     {
       "path": "extensions/fadelink-verify/manifest.chromium.json",
-      "sha256": "aa8f23f64ee8321a1fd286c9567d0e145131b8c39e6111132f5cbd9ad13ac2a3"
+      "sha256": "9c2651b821812879044d5e449220184a43a71f8e06ee18cb0082dcb130668c08"
     },
     {
       "path": "extensions/fadelink-verify/src/chromium.ts",
-      "sha256": "52d6c120b618012bcfd273ca524a3ae59c03a91c4b6de9684940c404c932c27d"
+      "sha256": "343bad57c262a4492031cd983dc321fb80a6cde00348c81b78f9011697ee0f9f"
     },
     {
       "path": "tests/browser/extension.ts",
-      "sha256": "96bcf30e8e249e8d6c839989a55602747a4cffe828cce6c0a47b0850c4b48290"
+      "sha256": "f86ef93223daa1f9553b8b2a5f24f59185a5c292bad8ee8060a0a5a16b381187"
     },
     {
       "path": "extensions/fadelink-verify/src/enrolForm.ts",
@@ -491,19 +491,19 @@
     },
     {
       "path": "extensions/fadelink-verify/src/testHooks.ts",
-      "sha256": "f9745e158502860039741c09a964fdc6bcf61884beb25c2f8f96e5a0fbec42fd"
+      "sha256": "879b66fc79704bba5af3458a8955bd0ff4d2b82d8f9fd3e349cd3bf269b01227"
     },
     {
       "path": "tests/verifyEngine.test.ts",
-      "sha256": "8bccfb088b3242c7b88461c686afa467aee13cd3ae6e9e336dbe26b1e0f3b93d"
+      "sha256": "a552afa6aa8269422b74154f238c382fedded7abadeef3669340fe27191c438f"
     },
     {
       "path": "extensions/fadelink-verify/src/testHooks.release.ts",
-      "sha256": "c89968677548e40cf0d5f413ef78ef267b9c46ccf4c820a942ac47ba127d04c2"
+      "sha256": "cf1898b284216df82781355bc2f283be438753223c9b4c1226fc1c92620ad8c7"
     },
     {
       "path": "tests/extensionBuild.test.ts",
-      "sha256": "7cea75690839ac480fe55b0be809c766ae4baabaf6e17ce50b3c30f1ba98d121"
+      "sha256": "39cf9181d30bec47c54ac2d42c7b5f501cfeb8856fbfee1451d958dd6d42d100"
     }
   ]
 }
