@@ -5,8 +5,9 @@ loosely follows Keep a Changelog. There is no public remote yet, so dates are om
 entries track the local tag trail.
 
 ## v0.21.0-draft
-The four items v0.20 left (`SECURITY_REVIEW.md`, "The items left in v0.20"), and the
-fixes from review round 5 (not an audit) of this version before its release. Each of the
+The four items v0.20 left (`SECURITY_REVIEW.md`, "The items left in v0.20"), and review
+round 5 (not an audit) of this version before its release: of its eight points, six fixed
+in full, one in part and one documented. Each of the
 four has a check in a browser that fails on v0.20.0-draft's code, except the enrolment's
 moment (unit tests, seen to fail on v0.20's engine).
 - **The browser's own preloading is off (Chromium).** As its worker starts, the extension
@@ -35,7 +36,9 @@ moment (unit tests, seen to fail on v0.20's engine).
   file is withheld.
 - **Review round 5** (`SECURITY_REVIEW.md`, T1–T8): Chromium no longer lets a tab through
   if turning its cache off or service workers aside fails; an allow-rule update that fails
-  with its fallback is retried on a timer; `scripts/verify-release.ts` hashes listed files
+  with its fallback is retried on a timer (the moment after a detach, before the browser
+  drops the tab's rule, stays, and is documented); the byte limit's wording above (the
+  copies are not counted: documented, on the roadmap); `scripts/verify-release.ts` hashes listed files
   as they arrive instead of holding eight at once, and reads the manifest, checkpoint and
   entries as strict UTF-8, as the extension does; a waiting notice expires 30 seconds from
   the refusal even if never shown; Firefox drops a page's policy header on every end of a

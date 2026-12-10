@@ -157,8 +157,9 @@ The full list is in `CHANGELOG.md`.
   until its service workers are removed, and Chromium blocks a site before saving its
   enrolment; a withheld file's notice survives a crash of the Chromium worker (lost in 3
   of 24 probe rounds before, in none of 119 after); and the bytes received for
-  responses being read are limited together (256 MiB). The eight points of review round 5
-  fixed.
+  responses being read are limited together (256 MiB). Of review round 5's eight points,
+  six fixed in full, one in part and one documented and listed below (`SECURITY_REVIEW.md`,
+  T1–T8).
 
 - **v0.20**: preloading in Chromium closed for the cases a page can start (a site's
   `Speculation-Rules` header, and another site's page prefetching an enrolled site's page

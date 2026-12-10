@@ -519,11 +519,13 @@ the setting off. Another site's page restored from the back/forward cache in a t
 was let through is narrowed once its navigation commits, not on a response. The
 enrolment's moment is unit-tested only (S4).
 
-## Review round 5 (fixed in v0.21.0)
+## Review round 5 (in v0.21.0)
 
 **Review round 5** (not an audit) read this version before its release, the whole open
-core in scope, read-only. It reported eight points and listed no others. Each
-was checked against the code, and all eight hold; each is fixed. Two correct this file:
+core in scope, read-only. It reported eight points; its list of gaps repeats limits these
+documents already give. Each point was checked against the code, and all eight hold. Six
+are fixed in full; T2 in part (the moment after a detach stays, documented); T3 is
+documented and on the roadmap, not fixed. Two correct this file:
 T3 corrects S6's wording above, and T8 corrects what R8 said of the build's `--out` guard.
 
 | # | Found | Impact | Fix | Evidence |
