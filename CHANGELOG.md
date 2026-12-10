@@ -15,6 +15,10 @@ A withheld file's notice held when the Chromium worker stops (`SECURITY_REVIEW.m
   its own reload. In a probe, 10 rounds of each case in each Chromium build: lost in 40 of
   40 on v0.21.0-draft's code, shown in 40 of 40 with the fix; the file ran in none. Firefox is unchanged: its background page does not
   stop while the browser runs.
+- **The Firefox manifest declares that the extension collects no data**
+  (`browser_specific_settings.gecko.data_collection_permissions`, `none`), which
+  addons.mozilla.org requires of a new add-on since November 2025. It sends nothing to
+  anyone but the enrolled site it is checking. Firefox reads the key from version 140.
 - **Wording.** `SECURITY_REVIEW.md` now marks, where review round 4's items are listed,
   the ones v0.21 closed (S1 to S6).
 - **Test builds** take `holdSwitch`: the message `test:holdReload` holds a withheld file's
