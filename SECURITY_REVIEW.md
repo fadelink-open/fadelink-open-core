@@ -439,6 +439,8 @@ refused. A failed read is never offered this.
   catch damage, not a well-formed edit.
 - *Many large responses at once* are not limited together, only each on its own. A site
   could make the browser hold several at a time (availability). On the roadmap.
+  *(Limited together in v0.21: S6, below; the copies made while checking are not
+  counted, T3.)*
 - *Firefox's deadline starts with the response*, so a server that never answers is not
   given up by the extension: the browser's own wait applies, and the extension holds
   nothing meanwhile.
@@ -451,13 +453,16 @@ refused. A failed read is never offered this.
 - *The notice after a restart* (v0.19, "Found by the new checks, known") can still be
   lost when two reloads overlap; the file is still refused. A load known to be replaced no
   longer takes the notice (R5 below), but whether that closes it is not known: it has not
-  been reproduced on demand, so it stays listed.
+  been reproduced on demand, so it stays listed. *(Closed in v0.21, with counts: S5,
+  below. The losses were the restart's own reload, not two reloads overlapping.)*
 
 **Not covered.** Preloading Chromium starts on its own (address-bar predictions,
 bookmarks, the new-tab page) and another site's page restored from the back/forward cache
 in a tab that was let through are not tested. While Chromium's extension cannot read its
 sites, a service worker the site registered before it was enrolled, if removing it never
 worked, could answer for the site: the block rule does not see what a worker serves.
+*(In v0.21 the browser's own preloading is turned off: S1, below. The other two stay as
+written here.)*
 
 **A first follow-up pass, on these changes**, found eight more points in them,
 four rated high. Each was checked against the code; it also confirmed the unhealthy
@@ -468,10 +473,10 @@ hooks, `--min-witnesses` and the set-aside flow.
 |---|---|---|---|
 | R1 (high) | Firefox: the `workers_remain` refusal sat in the page check, which a page a worker serves from its own cache never reaches | Firefox also tries removing the workers again as a page or frame of the site is requested, and stops the request if they are still there | code review. Whether a request a worker would answer is stopped there is not tested: removal cannot be made to fail in a browser |
 | R2 (high) | A stored log state was checked only as "an object": a `size` of `"0"` would compare as 0, an anchor that anchors nothing | the state must have a whole-number size and a 32-byte root, or be absent; a view's other fields are checked where it is used, and one that fails is read as that anchor alone | unit tests (three malformed states refused, two good ones kept) |
-| R3 (high) | An enrolment whose save failed stayed in memory: enrolled, with no rule added | undone in memory too. A failed save of an undo is recorded; storage then still holds the enrolment, which the next start reads and blocks (enrolled and blocked, never one without the other). The moments between saving an enrolment and adding its rule are left: the enrolment is not complete until then | unit test |
+| R3 (high) | An enrolment whose save failed stayed in memory: enrolled, with no rule added | undone in memory too. A failed save of an undo is recorded; storage then still holds the enrolment, which the next start reads and blocks (enrolled and blocked, never one without the other). The moments between saving an enrolment and adding its rule are left: the enrolment is not complete until then (closed in v0.21: S4, below) | unit test |
 | R4 (high) | Chromium: an allow-rule update that failed left the old, wider rule in place while the extension believed the narrow one, and the same request was then skipped | a failed update removes every allow rule (tabs blocked, not let through) and the next change writes them again; the start removes old allow rules before anything else | code review: the rule update cannot be made to fail on demand |
 | R5 (medium) | The navigation count was taken when the page check began, after the body had been read; the reload notice and the too-large and too-slow paths did not use it | taken as the request starts (Firefox) or the response pauses (Chromium), and checked on every path, refused files included (after the third pass, below); a load known to be replaced leaves a waiting notice for the load that replaced it | unit tests, each written first and seen to fail (a replaced load set "checking"; a file a page had left reloaded the tab) |
-| R6 (medium) | A page restored from the back/forward cache is not checked again, so the popup has no status for it | left: no status is better than one about another page. Firefox, within one site, can still show what it said about the page before (the third pass) | documented (`docs/BROWSERS.md`) |
+| R6 (medium) | A page restored from the back/forward cache is not checked again, so the popup has no status for it | left: no status is better than one about another page. Firefox, within one site, can still show what it said about the page before (the third pass). Closed in v0.21: S2, below | documented (`docs/BROWSERS.md`) |
 | R7 (tooling) | The history scan judged file contents but not old file names or sizes, and each version under one path only | every commit's tree is walked: names, sizes and contents, each version under every path it had | a scratch clone: a deleted `.env`, a deleted file with an address, and a fixture's keys copied to a new path, each found only with `--history` |
 | R8 (tooling) | The `--out` guard took a folder holding the build's three main files and anything else for an earlier build | emptied only if everything in it is a file the build writes, and a file, not a folder of that name (after the third pass) | test |
 
@@ -485,7 +490,8 @@ are now capped at 900, and the fallback also removes any it finds. What it found
 open is left, and documented: in Firefox, a page requested in the moments after a start,
 before the site's workers are removed again; the moments between saving an enrolment and
 adding its rule; and R6 in Firefox. The three browsers passed every check after the second
-pass's fixes and again after the third's.
+pass's fixes and again after the third's. *(All three closed in v0.21: S3, S4 and S2,
+below.)*
 
 ## The items left in v0.20 (fixed in v0.21.0)
 
