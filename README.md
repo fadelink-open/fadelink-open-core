@@ -21,9 +21,13 @@ offline: `npm run lab`, then open the `file://` link it prints.
 > had an independent security review, and no site depends on it yet. It is built with
 > AI-assisted development ([`GOVERNANCE.md`](./GOVERNANCE.md#how-this-is-built)). In
 > Chromium it works through the browser's debugger, which shows a bar while it runs;
-> Safari and the browsers on iOS cannot run it. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser. The
-> licence (MPL-2.0) covers this repository only; the FadeLink product it came from stays
-> proprietary.
+> Safari and the browsers on iOS cannot run it. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser.
+>
+> **Where it comes from.** FadeLink Open Core is part of the FadeLink platform: its
+> verifiable-delivery core, extracted and published for public use. It works on its own,
+> for any site. The licence (MPL-2.0) covers this repository only; the rest of the
+> platform (chat, file transfer, calling and the relay server) stays proprietary
+> ([`GOVERNANCE.md`](./GOVERNANCE.md#relationship-to-the-fadelink-product--the-fork-rule)).
 
 ## Start here
 

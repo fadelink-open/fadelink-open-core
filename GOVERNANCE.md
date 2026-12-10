@@ -21,8 +21,9 @@ project deserves to know, and because an independent review has not yet happened
 on the roadmap). Commits carry a `Co-Authored-By` line for the assistant.
 
 ## Relationship to the FadeLink product — the fork rule
-This open core was extracted from FadeLink's proprietary product and shares its
-transparency/crypto code. **The product is upstream** for that shared code: a change
+This open core is part of the FadeLink platform: its verifiable-delivery core, extracted
+from FadeLink's proprietary product and published for public use. It works on its own
+and shares its transparency/crypto code with the product. **The product is upstream** for that shared code: a change
 to `packages/core/src/waict/*` or the crypto helpers is made in one place and ported
 to the other **by hand, with a note** — nothing syncs them automatically.
 

@@ -41,6 +41,9 @@ its two follow-up passes (`SECURITY_REVIEW.md`, "Preloading, and review round 4"
   extension manifests at 0.20.0.
 - How the code and its reviews were done is stated once, in `GOVERNANCE.md` ("How this is
   built"); the reviews are numbered as rounds.
+- `README.md` and `GOVERNANCE.md` say where the project comes from: it is part of the
+  FadeLink platform, its verifiable-delivery core extracted and published for public use;
+  it works on its own, and the rest of the platform stays proprietary.
 - **`ROADMAP.md` rewritten** around what it takes for others to depend on this: project
   health first (CI that has run, a versioned spec with a compatibility promise, logged
   releases, a second maintainer, an independent review, a neutral home), then adoption
