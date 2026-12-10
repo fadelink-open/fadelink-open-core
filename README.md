@@ -18,9 +18,10 @@ offline: `npm run lab`, then open the `file://` link it prints.
 
 > **Status: early, pre-1.0.** It works end to end and is tested by 561 tests and in real
 > browsers (Firefox, 40 checks; Chromium and Chrome for Testing, 41 each), but it has not
-> had an independent security review, and no site depends on it yet. In Chromium it works
-> through the browser's debugger, which shows a bar while it runs; Safari and the browsers
-> on iOS cannot run it. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser. The
+> had an independent security review, and no site depends on it yet. It is built with
+> AI-assisted development ([`GOVERNANCE.md`](./GOVERNANCE.md#how-this-is-built)). In
+> Chromium it works through the browser's debugger, which shows a bar while it runs;
+> Safari and the browsers on iOS cannot run it. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser. The
 > licence (MPL-2.0) covers this repository only; the FadeLink product it came from stays
 > proprietary.
 
@@ -176,9 +177,9 @@ is Mozilla's own licence and its file-level copyleft fits an open-core model: th
 open files stay open, while a proprietary product may incorporate them as a
 *Larger Work*. The author retains copyright and the right to ship a proprietary
 commercial edition built on this core. Contributions use the DCO today; whether to
-add a CLA later is the maintainer's open choice (see `CONTRIBUTING.md`). Under a
-Mozilla fellowship the open licence is determined *with* Mozilla; MPL-2.0 is the
-proposal.
+add a CLA later is the maintainer's open choice (see `CONTRIBUTING.md`). MPL-2.0 is
+the proposal: under a standards or funding body, the open licence is settled with that
+body.
 
 Trademark note: "FadeLink" names are used here only to identify provenance. This
 project is independent and is **not** affiliated with or endorsed by Mozilla; no

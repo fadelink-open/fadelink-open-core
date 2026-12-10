@@ -68,7 +68,7 @@ familiar, but they are not interoperable as-is.
 WAICT's domain-keyed prefix tree. Converging means either porting the open core's
 PQ + policy work onto a prefix-tree log, or proposing the RFC-6962 substrate to the
 WG as an alternative. Either is a standards conversation, not a patch. Recorded as
-roadmap in `PROTOCOL.md`; **no change this round.**
+roadmap in `PROTOCOL.md` and `ROADMAP.md`; it has not changed.
 
 ## The contribution: post-quantum, which WAICT has nowhere
 
@@ -101,7 +101,7 @@ not as a paper proposal but as running code:
 
 So the profile runs on WAICT's format, next to code that verifies WAICT's own test
 vectors. The remaining move is to offer it to the WG — a draft (ready to file as a
-`waict-wg` issue, posting is the owner's call) is in
+`waict-wg` issue, posting is the maintainer's call) is in
 [`proposals/waict-pq-signature-profile.md`](./proposals/waict-pq-signature-profile.md).
 
 ## Honest caveats

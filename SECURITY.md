@@ -1,12 +1,11 @@
 # Security policy
 
-> **Latest review:** see [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) — an
-> advisor-guided self-review and red team (v0.20.0-draft, 2026-12-10), backed by 561
+> **Latest review:** see [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) — review rounds
+> and a red team by the author, with AI help (v0.20.0-draft, 2026-12-10), backed by 561
 > tests, a real-browser harness (Firefox, 40 checks; Chromium and Chrome for Testing, 41
-> each), fixes from four reviews by another AI model (run by the author; not audits),
-> and an
-> additional local-model (`gemma3:4b`) adversarial pass that produced **0 confirmed
-> findings**. It is **not** an independent third-party cryptographic audit; that remains
+> each), fixes from four review rounds (the last followed by two passes over its fixes),
+> and earlier automated scans (on v0.8's code, not run again since) that produced **0
+> confirmed findings**. How the project is built is in `GOVERNANCE.md`. It is **not** an independent third-party cryptographic audit; that remains
 > on the roadmap.
 
 **Scope.** This policy covers **FadeLink Open Core** (this repository): the

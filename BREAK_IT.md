@@ -79,5 +79,5 @@ with you on the timing of any disclosure.
 
 | Who | What | Fixed in |
 |---|---|---|
-| *Reviews by another AI model, run by the author (2026)* | Frame and worker bypasses, a fail-open witness setting, an unawaited anchor save, crash-unsafe log and witness tools, and more: see `SECURITY_REVIEW.md` | v0.13.0 to v0.15.0 |
+| *Review rounds 1 to 3 (2026)* | Frame and worker bypasses, a fail-open witness setting, an unawaited anchor save, crash-unsafe log and witness tools, and more: see `SECURITY_REVIEW.md` | v0.13.0 to v0.15.0 |
 | *you?* | | |

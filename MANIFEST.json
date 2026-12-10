@@ -347,11 +347,11 @@
     },
     {
       "path": "tests/logCrashSafety.test.ts",
-      "sha256": "f869ad74696bb2e281ccebcd4935f3b0ccc63ae088602148b8e6e93dbd68d13c"
+      "sha256": "b981cd0e5dcf9b9c972219ab15ed2e1e562b88b9a7f64ff60c6d27816e56e4d3"
     },
     {
       "path": "tests/manifestBuilder.test.ts",
-      "sha256": "2096c8b4285d6b16fd80ea53eea1a1e3578ae35805b63c5d96082e05fc2b82cb"
+      "sha256": "d440a89364240d3e2bc12ba82403ed45433007661a10df2dec40caab0a62c5e2"
     },
     {
       "path": "packages/core/src/waict/tiles.ts",
@@ -395,7 +395,7 @@
     },
     {
       "path": "site/lab/template.html",
-      "sha256": "5983da908dfd73594457cca6f3846eee13783320c2b52d7569c81522d3864a8e"
+      "sha256": "ebbd271f1af297ea77e20aecaa81c97b76cb6b7d10e94dc7cd045823e25e51f2"
     },
     {
       "path": "scripts/build-lab.ts",

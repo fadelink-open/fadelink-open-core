@@ -1,24 +1,16 @@
 # Security review — FadeLink Open Core (v0.20.0-draft)
 
-**What this is, and is not.** This is an **advisor-guided self-review by the author**,
-backed by the test batteries below, plus **two local-model adversarial passes** run on
-the author's own machine — Ollama `gemma3:4b` (digest `68ceab7e468a`) and the larger
-**uncensored Qwen3.6-35B-A3B** (abliterated, IQ3_XXS) via `llama.cpp` — and a
-**CodeQL** security-extended analysis. Those passes produced **zero confirmed
-findings** (every lead reproduced-or-refuted by hand; see the triage sections). The v0.18
-red team by the author, with a second AI model reviewing, found eight problems and
-fixed them (*Red team (v0.18)*); it is not an audit either. Four reports by another AI
-model (an AI coding agent the author ran on this repository) are recorded below with what
-was fixed; they are not outside or human reviews either. An
-earlier independent *cloud* AI-reviewer pass was started but **did not complete** (it
-hit the account's 5-hour API limit); this round, per the owner's instruction, **no
-cloud subagent was launched** — the local models stood in for it. None of this is the
-independent third-party cryptographic audit the project still needs (that is the
-fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). Local models and a SAST tool
-are a cheap extra sweep, **not** an audit, and "ran a local red-team" must never become
-"passed a red-team" in the README or LOI. First dated 2026-12-08; updated 2026-12-09
-for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0 and v0.20.0. Against the `waict-wg` drafts at upstream commit `174a2d5` (still the latest
-on 2026-12-09).
+**What this is, and is not.** A review by the author, backed by the test batteries below.
+Like the code, it was done with AI assistance; how is written once, in `GOVERNANCE.md`
+("How this is built"). That covers review rounds 1 to 4 (the fourth followed by two passes
+over its fixes) and the v0.18 red team by the author, with AI help, each recorded below
+with what it found and what was fixed. None of them is a human, outside or independent
+review, and none is an audit: the independent third-party cryptographic audit the project
+still needs is on the roadmap (`ROADMAP.md`). Automated scans of v0.8's code, two local
+language models and CodeQL, found nothing confirmed and have not been run again since.
+Running a scan must never become "passed a red team" anywhere. First dated 2026-12-08;
+updated 2026-12-09 for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0 and v0.20.0. Against
+the `waict-wg` drafts at upstream commit `174a2d5` (still the latest on 2026-12-09).
 
 ## Threat model
 
@@ -53,13 +45,10 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   tree and all commit author/committer fields are the neutral `dev@fadelink.local`
   identity (the personal email appears nowhere); the only pre-publish item is the
   `Claude-Session` trailer on every commit (see Documented gaps).
-- **Two local-model red-team passes**, run on the author's own hardware (no code or
-  prompt left the machine): Ollama `gemma3:4b`, and the uncensored **Qwen3.6-35B-A3B**
-  (IQ3_XXS) served by `llama.cpp` with the streamed-MoE config (`-cmoe`, hot-expert GPU
-  cache, flash-attention, 8-bit KV cache, Qwen3 sampling). One focused bug-finding
-  prompt per security file; the whole file was in context (verified via token counts).
-  See the two triage sections below.
-- **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo: 6 results,
+- **Automated scans of v0.8's code:** two local language models, one bug-finding prompt
+  per security file with the whole file in context: 20 and about 18 leads, none confirmed
+  when checked by hand (see "Automated scans (v0.8)").
+- **CodeQL** `javascript-security-extended` (CLI 2.27.6) over the whole repo, on v0.8's code: 6 results,
   **0 real defects** after triage (see "CodeQL"). 
 - **Real-browser harness** (`npm run test:browser`, v0.13.0; 30 checks since v0.17.0): the
   built extension in headless Firefox 140.7 ESR, repeated runs; one-off negative controls
@@ -97,10 +86,10 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 | 6 | Low | **`parseChainHeadWithProof` could throw a raw `TypeError`** from the strict UTF-8 decoder on junk input. | Wrapped as `ChwpMalformedError`; fuzzing confirms only domain errors escape. |
 | 7 | Gap→closed | **Strict Ed25519 was untested here** though `note.ts` relies on `zip215:false`. | Vendored a 77-vector Wycheproof subset (`vectors/wycheproof-ed25519-strict/`); 8/8 small-order forgeries rejected, every invalid rejected, valids accepted; plus a constructive non-canonical-`S` test. |
 
-## Hardening — v0.8.0 (this round)
+## Hardening — v0.8.0
 
-All three are in agent-owned files (`chainProof.ts`, `waictCosignature.ts`) and are
-backward-compatible; no main-upstream file was touched.
+All three are in `chainProof.ts` and `waictCosignature.ts` and are
+backward-compatible; no file shared with the product was touched.
 
 | # | Kind | Change | Why |
 |---|---|---|---|
@@ -108,10 +97,10 @@ backward-compatible; no main-upstream file was touched.
 | 9 | Hardening | **Exact composite-key length guard.** `verifyWaictCosignatureHybrid` now rejects any witness key that is not exactly `32 + 1952 = 1984` bytes before slicing. | Defense-in-depth. Not attacker-reachable (the key is caller-supplied, and a wrong-length key already failed the keyHash binding), but it makes the sub-slicing provably safe. |
 | 10 | Confirmation | **Cross-protocol replay test.** A real `0xc0` hybrid **note** signature (built via `note.ts`) is rejected by the `0xc6` cosignature verifier. | Confirms the four independent separations (body length, keyHash alg byte, signed message, ML-DSA context) actually hold end-to-end, not just by inspection. |
 
-## Found by review this session (not by the tools)
+## Found by review in the v0.8 round (not by the tools)
 
-Every real defect this session came from the advisor-guided **review**, not from the
-local models or CodeQL (which found 0 each). Recorded here so the story stays honest:
+Every real defect in that round came from **review**, not from the automated scans
+(which found 0). Recorded here so the story stays honest:
 
 | # | Severity | Finding | Fix |
 |---|---|---|---|
@@ -126,14 +115,13 @@ local models or CodeQL (which found 0 each). Recorded here so the story stays ho
 | F3 | Usability | **Key roles were not checked where keys are entered.** A witness key pasted as a log key (or vice versa) was accepted and surfaced later as a confusing refusal (fail-closed). | `parseRoleKey` at enrolment and in the CLIs, naming the likely mix-up; `evaluate()` and the frozen policy vectors are unchanged. (v0.12.0) |
 
 So "no exploitable defect in the verifier/trust path" holds for the open core **after**
-these review fixes. Nothing found this session amounts to code execution or key
+these review fixes. Nothing found in that round amounts to code execution or key
 compromise; the worst (V1/V2) let a malicious server change a page's HTML while it still
 showed "verified". The scanners corroborated but did not find any of these.
 
-## First review by another AI model, of v0.12.0-draft (fixed in v0.13.0)
+## Review round 1, of v0.12.0-draft (fixed in v0.13.0)
 
-A review by another AI model (an AI coding agent the author ran on this repository: not a
-human review, not an outside one, not an audit) listed three release
+Review round 1 (not an audit; see the top of this file) listed three release
 blockers and six findings. Each was checked
 against the code before acting; one blocker was already stale. Nothing found amounts to
 code execution, key compromise or a way past an honest log and its witnesses. The most
@@ -152,9 +140,9 @@ log anchor the extension keeps for a site.
 | A5 | Compatibility | **Unknown top-level manifest fields were rejected**, though WAICT says they MUST be ignored. | Ignored; every WAICT-defined field is validated (32-byte base64url hash lists, `resource_delimiter` a string). Safe because every WAICT field is an allowlist: one this verifier does not act on grants nothing. |
 | A6 | Test gap | **No browser-level tests.** | `npm run test:browser`: the extension in headless Firefox 140.7 ESR over WebDriver BiDi, seven checks (V1, F1, F2, A1, a tampered script, an honest page, and a non-enrolled control). It confirmed F2's premise. |
 
-## Second review by another AI model (fixed in v0.14.0)
+## Review round 2 (fixed in v0.14.0)
 
-A second report by another AI model (again run by the author; not an audit) was written against an older snapshot:
+Review round 2 (again not an audit) was written against an older snapshot:
 several of its items were already fixed by v0.13.0 (listed below, with the evidence). Each
 remaining claim was checked against the code first. B1, B3, B4, B5 and B6 were shown
 failing on the old code before the fix was trusted; B2's await and B7 rest on code review
@@ -190,18 +178,18 @@ CSP would then be the only guard against them.
 
 ## Closing the open items (v0.15.0)
 
-The owner asked for everything still open in the open core to be fixed. Done in v0.15.0:
+Everything still open in the open core was taken up in v0.15.0:
 
 | Item | Before | Now |
 |---|---|---|
 | Log scaling (A4) | every check read the whole log (28.5 MiB at 100k) | a returning verifier reads only new entry bundles (42 KiB at 100k, 10 new); SPEC v0.4-draft §9 item 4, §10b — see *Log scaling* below |
-| Report channel (second AI-model review (b)) | a placeholder | GitHub private vulnerability reporting, switched on at publication (`GOVERNANCE.md` checklist); no address published |
+| Report channel (review round 2 (b)) | a placeholder | GitHub private vulnerability reporting, switched on at publication (`GOVERNANCE.md` checklist); no address published |
 | CI never run | no evidence beyond local runs | `npm run ci:local`: the workflow's steps pass in a clean, digest-pinned container; still never run on GitHub |
 | WASM / `import()` / module workers | "not exhaustively enumerated" | three Firefox checks, each failing with its guard disabled; no product change was needed |
 | One witness | documented as a floor | the options page also warns on every site that needs only one |
 
 **Left as they are, on purpose:** narrowing host permissions (the cost is recorded
-under the second AI-model review); WAICT's `event_handler`/`style_attr`/`inline_url`
+under review round 2); WAICT's `event_handler`/`style_attr`/`inline_url`
 hash categories (they need `'unsafe-hashes'`, which loosens the CSP, and both WAICT's
 hash definition and Firefox 140's support are unconfirmed, while today's behaviour
 fails closed); and the history rewrite, which waits for publication (`GOVERNANCE.md`).
@@ -215,8 +203,8 @@ per-origin map); CI on GitHub; an independent review; external interoperability 
 | Two paths not shown in a browser | the far-behind fallback and the v0.14 anchor upgrade are Firefox checks (26 at v0.16), each failing with its guard removed |
 | A demo for people who will not install an extension | the Tamper Lab (`site/lab`): 16 attacks since v0.17 (13 at v0.16) through the real `evaluate()` and the extension's document/file checks, on a log built at page-build time with fresh hybrid keys; `tests/tamperLab.test.ts` pins every card's verdict. Its page CSP forbids every network request |
 | Showing which signature half failed | `hybridSignatureHalves()`, diagnostic only, tested to agree with `verifyHybrid()` on valid, Ed25519-corrupted, ML-DSA-corrupted and truncated signatures |
-| Ways for others to take part | `BREAK_IT.md` (scope, private reporting, credit, a good-faith promise the owner should confirm), `docs/RUN_A_WITNESS.md`, `docs/PORTING.md`, issue templates, `ROADMAP.md` |
-| Publishing hygiene | `npm run preflight`: home paths, non-placeholder addresses, stray private keys, secret-looking files, unfilled markers, session trailers in history, MANIFEST integrity. Today it blocks on exactly one thing: the session trailers, which wait for the owner's history rewrite |
+| Ways for others to take part | `BREAK_IT.md` (scope, private reporting, credit, a good-faith promise the maintainer should confirm), `docs/RUN_A_WITNESS.md`, `docs/PORTING.md`, issue templates, `ROADMAP.md` |
+| Publishing hygiene | `npm run preflight`: home paths, non-placeholder addresses, stray private keys, secret-looking files, unfilled markers, session trailers in history, MANIFEST integrity. Today it blocks on exactly one thing: the session trailers, which wait for the maintainer's history rewrite |
 
 The Tamper Lab demonstrates decisions, not enforcement: it runs the same decision code as
 the extension, but nothing in a web page can stop another page's scripts. It says so on
@@ -266,8 +254,8 @@ An attack pass over the whole open core: the two §10 implementations against ea
 every parser against hostile input, the CLIs against hostile servers and clients, and the
 extension against paths and workers it had not been tested on. Each finding below came
 with a failing case first and has a regression test now. R7, and the error in R6's
-first fix, were caught by a second AI model reviewing this pass (the project discloses its
-AI help); the rest came from the fuzzers, timings and live runs described here.
+first fix, were caught in review of this pass; the rest came from the fuzzers, timings and
+live runs described here.
 
 | # | Found | Impact | Fix | Evidence |
 |---|---|---|---|---|
@@ -341,7 +329,7 @@ before publishing):
 | On a restart the worker detached every tab, then attached again. An attachment outlives a crashed worker, and a response it held paused at that moment could have reached the page unread | a window, after a crash of the extension, in which a tampered file might have reached a page. Not seen in three runs (the restarted worker read and refused the file first); whether Chromium lets a paused response through on detach was not tested | attachments that outlived the worker are kept, with interception on again; the allow rule goes back only to tabs with interception on | the crash check: the attachment kept, the tampered file read and refused, no trace of it running |
 | The block rule matches enrolled hosts with their subdomains, on any scheme or port, but only tabs navigating to an enrolled origin were attached. A subdomain that is not enrolled was never attached, so it stayed blocked | enrolling `https://example.com` made `https://www.example.com` unreachable in Chromium, in every tab not already attached; no integrity impact | the rule is kept (wider than the enrolled origins, never narrower); a tab navigating to anything it blocks is attached, and what is not of an enrolled origin passes unread. A first fix narrowed the rule to one exact rule per origin instead, and missed the origin written with a user name (`http://u:p@host/`): a tampered page there ran before it was blocked. It was caught in the same check and never released | two new checks in both browsers: a subdomain loads in a new tab as an ordinary site (the old version fails it: "sub.localhost is blocked"); the origin written with a user name is checked, its tampered page blocked with no trace of it running (the narrowed rule fails it) |
 
-The third was raised by the second AI model reviewing this work, together with a flaw in
+The third was raised in review of this work, together with a flaw in
 the first version of the crash check: it read "the script did not run" from the page
 after the extension had reloaded it, which erases any sign. The crash and cache checks
 now look for a request the tampered script would send to another server, and a control
@@ -354,9 +342,9 @@ above. Not tested: an update of the extension (an extension loaded with
 for Testing), prerendering, tabs restored after a browser restart, an attach that fails,
 the bar's cancel button, and branded Chrome, Edge or Brave.
 
-## Third review by another AI model (fixed in v0.19.0)
+## Review round 3 (fixed in v0.19.0)
 
-A third report by another AI model (again run by the author; not an audit), on v0.18.0-draft, listed three issues
+Review round 3 (again not an audit), on v0.18.0-draft, listed three issues
 and a deployment default to change, then what it still found needed for readiness. Each issue was first shown on
 v0.18.0-draft's own code, in Firefox and in Chromium, by the steps the new check runs, in a
 scratch copy that printed what happened (the old adapters given only the test build's
@@ -409,7 +397,7 @@ what the browser checks run with (4 s and 10 s); its read size is. Firefox holdi
 page while it cannot read its sites is a real cost, chosen over letting enrolled sites
 through.
 
-## Preloading, and a fourth review by another AI model (fixed in v0.20.0)
+## Preloading, and review round 4 (fixed in v0.20.0)
 
 **Preloading** was found by the author while widening the Chromium checks, not by the
 review. A page's speculation rules make Chromium prefetch another page in the background,
@@ -420,7 +408,7 @@ without asking the network again: a preloaded page that was not read.
 |---|---|---|---|---|
 | P1 (high) | A `Speculation-Rules` header on a checked page of an enrolled site, or inline rules on another site's page in a tab the extension was attached to (the tab was let through to every enrolled host), made Chromium prefetch a page of the site, unread | following a link showed that page as the server sent it: a changed page ran in Chromium | the header is taken off everything an enrolled site sends (its pages cannot carry inline rules: the verifier's policy refuses them); a tab is let through only to the origin of the page it shows (if the block rule matches it) or nowhere, decided on that page's response before any of it reaches the tab, and again when a navigation commits or fails | two checks in Chromium 144 and Chrome for Testing 156; Firefox runs the same pages and refuses them. On v0.19.0-draft, in Chrome for Testing 156, both changed pages ran: their trace reached the other server, and the server saw both prefetched (`sec-purpose: prefetch`). Not run on v0.19.0-draft in Chromium 144 |
 
-**The fourth report**, by another AI model (run by the author; not an audit), was on
+**Review round 4** (not an audit) was on
 v0.19.0-draft. It found five problems it rated high or medium and a list of smaller ones.
 Each was checked against the code first. Where a browser could show one, a check was
 written and seen to fail before the fix (column Evidence).
@@ -469,7 +457,7 @@ in a tab that was let through are not tested. While Chromium's extension cannot 
 sites, a service worker the site registered before it was enrolled, if removing it never
 worked, could answer for the site: the block rule does not see what a worker serves.
 
-**A second pass by the same model, on these changes**, found eight more points in them,
+**A first follow-up pass, on these changes**, found eight more points in them,
 four rated high. Each was checked against the code; it also confirmed the unhealthy
 refusal (Q1), the allow rules' origin patterns, the read races (Q6), the release build's
 hooks, `--min-witnesses` and the set-aside flow.
@@ -485,7 +473,7 @@ hooks, `--min-witnesses` and the set-aside flow.
 | R7 (tooling) | The history scan judged file contents but not old file names or sizes, and each version under one path only | every commit's tree is walked: names, sizes and contents, each version under every path it had | a scratch clone: a deleted `.env`, a deleted file with an address, and a fixture's keys copied to a new path, each found only with `--history` |
 | R8 (tooling) | The `--out` guard took a folder holding the build's three main files and anything else for an earlier build | emptied only if everything in it is a file the build writes, and a file, not a folder of that name (after the third pass) | test |
 
-**A third pass, on those fixes**, judged R2 and R7 closed and the rest partly closed. Two
+**A second follow-up pass, on those fixes**, judged R2 and R7 closed and the rest partly closed. Two
 more were fixed from it: a file refused for a page the tab has since left no longer marks
 or reloads the tab (R5), and a folder named like a file the build writes stops the build
 (R8). Its one new finding, allow rules left behind after a failed update if their ids
@@ -558,7 +546,7 @@ pass's fixes and again after the third's.
 - **Supply chain — partly closed.** CI actions are **pinned to commit SHAs** with a
   read-only token (v0.11.0) — pinned but **never executed**, because there is still no
   remote. **Every commit** carries a `Claude-Session` trailer; scrubbing it
-  rewrites history and every tag, so it waits for the owner's explicit decision before
+  rewrites history and every tag, so it waits for the maintainer's explicit decision before
   publishing.
 - **Log scaling (A4) — a returning verifier is bounded since v0.15.0; first contact is not.**
   Until v0.14 every page check downloaded the whole `entries` list and re-hashed it: O(N)
@@ -586,7 +574,7 @@ pass's fixes and again after the third's.
   The v0.14 extension fails all three checks. A log that serves no bundles (one written
   before v0.15) answers 404; the extension then reads the whole list, which is §10 itself
   (a fourth Firefox check; without that fallback, every return visit to such a log was
-  refused as `unreachable`, which the advisor's review caught before the tag). A malformed
+  refused as `unreachable`, which review caught before the tag). A malformed
   bundle or a redirect is still refused. Since v0.16, two more Firefox checks: a stored
   v0.14 `{size, root}` anchor upgrades to a view (whole list once, checked against the old
   anchor, then bundles only), and a v0.14 anchor that disagrees with the log is still
@@ -626,73 +614,16 @@ pass's fixes and again after the third's.
   check fails with its guard disabled (`wasm-unsafe-eval` added; hash mismatches let
   through; the other-origin cancel and the worker policy header removed).
 
-## Local-model red-team pass (Ollama `gemma3:4b`)
+## Automated scans (v0.8)
 
-Run on the author's own machine (`http://localhost:11434`), model digest
-`68ceab7e468a`, `temperature 0`, `seed 42`, `num_ctx 16384`, `stream:false`. One
-focused bug-finding prompt per attack class per file; `prompt_eval_count` confirmed the
-**whole file** was in context each time (no silent truncation). Raw transcripts are kept
-in the author's scratchpad.
-
-| File | Attack class | prompt_eval | Raw leads | Confirmed |
-|---|---|---|---|---|
-| `chainProof.ts` | parsing / malleability / trailing bytes | 4264 | 7 | **0** |
-| `chainProof.ts` | verify ordering / trust policy | 4532 | 5 | **0** |
-| `mpt.ts` | proof parsing / malleability | 2507 | 4 | **0** |
-| `waictCosignature.ts` | domain separation / length | 3178 | 4 | **0** |
-
-**Result: 20 leads, 0 confirmed.** Each was reproduced-or-refuted by hand. The failure
-modes were characteristic of a 3.9 B model: most leads flagged a **correct fail-closed
-rejection** as a "bug" (e.g. "an out-of-range `inc_proof` length throws" — that is the
-intended refusal); several misread deterministic design (the total-order byte sort in
-`assetHostsHash`, the intentional segment reversal in `proveInclusion` that passes
-WAICT's 36 inclusion KATs); one **hallucinated line numbers** (333, 253–273) that do not
-exist in a 191-line file; and one claimed a bare `0x06` line "will return the timestamp"
-under a hybrid key, which the no-downgrade test directly disproves. Two leads usefully
-**corroborated** this round's work rather than finding anything new: the same-size/
-different-root equivocation scenario (now detected, finding #8) and the composite-key
-length guard (now added, finding #9 — the model itself labelled it "a defensive check,
-not a vulnerability"). The model's one legitimate observation — that `domainKey` does no
-case/IDNA normalization — is a **documented** fail-closed interop caveat, not a verifier
-bug. Net: the local pass raised confidence but found no defect; it is not a substitute
-for an independent human audit.
-
-### Second pass — uncensored Qwen3.6-35B-A3B (IQ3_XXS)
-
-The owner asked to re-run with the larger local model. A first attempt used a naive
-config (whole-layer GPU offload, no chat-template, default reasoning) and produced
-**truncated, self-contradicting** output — all three completions hit the token cap; it
-was discarded, not triaged. The pass reported here used the launcher's measured-optimal
-**streamed-MoE** config — experts on CPU, a 1.1 GiB hot-expert cache on the 4 GB GPU,
-flash-attention, 8-bit KV cache, `--temp 0.6 --top-p 0.95 --top-k 20` — with `/no_think`
-and a strict "list only" instruction, the whole file in context, and the **raw JSON
-saved and checked**: `reasoning_content` was empty on all three (so the text is the
-model's actual answer, not stray chain-of-thought).
-
-| File | finish | Concrete leads | Confirmed |
-|---|---|---|---|
-| `chainProof.ts` | stop (953 tok) | 10 | **0** |
-| `waictCosignature.ts` | length (2000 tok) | 5, then a repetition loop | **0** |
-| `mpt.ts` | stop (288 tok) | 3 | **0** |
-
-**~18 concrete leads, 0 confirmed.** With the right config the leads were well-formed
-and checkable, and every one was refuted by reading the code. Representative:
-- *"`seenKeys` double-counts a witness"* — false; the loop is per-witness, `break`s on
-  the first valid signature, and the set is keyed by `pub`.
-- *"the DataView uses a fixed offset, wrong for a subarray"* — false; it uses
-  `bytes.byteOffset`.
-- *"a truncated ML-DSA / Ed25519 signature is accepted"* — cannot happen; the body
-  length is checked `=== HYBRID_BODY_LEN`/`ED_BODY_LEN` **exactly** before slicing, and
-  `verifyEd25519` re-checks `len === 64`.
-- *"the MPT proof isn't bound to the key's path"* — the leaf is `H(key‖value)` and the
-  recomputed root must equal the committed root, so a mismatched `r`-sequence needs a
-  SHA-256 collision (what WAICT's 5 adversarial MPT KATs test).
-
-Honest characterisation: at IQ3_XXS (≈3-bit) the model is **capable of clean, specific
-output** (the `chainProof` list) but **unstable** — the `waictCosignature` run
-degenerated into a repetition loop ("Hybrid Body Confidentiality / Availability /
-Scalability …") after five real leads. It surfaced no defect; it is corroboration, not
-an audit.
+On v0.8's code, two local language models were each given one bug-finding prompt per
+attack class for each security file (`chainProof.ts`, `mpt.ts`, `waictCosignature.ts`),
+with the whole file in context, on the author's machine. They raised 20 and about 18 leads; each was
+checked against the code, and none held: most flagged a correct fail-closed refusal as a
+bug, misread deliberate design, or cited lines that do not exist. Two corroborated
+findings already made by review in that round (equivocation, #8; the composite-key length
+guard, #9). A scan like this is a cheap extra sweep, not an audit, and it has not been run
+on later versions.
 
 ## CodeQL (javascript-security-extended, CLI 2.27.6)
 
@@ -706,20 +637,14 @@ defect in the verifier or its trust path**:
 | `js/path-injection` | `tests/waictEndToEnd.test.ts:99` | **Test-only** — the e2e harness builds a throwaway server directory from test-controlled data; not a library code path. |
 | `js/file-system-race` ×4 | `scripts/waict-{manifest,log,witness}.ts` | **Operator CLIs** — offline release-authoring tools that run on the operator's own files; a TOCTOU there is not attacker-facing under the threat model (attacker = malicious server → browser). Informational hardening only. |
 
-So the SAST pass agrees with the test batteries and both local models: no exploitable
+So the SAST pass agrees with the test batteries and the scans above: no exploitable
 defect in the security-critical path. (The four CLI TOCTOU notes are candidate
 defensive hardening, not vulnerabilities.)
 
-### On "GitHub / Cloudflare / cybersecurity red-team skills"
+### Tools and scope (v0.8)
 
-Searched for an official downloadable one that fits a client-side hash-and-signature
-verifier. **There is no single official Cloudflare/GitHub checklist** that combines
-repo review + cryptography + JavaScript static analysis. What the public secure-code-
-review checklists (Endor Labs, Snyk, GitGuardian, HackTheBox) actually recommend is a
-toolchain and a scope, both of which were applied here:
-
-- **Tools.** `semgrep` + `CodeQL` in CI, plus secrets scanning. All were run this
-  round: `semgrep` (`p/javascript` + `p/secrets`) 0, `npm audit --omit=dev` 0, and the
+- **Tools.** `semgrep` and `CodeQL` are set up in CI (which has not run yet), plus secrets
+  scanning. All were run by hand in the v0.8 round: `semgrep` (`p/javascript` + `p/secrets`) 0, `npm audit --omit=dev` 0, and the
   CodeQL `security-extended` suite 6 results → **0 real defects** after triage (above).
 - **Scope, applied by hand to this verifier:** cryptographic operations (strict
   Ed25519 `zip215:false`; hybrid both-must-verify + no-downgrade; `0xc0`/`0xc6` domain
@@ -729,19 +654,5 @@ toolchain and a scope, both of which were applied here:
   verify-before-act ordering (tombstone and equivocation only post-verification); and
   secrets (none in tree; authorship neutral). No gap was found by this pass.
 
-No third-party "red-team" repositories were cloned or executed: running an unaudited
-repo's scripts is itself a supply-chain risk, and nothing in the public checklists
-required it. (Cloudflare has recently published an AI *security-audit skill* — a
-six-phase adversarial code review; it is not installed in this session, but its method
-— adversarial review followed by independent verification — is what the advisor-guided
-pass above did by hand.)
-
-## Independent AI reviewer (not re-run this round)
-
-An earlier cloud reviewer was started over the same files but **terminated early** on the
-account's 5-hour API limit before producing a report; its transcript is unreviewed and was
-**not** acted on. The two leads named in its final status line — lenient base64, and
-external-script enforcement — were each checked by hand above and did not hold. **This
-round the owner instructed that no cloud subagent be launched**, so it was not resumed;
-the local `gemma3:4b` pass above stood in for it. A genuinely independent review remains
-available on demand via `/code-review ultra` from a session rooted in this repo.
+No third-party "red-team" repositories were cloned or run: running an unaudited
+repository's scripts is itself a supply-chain risk.

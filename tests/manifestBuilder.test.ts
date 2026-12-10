@@ -1,7 +1,7 @@
 /**
  * scripts/waict-manifest.ts — what it agrees to list, and what --reproducible requires.
  *
- * A review by another AI model: the builder followed directory symlinks without checking the resolved
+ * Found in review: the builder followed directory symlinks without checking the resolved
  * files stay inside the source directory (unintended files; a symlink cycle recursed),
  * and --reproducible only set a flag.
  */

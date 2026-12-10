@@ -5,9 +5,8 @@ loosely follows Keep a Changelog. There is no public remote yet, so dates are om
 entries track the local tag trail.
 
 ## v0.20.0-draft
-Preloading in Chromium, and fixes from a fourth review by another AI model (run by the
-author; not an audit), of v0.19.0-draft (`SECURITY_REVIEW.md`, "Fourth review by another
-AI model").
+Preloading in Chromium, and fixes from review round 4 (not an audit) of v0.19.0-draft and
+its two follow-up passes (`SECURITY_REVIEW.md`, "Preloading, and review round 4").
 - **Preloading (Chromium).** A page's speculation rules could have Chromium prefetch a
   changed page of an enrolled site outside the debugger, and a link then showed it without
   it being read. The `Speculation-Rules` header is now taken off what an enrolled site
@@ -40,12 +39,12 @@ AI model").
   preflight` (its history check) also walks every commit's files: their names, sizes and
   contents, each version under every path it had; `scripts/verify-release.ts --min-witnesses`; both
   extension manifests at 0.20.0.
-- The three earlier reviews are now described as what they were: reviews by another AI
-  model, run by the author.
+- How the code and its reviews were done is stated once, in `GOVERNANCE.md` ("How this is
+  built"); the reviews are numbered as rounds.
 
 ## v0.19.0-draft
-Fixes from a third review by another AI model (run by the author; not an audit), of
-v0.18.0-draft (`SECURITY_REVIEW.md`, "Third review by another AI model"). Each of its four issues was first shown on v0.18.0-draft's code and is now
+Fixes from review round 3 (not an audit), of v0.18.0-draft (`SECURITY_REVIEW.md`,
+"Review round 3"). Each of its four issues was first shown on v0.18.0-draft's code and is now
 checked in Firefox and Chromium.
 - **Unreadable saved sites no longer turn checking off.** If the extension cannot read its
   enrolled sites at start, it judges nothing, saves nothing and enrols nothing (before, it
@@ -216,7 +215,7 @@ Ready to launch: a demo anyone can run, and ways for others to take part.
   its guard removed.
 
 ## v0.15.0-draft
-Closes what was still open in the open core after the second review by another AI model.
+Closes what was still open in the open core after review round 2.
 - **Log scaling (A4): a returning verifier reads only what is new.** The extension
   remembers a view (the tree's Merkle frontier, O(log N) hashes, plus its own site's
   leaves) and reads only the entry bundles appended since, in the C2SP tlog-tiles
@@ -241,7 +240,7 @@ Closes what was still open in the open core after the second review by another A
 - **Tests 377 → 407.**
 
 ## v0.14.0-draft
-Fixes from a second review by another AI model, run by the author (B1–B7 in SECURITY_REVIEW). B1, B3, B4, B5 and B6 were
+Fixes from review round 2 (B1–B7 in SECURITY_REVIEW). B1, B3, B4, B5 and B6 were
 shown failing on the old code first; B2's await and B7 rest on code review (B7 also on a
 Firefox probe). Several of its items were already fixed by v0.13.0 and are recorded as
 such. None allows code execution or key compromise.
@@ -271,7 +270,7 @@ such. None allows code execution or key compromise.
 - **Tests 355 → 377**; browser checks 7 → 15.
 
 ## v0.13.0-draft
-Fixes from a review of v0.12.0-draft by another AI model, run by the author; each claim was checked against the code
+Fixes from review round 1, of v0.12.0-draft; each claim was checked against the code
 first. None allows code execution or key compromise. Recorded in SECURITY_REVIEW as
 A1–A6 and (a)–(c).
 - **A2 (Medium, the most serious) — one log check at a time per origin.** Two
@@ -297,12 +296,12 @@ A1–A6 and (a)–(c).
   it is sent. A negative control (that cancel disabled) lets the worker register and the
   check fail, so the header path is what blocks it.
 - **A4 (design limit) — measured.** `scripts/bench-evaluate.ts`: 100k log entries =
-  28.5 MiB and ~1.6–1.9 s per check. Redesign options are recorded for the owner; no
+  28.5 MiB and ~1.6–1.9 s per check. Redesign options are recorded for the maintainer; no
   protocol change.
 - **(c) — what the log proves about a build.** Docs and CLI messages now say the leaf's
   `commit` and the stamp's `reproducible` are the builder's claims. Wording only.
 - (a) stale hashes: already false (`check-sync` 79/79). (b) a private vulnerability-report
-  channel: **still open — the owner's decision.**
+  channel: **still open — the maintainer's decision.**
 - Stale counts corrected in README and SECURITY_REVIEW. **Tests 341 → 355**, plus 7
   browser checks.
 
@@ -366,7 +365,7 @@ execution or key compromise.
 - **Tests 308 → 332.**
 
 ## v0.10.1-draft
-- **Mixed-enrollment witness counting — fixed on BOTH trust paths (advisor review).**
+- **Mixed-enrollment witness counting — fixed on BOTH trust paths (found in review).**
   No-downgrade had only been enforced for a hybrid-*only* enrollment. A witness enrolled
   as both classical and hybrid could be **downgraded** (a forged classical line counts)
   or **double-counted** (its two keys count twice toward `minWitnesses`); the greedy count
@@ -425,18 +424,15 @@ execution or key compromise.
     `0x06`/`0xc6` cosignature vectors. Filed **Q11** requesting official vectors and
     offering these. Honest framing: consistency evidence, not cross-implementation interop.
   - Not fixable in scope and left documented: independent third-party audit (roadmap);
-    the own-log `0x04` witness cosignatures (closing it needs main-upstream crypto);
+    the own-log `0x04` witness cosignatures (closing it needed crypto shared with the product; done in v0.10.0);
     no live WAICT service.
 - **Tests 286 → 289** (independent cosignature-vector checks). check-sync 63 → 67 files.
 
 ## v0.8.0-draft
-- **Second red-team round — equivocation detection + hardening.** Advisor-guided, plus
-  an adversarial pass by a **local model** (Ollama `gemma3:4b`) run on the author's own
-  machine in place of a cloud subagent. The local-model pass produced **20 leads, 0
-  confirmed** (each reproduced-or-refuted by hand — several flagged correct fail-closed
-  rejections as "bugs", and one hallucinated line numbers). All code changes below came
-  from the hand/advisor review and live only in agent-owned files (`chainProof.ts`,
-  `waictCosignature.ts`); no main-upstream file was touched.
+- **Second red-team round, by the author, with AI help — equivocation detection +
+  hardening.** An automated scan by a local language model produced **20 leads, 0
+  confirmed** (each checked by hand). All code changes below came from review and touch
+  only `chainProof.ts` and `waictCosignature.ts`.
   - **Equivocation now detected (same-`N` gap from v0.7.0 closed).**
     `ChwpPolicy.lastAccepted` now carries `{tdomain, treeSize, root?}`; a
     **fully-verified** head **from that same log** at an already-accepted `treeSize`
@@ -452,17 +448,12 @@ execution or key compromise.
     the `0xc6` cosignature verifier (four independent separations confirmed end-to-end).
 - **Supply-chain sweep:** `npm audit --omit=dev` 0 vulnerabilities; `semgrep`
   (`p/javascript` + `p/secrets`) 0 findings; commit authorship is the neutral
-  `dev@fadelink.local` (no personal email in tree or history). Searched for an official
-  GitHub/Cloudflare security "skill": none applies beyond this toolchain (CodeQL not run
-  — uninstalled, no remote; available on request).
-- **Tests 279 → 286.** See `SECURITY_REVIEW.md` for the full round, the local-model
-  triage table and the model digest.
+  `dev@fadelink.local` (no personal email in tree or history).
+- **Tests 279 → 286.** See `SECURITY_REVIEW.md` for the full round.
 
 ## v0.7.0-draft
-- **Red-team hardening + a security review.** An advisor-guided self-review found and
-  fixed real bugs in the v0.6.0 `chainProof.ts` verifier (an independent AI-reviewer
-  pass was started in parallel but did not complete — it hit the account's 5-hour API
-  limit; its two leads were checked by hand and did not hold):
+- **Red-team hardening + a security review**, by the author, with AI help. It found and
+  fixed real bugs in the v0.6.0 `chainProof.ts` verifier:
   - **CRITICAL — tombstone kill switch:** `verifyChainHeadWithProof` returned
     `tombstone` *before* inclusion/cosignature checks, so a forged all-zero CHWP
     disabled WAICT for a target. Now honoured **only after** inclusion + cosignatures
@@ -511,7 +502,7 @@ execution or key compromise.
   Needs no published repo to file.
 - **Reading of an in-flux spec** stated honestly: the WAICT proofs draft is internally
   inconsistent; `chainProof.ts` implements the self-consistent reading, labelled. No
-  upstream KATs for CHWP. MANIFEST regenerated. Full clone-verify green. Main untouched.
+  upstream KATs for CHWP. MANIFEST regenerated. Full clone-verify green.
 
 ## v0.5.0-draft
 - **Implements WAICT's MPT primitive + cosignature format, with the post-quantum
@@ -532,7 +523,7 @@ execution or key compromise.
   under `packages/`, `tests/`, `scripts/`, `extensions/`, `vectors/` must be listed, so
   new code can't ship unprotected. MANIFEST regenerated to 52 files.
 - Docs updated (`WAICT_ALIGNMENT.md`, `PROTOCOL.md`, `SPEC.md` §12, the proposal) to
-  cite the runnable interop. 169/169, typecheck clean, check-sync 52/52. Main untouched.
+  cite the runnable interop. 169/169, typecheck clean, check-sync 52/52.
 
 ## v0.4.1-draft
 - **WAICT alignment, verified against the real `waict-wg` drafts** (read 2026-12-08).
@@ -544,7 +535,7 @@ execution or key compromise.
   `waict-cosignature`); and **WAICT names no post-quantum algorithm anywhere**, which
   is this project's one genuine extension.
 - **Post-quantum profile proposal** for the WAICT WG drafted as
-  `proposals/waict-pq-signature-profile.md` (ready to file; posting is the owner's call).
+  `proposals/waict-pq-signature-profile.md` (ready to file; posting is the maintainer's call).
 - **Honesty fix in `PROTOCOL.md`**: replaced "a reference implementation of WAICT"
   with the exact scope above. No wire-format, code, or vector changes this round
   (89/89 unchanged).

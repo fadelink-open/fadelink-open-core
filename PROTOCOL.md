@@ -30,7 +30,7 @@ uses a `0x06` `waict-cosignature` over a prefix-tree root. A term-by-term map �
 same / differs / extends, against the real `waict-wg` drafts — is in
 [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
 
-## WAICT interop (this version)
+## WAICT interop (since v0.5)
 
 Two additive modules implement WAICT's MPT **primitive** and its cosignature format,
 alongside the open core's RFC-6962 log — so the post-quantum profile is runnable on
@@ -149,8 +149,8 @@ What was verified, and what any conformance claim should say:
   verify; the regression test catches exactly this. **The pin is load-bearing:**
   run unpinned on 0.2.1, this code would mint keys fine and emit
   *self-consistent but non-standard* (double-wrapped) signatures that only the
-  cross-version fixture detects — which is why the product's `^0.2.0` range should
-  be pinned exact too.
+  cross-version fixture detects — which is why any code built on this core should pin
+  it exactly too.
 - **Roadmap.** Migrating to a newer `@noble` native context interface (so the pin
   can float again) MUST regenerate the fixture and re-run the ACVP sigVer KAT, and
   — because it touches the shared core — is coordinated with the upstream product,
@@ -159,15 +159,14 @@ What was verified, and what any conformance claim should say:
 **Operational consequence:** whichever version is pinned when a **production** log
 key is first minted fixes that log's key identity permanently (a key is stored as
 a 32-byte master seed and re-derived on load). Pin before minting; never bump the
-ML-DSA library under a live log without a re-key plan. The upstream product should
-pin exactly too (its `^0.2.0` range is the same latent hazard).
+ML-DSA library under a live log without a re-key plan.
 
 ## Conformance roadmap — from reference implementation toward protocol
 
 Each item is a concrete rung. "Done" means in this repo; the rest are the work a
-standardisation effort (e.g. a fellowship) would carry out in the open.
+standardisation effort would carry out in the open.
 
-1. **Configurable, cross-origin-safe log path — DONE (this version).** The verifier
+1. **Configurable, cross-origin-safe log path — DONE (v0.1).** The verifier
    no longer hard-codes a vendor path: the location is per-site configurable
    (`SiteProfile.logPath`), origin-relative, and cross-origin-guarded so it can
    never point the verifier at a *different* origin than the one it vouches for
@@ -191,7 +190,7 @@ standardisation effort (e.g. a fellowship) would carry out in the open.
    The concrete contribution is a hybrid-signature *profile* for WAICT's
    `signed_prefix_root` and `waict-cosignature`. A ready-to-file draft is in
    [`proposals/waict-pq-signature-profile.md`](./proposals/waict-pq-signature-profile.md)
-   (filing is the owner's call). Request a C2SP codepoint for the composite; take
+   (filing is the maintainer's call). Request a C2SP codepoint for the composite; take
    the header/verifier behaviour to the WAICT WG (W3C); and reconcile the
    transparency substrate (this project's RFC-6962 log vs WAICT's Merkle Patricia
    prefix tree) — all mapped in [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).

@@ -62,7 +62,7 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   page's files, whatever their bytes; a page that loads one in that moment shows as
   blocked until it is loaded again. If that refusal and the restart's own reload of the
   tab overlap, the notice can be lost: the file is still refused and never runs, but the
-  reloaded page does not say so (`SECURITY_REVIEW.md`, "Third review by another AI model"). Tested by stopping the worker while a checked page is
+  reloaded page does not say so (`SECURITY_REVIEW.md`, "Review round 3"). Tested by stopping the worker while a checked page is
   open and having the page load a tampered script at once: the script is read and refused
   and never runs, and the attachment is kept. An update is not tested: an extension loaded
   with `--load-extension` does not come back from `chrome.runtime.reload()` in headless

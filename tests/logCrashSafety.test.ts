@@ -1,5 +1,5 @@
 /**
- * The log and witness CLIs under concurrency and crashes (a review by another AI model: no lock, two
+ * The log and witness CLIs under concurrency and crashes (found in review: no lock, two
  * separate non-atomic writes, witness state saved AFTER publishing).
  *
  * Runs the real CLIs as separate processes. Crashes are simulated with the test-only

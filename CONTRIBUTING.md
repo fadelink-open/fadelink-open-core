@@ -45,8 +45,8 @@ not yet decided** — this project uses DCO today.
 Two honest limits either way: a version already **published** under MPL stays MPL,
 and so do **others' accepted contributions**. What stays flexible is building a
 proprietary product on top and re-licensing *future* versions of the maintainer's
-own code. (MPL is also only this project's **proposed** licence; under a Mozilla
-fellowship the open licence is determined *with* Mozilla.)
+own code. (MPL is also only this project's **proposed** licence; under a standards or
+funding body, the open licence is settled with that body.)
 
 ## What belongs here
 

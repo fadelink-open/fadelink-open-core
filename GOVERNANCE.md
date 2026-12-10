@@ -8,13 +8,17 @@ than dressed up.
 One maintainer (the FadeLink author) reviews and merges changes and cuts the
 `v0.x-draft` tags. Contributions are welcome under the DCO — see `CONTRIBUTING.md`.
 
-## How the code was built
-The code was written with heavy **AI-coding-assistant** help, under the maintainer's
-architecture, direction and review. The cryptographic design choices — the
-no-fallback composite signature, FIPS 204 conformance, the no-downgrade trust rule —
-are the maintainer's to defend. This is disclosed because anyone deciding whether to
-depend on the project deserves to know, and because an independent review has not yet
-happened (it is on the roadmap).
+## How this is built
+**AI-assisted development.** The code, its tests and its documentation were written with
+heavy help from AI coding assistants, under the maintainer's architecture, direction and
+review. The security work was done the same way: the review rounds and the red team in
+`SECURITY_REVIEW.md` were run by the maintainer with AI tools, including a coding agent
+from a second vendor used as a reviewer. None was a human, outside or independent review,
+and none was an audit. The cryptographic design choices (the no-fallback composite
+signature, FIPS 204 conformance, the no-downgrade trust rule) are the maintainer's to
+defend. This is stated here once, because anyone deciding whether to depend on the
+project deserves to know, and because an independent review has not yet happened (it is
+on the roadmap). Commits carry a `Co-Authored-By` line for the assistant.
 
 ## Relationship to the FadeLink product — the fork rule
 This open core was extracted from FadeLink's proprietary product and shares its
