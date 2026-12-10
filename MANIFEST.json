@@ -11,7 +11,7 @@
   "files": [
     {
       "path": "extensions/fadelink-verify/build.mjs",
-      "sha256": "e95cc7c3a8e1b94b28e489d7af6db4522494ca2b56602927485c0a97641a56dd"
+      "sha256": "511f9289b6f663df19e3a31d3e8c2fbca499f1c436cc7822e299bc43c90010e0"
     },
     {
       "path": "extensions/fadelink-verify/icon.svg",
@@ -19,11 +19,11 @@
     },
     {
       "path": "extensions/fadelink-verify/manifest.json",
-      "sha256": "6aefd027954abc0eaaee950ebb3debb140533573e1019dfaeaa2473dfff742f7"
+      "sha256": "9ff9761ffa5b36727ef04fd759901a335301ffa56ca7c42144703499b4ac94ae"
     },
     {
       "path": "extensions/fadelink-verify/options.html",
-      "sha256": "97cbe8cf0e52baeaf28c0d01f858c123dca540f5d2386c338ad37660859d2bd8"
+      "sha256": "06700530effbadec5d9db2aee73f7a08faaf31215afcae09a6a87ac7d0059f25"
     },
     {
       "path": "extensions/fadelink-verify/popup.html",
@@ -31,11 +31,11 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "93766d4c0d8e6ff94eef5e92591eefca1514f6e34d5d47cc0c1373e84517c986"
+      "sha256": "b8d5f4529375751e8c93d5264fca07758c505b7fcced26dfeefea32a6ddae87a"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
-      "sha256": "18970d2ef28734cff93bbfd3aff0c6999071c8adbbbb02893c4e997708faaba2"
+      "sha256": "be536671796213f62bd2ea287e75ad10a489071e2a0830c1243a1b4c54ac8e8b"
     },
     {
       "path": "extensions/fadelink-verify/src/popup.ts",
@@ -43,7 +43,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/sites.ts",
-      "sha256": "9a6a4d4e91ec4a32e8ac232097f676dbb381a913e1c04f81917482389d77aaf0"
+      "sha256": "1f987092abe9c5c12f66b5f399cc66c05a0842fdff4b73f3e3862de225c04b60"
     },
     {
       "path": "extensions/fadelink-verify/style.css",
@@ -139,7 +139,7 @@
     },
     {
       "path": "scripts/verify-release.ts",
-      "sha256": "ab19cdf3bf2bcb0808754e7a9e37df4198bd577b9836461d7852536876b174aa"
+      "sha256": "9624a84f6867aaba79454e8afb32d83a004c4afeca3d103259b52e5487c7e3a1"
     },
     {
       "path": "scripts/waict-log.ts",
@@ -347,11 +347,11 @@
     },
     {
       "path": "tests/logCrashSafety.test.ts",
-      "sha256": "0f17908ac8594ee5272090c8db7b75d6069f722d1dd5b4f5299d6e7a9e3b48c7"
+      "sha256": "f869ad74696bb2e281ccebcd4935f3b0ccc63ae088602148b8e6e93dbd68d13c"
     },
     {
       "path": "tests/manifestBuilder.test.ts",
-      "sha256": "6a491ebc7bab2c08d0af7d0453689911f1a7bece7aaaab84188f111cecc80176"
+      "sha256": "2096c8b4285d6b16fd80ea53eea1a1e3578ae35805b63c5d96082e05fc2b82cb"
     },
     {
       "path": "packages/core/src/waict/tiles.ts",
@@ -407,7 +407,7 @@
     },
     {
       "path": "scripts/publish-preflight.mjs",
-      "sha256": "b4ef06dd8e566b0ba245bc5583cd975e19e8b687ff684cd0afc92ef16c2650d0"
+      "sha256": "4e83565b71f14db676a332b7a50d31b21a14565dd839edf4d57f278595857699"
     },
     {
       "path": "tests/withdrawal.test.ts",
@@ -471,19 +471,19 @@
     },
     {
       "path": "extensions/fadelink-verify/src/engine.ts",
-      "sha256": "ca190cdad8302d16627212f05104c7939a66bbe4d20859e230f6b0acad5401ec"
+      "sha256": "e440665e0d747f1f54f8b1f690ce0a26ccd4cf6f238aa3fb617c6d3ffe1d4448"
     },
     {
       "path": "extensions/fadelink-verify/manifest.chromium.json",
-      "sha256": "ba5c11eb8b35b227486c6aca4129a08ab2f6c602e90819c3303181a3734401a1"
+      "sha256": "a03ae8086166dc9b96072905eee9e31de5f3d61930e705ba21d8df61944f270b"
     },
     {
       "path": "extensions/fadelink-verify/src/chromium.ts",
-      "sha256": "b4331acd1ff0ab96a113f603d654fdddb33f75b4b7d8cff08a458ecdcddcbad2"
+      "sha256": "6169d131518cf9a9144f2ca5b3fe388516569c3f121117307a291d522a66eb73"
     },
     {
       "path": "tests/browser/extension.ts",
-      "sha256": "62f434cae3c65a69bf9e55c3bba74a3a21319d51e1abc6635b0b4b5d6729f584"
+      "sha256": "d78c4b8a54ba906f25196b5da69c41e0b0be2ac48b3ca97bb2955a4c38bacfea"
     },
     {
       "path": "extensions/fadelink-verify/src/enrolForm.ts",
@@ -491,11 +491,19 @@
     },
     {
       "path": "extensions/fadelink-verify/src/testHooks.ts",
-      "sha256": "1a62394eaf9c4a2eb791ad8218493e29f110861d928dc055c85706f4e515bb47"
+      "sha256": "2637d956b29261716810877037718d272f5076a848a23d6c9ca67f3ccdffd705"
     },
     {
       "path": "tests/verifyEngine.test.ts",
-      "sha256": "6322b515604c08a25319d1a84bec8c0f12bdb1aeb7826809bed98bcd114767c2"
+      "sha256": "96c4de32b9f18d8d6368ff67a52c1f6046586625204e97399ea58558bea4a38d"
+    },
+    {
+      "path": "extensions/fadelink-verify/src/testHooks.release.ts",
+      "sha256": "62f20ee86d1ed9fb6fc069839e5f483c42a5df47f98b5b7c6ac0b870604c8ec4"
+    },
+    {
+      "path": "tests/extensionBuild.test.ts",
+      "sha256": "c9a064a26f52ec7f7dd7eb4ef8aa19139236efe271d12b1d1375dcd5fba5961c"
     }
   ]
 }

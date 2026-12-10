@@ -7,11 +7,24 @@ const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as
 
 /** The sites could not be read from storage: say so first, with a way to try again. */
 async function renderHealth(): Promise<void> {
-  const h = (await browser.runtime.sendMessage({ type: 'health' })) as { ok: boolean; error?: string; since?: string };
+  const h = (await browser.runtime.sendMessage({ type: 'health' })) as { ok: boolean; error?: string; since?: string; damaged?: boolean };
   el('health').hidden = h.ok;
+  el('damaged').hidden = h.ok || !h.damaged;
   if (!h.ok)
     el('healthText').textContent = `FadeLink Verify could not read its saved sites (${h.error}), so it cannot tell which sites to check, and holds pages back until it can. It tries again every 30 seconds. Nothing can be added or removed until then.`;
 }
+
+el('setAside').onclick = async () => {
+  if (!confirm("Set the damaged saved sites aside? They are kept under a key of their own, and every site you added must be added again. What this browser saw of each site's log goes with them: the first visit to each starts afresh, and would not notice an older log shown to it then.")) return;
+  try {
+    const r = (await browser.runtime.sendMessage({ type: 'setAside', confirmed: true })) as { ok: boolean; key: string };
+    el('msg').textContent = r.ok ? `Set aside (kept as "${r.key}"). Add your sites again.` : `Set aside (kept as "${r.key}"), but the sites still cannot be read.`;
+  } catch (err) {
+    el('msg').textContent = `Not set aside: ${(err as Error).message}`;
+  }
+  await renderHealth();
+  await render();
+};
 
 el('retry').onclick = async () => {
   await browser.runtime.sendMessage({ type: 'retry' });

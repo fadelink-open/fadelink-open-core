@@ -4,9 +4,48 @@ All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Fo
 loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
 entries track the local tag trail.
 
+## v0.20.0-draft
+Preloading in Chromium, and fixes from a fourth review by another AI model (run by the
+author; not an audit), of v0.19.0-draft (`SECURITY_REVIEW.md`, "Fourth review by another
+AI model").
+- **Preloading (Chromium).** A page's speculation rules could have Chromium prefetch a
+  changed page of an enrolled site outside the debugger, and a link then showed it without
+  it being read. The `Speculation-Rules` header is now taken off what an enrolled site
+  sends, and a tab is let through only to the origin of the page it shows, decided on that
+  page's response before any of it reaches the tab. Tested in Chromium 144 and Chrome for
+  Testing 156; on v0.19.0-draft both changed pages ran (Chrome for Testing 156).
+- **A restart that cannot read the sites (Chromium).** A response already paused in a tab
+  the extension was attached to is refused if the block rule, as the browser kept it,
+  names its host. Before, it was passed on as an unknown site's.
+- **An enrolment that cannot be saved, or that Chromium cannot block, is undone**, the
+  site's earlier record restored, and the settings page says so. An allow-rule update
+  Chromium refuses removes every allow rule (tabs blocked, not let through) until the next
+  one works.
+- **Damaged saved sites.** A stored site is checked field by field (an origin as an
+  enrolment writes it, keys as text, a log state with a whole-number size and a 32-byte
+  root); one that is not makes the list damaged. Damaged data
+  (not a failed read) can be set aside from the settings page, after confirming; it is kept
+  under its own key, and every site is enrolled again.
+- **Service workers that could not be removed.** The site's pages that reach the
+  extension are refused (`workers_remain`), and removing the workers is tried again on
+  each, until it works; Firefox also tries as a page is requested, and stops it if they
+  are still there.
+- **The popup's status follows each navigation**, within a site too; a page whose response
+  arrived before a newer navigation started no longer sets the tab's status or badge, nor
+  takes a notice waiting for the newer load.
+- **Release builds contain no test code** (the build puts `src/testHooks.release.ts` in
+  place of the test hooks), checked by `tests/extensionBuild.test.ts`.
+- **Smaller:** Chromium's reads give up on a stream that never opens or closes; the build
+  refuses to empty an `--out` folder holding anything a build does not write; `npm run
+  preflight` (its history check) also walks every commit's files: their names, sizes and
+  contents, each version under every path it had; `scripts/verify-release.ts --min-witnesses`; both
+  extension manifests at 0.20.0.
+- The three earlier reviews are now described as what they were: reviews by another AI
+  model, run by the author.
+
 ## v0.19.0-draft
-Fixes from a third outside review, of v0.18.0-draft (`SECURITY_REVIEW.md`, "Third outside
-review"). Each of its four issues was first shown on v0.18.0-draft's code and is now
+Fixes from a third review by another AI model (run by the author; not an audit), of
+v0.18.0-draft (`SECURITY_REVIEW.md`, "Third review by another AI model"). Each of its four issues was first shown on v0.18.0-draft's code and is now
 checked in Firefox and Chromium.
 - **Unreadable saved sites no longer turn checking off.** If the extension cannot read its
   enrolled sites at start, it judges nothing, saves nothing and enrols nothing (before, it
@@ -177,7 +216,7 @@ Ready to launch: a demo anyone can run, and ways for others to take part.
   its guard removed.
 
 ## v0.15.0-draft
-Closes what was still open in the open core after the second outside review.
+Closes what was still open in the open core after the second review by another AI model.
 - **Log scaling (A4): a returning verifier reads only what is new.** The extension
   remembers a view (the tree's Merkle frontier, O(log N) hashes, plus its own site's
   leaves) and reads only the entry bundles appended since, in the C2SP tlog-tiles
@@ -202,7 +241,7 @@ Closes what was still open in the open core after the second outside review.
 - **Tests 377 → 407.**
 
 ## v0.14.0-draft
-Fixes from a second outside review (B1–B7 in SECURITY_REVIEW). B1, B3, B4, B5 and B6 were
+Fixes from a second review by another AI model, run by the author (B1–B7 in SECURITY_REVIEW). B1, B3, B4, B5 and B6 were
 shown failing on the old code first; B2's await and B7 rest on code review (B7 also on a
 Firefox probe). Several of its items were already fixed by v0.13.0 and are recorded as
 such. None allows code execution or key compromise.
@@ -232,7 +271,7 @@ such. None allows code execution or key compromise.
 - **Tests 355 → 377**; browser checks 7 → 15.
 
 ## v0.13.0-draft
-Fixes from an outside review of v0.12.0-draft; each claim was checked against the code
+Fixes from a review of v0.12.0-draft by another AI model, run by the author; each claim was checked against the code
 first. None allows code execution or key compromise. Recorded in SECURITY_REVIEW as
 A1–A6 and (a)–(c).
 - **A2 (Medium, the most serious) — one log check at a time per origin.** Two

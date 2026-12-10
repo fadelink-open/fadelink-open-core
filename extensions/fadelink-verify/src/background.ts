@@ -22,7 +22,8 @@ import { ByteBudget } from '../../../packages/core/src/waict/index';
 import { isServiceWorkerScript } from '../../../packages/core/src/waict/wellknown';
 import * as E from './engine';
 import type { Kind, Req, Status } from './engine';
-import { FAIL_LOAD_KEY, TEST } from './testHooks';
+import { beforeLoad, extraMessage } from './testHooks';
+import { setAside } from './sites';
 
 // Firefox's WebExtension API, untyped here to keep the extension free of
 // dependencies; every use below is checked by the end-to-end suite.
@@ -33,7 +34,7 @@ export type { SiteProfile } from './engine';
 const pendingHeader = new Map<string, string | null>();
 const CODE_TYPES = new Set(['script', 'stylesheet', 'object', 'sub_frame', 'xslt', 'other']);
 const kindOf = (type: string): Kind => (type === 'main_frame' ? 'document' : type === 'sub_frame' ? 'frame' : CODE_TYPES.has(type) ? 'code' : 'passive');
-const reqOf = (d: any): Req => ({ url: d.url, tabId: d.tabId, kind: kindOf(d.type) });
+const reqOf = (d: any): Req => ({ url: d.url, tabId: d.tabId, kind: kindOf(d.type), seq: E.navOf(d.tabId) });
 
 const fromExtension = (d: { originUrl?: string; documentUrl?: string }) =>
   (d.originUrl ?? '').startsWith('moz-extension:') || (d.documentUrl ?? '').startsWith('moz-extension:');
@@ -44,11 +45,11 @@ const held = new Set<number>();
 /** Every listener waits for this: the enrolled sites and their log anchors, loaded (or not: `E.health`). */
 const ready = E.start({
   loadSites: async () => {
-    const got = await browser.storage.local.get(TEST?.storageSwitch ? ['sites', FAIL_LOAD_KEY] : 'sites');
-    if (TEST?.storageSwitch && got[FAIL_LOAD_KEY]) throw new Error('storage could not be read (test switch)');
-    return got.sites;
+    await beforeLoad(browser.storage.local);
+    return (await browser.storage.local.get('sites')).sites;
   },
   saveSites: (sites) => browser.storage.local.set({ sites }) as Promise<void>,
+  setAsideSites: () => setAside(browser.storage.local),
   setBadge(tabId: number, status: Status | null) {
     const [text, color] = status === null ? ['', '#6b7280'] : status === 'verified' ? ['✓', '#15803d'] : status === 'tampered' ? ['!', '#b91c1c'] : ['…', '#6b7280'];
     browser.browserAction.setBadgeText({ tabId, text }).catch(() => {});
@@ -114,6 +115,15 @@ function onBeforeRequest(d: any): object {
     }
   }
   if (!origin || !E.sites.has(origin)) return {};
+  // The site's service workers could not be removed: one could answer this page itself,
+  // past the response filter. Try again first; if they are still there, stop the request.
+  if ((d.type === 'main_frame' || d.type === 'sub_frame') && E.workersRemainFor(origin)) {
+    return E.purgeWorkers(origin).then((gone) => {
+      if (gone) return onBeforeRequest(d);
+      E.record({ origin, event: 'blocked', reason: 'workers_remain', url: d.url });
+      return { cancel: true };
+    });
+  }
   const path = new URL(d.url).pathname;
   if (path === '/sw.js') {
     E.record({ origin, event: 'worker_refused', url: d.url });
@@ -233,13 +243,9 @@ function onHeadersReceived(d: any): object {
 }
 
 /** The popup's and settings page's questions, once the sites are loaded (or known not to be). */
-browser.runtime.onMessage.addListener(async (msg: any) => {
+browser.runtime.onMessage.addListener(async (msg: any, sender: { url?: string }) => {
   await ready;
-  if (TEST?.storageSwitch && msg?.type === 'test:failLoad') {
-    await (msg.on ? browser.storage.local.set({ [FAIL_LOAD_KEY]: true }) : browser.storage.local.remove(FAIL_LOAD_KEY));
-    return { ok: true };
-  }
-  return E.onMessage(msg);
+  return (await extraMessage(browser.storage.local, msg)) ?? E.onMessage(msg, undefined, sender?.url);
 });
 browser.tabs.onRemoved.addListener((tabId: number) => {
   E.forgetTab(tabId);
@@ -247,7 +253,7 @@ browser.tabs.onRemoved.addListener((tabId: number) => {
 });
 // The address a tab shows, as it changes (any scheme; http(s) navigations are seen as they start, above).
 browser.tabs.onUpdated.addListener((tabId: number, change: { url?: string }) => {
-  if (change.url !== undefined) E.navigated(tabId, change.url);
+  if (change.url !== undefined) E.navigated(tabId, change.url, false);
 });
 
 /**

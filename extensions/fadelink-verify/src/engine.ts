@@ -47,6 +47,7 @@ import {
   servedPathOf,
   verifyPolicy,
   VERIFY_LIMITS,
+  fromBase64,
   fetchCapped,
   witnessPolicyProblem,
   distinctWitnessCount,
@@ -58,7 +59,7 @@ import {
 } from '../../../packages/core/src/waict/index';
 import { afterDoctype, inlineElements } from '../../../packages/core/src/waict/html';
 import { DEFAULT_SITES } from './sites';
-import { TEST } from './testHooks';
+import { readDeadlineOverrides } from './testHooks';
 import { logBundleUrl, logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
 
 export interface SiteProfile {
@@ -107,6 +108,8 @@ export interface Req {
   url: string;
   tabId: number;
   kind: Kind;
+  /** The tab's navigation count (`navOf`) when the adapter first saw this request or response. */
+  seq?: number;
 }
 
 /** The browser, as this module needs it. */
@@ -122,6 +125,11 @@ export interface Platform {
   clearCache(origin: string): Promise<void>;
   /** The enrolled sites, unreadable at start (`health`), were read after all: start as a healthy start does. */
   recovered(): void;
+  /**
+   * Move the stored sites, read but damaged, to a new key (returned), leaving none stored.
+   * Only on the person's word, from the settings page (`setAside`).
+   */
+  setAsideSites(): Promise<string>;
 }
 
 /**
@@ -130,7 +138,7 @@ export interface Platform {
  * and SAVES nothing (a save would write a list without the sites it could not read); each
  * adapter fails closed in its own way (see BROWSERS.md), and the popup and settings say so.
  */
-export type Health = { ok: true } | { ok: false; error: string; since: string };
+export type Health = { ok: true } | { ok: false; error: string; since: string; damaged: boolean };
 export let health: Health = { ok: true };
 /** Shown on every page held back while the enrolled sites cannot be read. */
 export const UNHEALTHY_MESSAGE = 'FadeLink Verify could not read its saved sites, so it cannot tell which sites to check.';
@@ -183,12 +191,33 @@ function saveSites(): Promise<void> {
   return run;
 }
 
+/** Stored sites that were read, but are not a list of sites (`health.damaged`). */
+class DamagedSites extends Error {}
+
 /** A stored list that is not a list of sites is a failure to read it, not an empty list. */
 function checkStored(stored: unknown): SiteRecord[] {
   if (stored === undefined || stored === null) return [];
+  const strings = (a: unknown) => Array.isArray(a) && a.every((x) => typeof x === 'string');
+  const optional = (v: unknown, type: string) => v === undefined || v === null || typeof v === type;
+  // Each field as an enrolment writes it: an origin in its canonical form (one that is not
+  // would never match a page, and the site would go unchecked), keys as strings.
+  // The log state is what a later log must extend: its size a whole number and its root a
+  // hash, or nothing (a `size` of "0" would compare as 0 and anchor nothing). A view's other
+  // fields are checked where it is used; one that fails is read as this anchor alone.
+  const anchor = (st: any) => {
+    if (st === undefined || st === null) return true;
+    if (typeof st !== 'object' || !Number.isSafeInteger(st.size) || st.size < 0 || typeof st.root !== 'string') return false;
+    try {
+      return fromBase64(st.root).length === 32;
+    } catch {
+      return false;
+    }
+  };
   const site = (p: any) =>
-    p && typeof p === 'object' && typeof p.origin === 'string' && Array.isArray(p.logKeys) && Array.isArray(p.witnessKeys);
-  if (!Array.isArray(stored) || !stored.every(site)) throw new Error('the stored sites are not a list of sites');
+    p && typeof p === 'object' && typeof p.origin === 'string' && originOf(p.origin) === p.origin &&
+    strings(p.logKeys) && strings(p.witnessKeys) && optional(p.minWitnesses, 'number') &&
+    optional(p.maxCosignatureAgeSeconds, 'number') && optional(p.logPath, 'string') && anchor(p.state);
+  if (!Array.isArray(stored) || !stored.every(site)) throw new DamagedSites('the stored sites are not a list of sites');
   return stored as SiteRecord[];
 }
 
@@ -202,20 +231,20 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 async function loadSites(): Promise<boolean> {
   let stored: SiteRecord[] | null = null;
   let error = '';
+  let damaged = false;
   for (let i = 0; i < LOAD_ATTEMPTS && stored === null; i++) {
     if (i) await pause(200 * i);
     try {
       stored = checkStored(await P.loadSites());
     } catch (err) {
       error = String(err);
+      damaged = err instanceof DamagedSites;
       record({ event: 'load_failed', attempt: i + 1, err: error });
     }
   }
   if (stored === null) {
-    if (health.ok) {
-      health = { ok: false, error, since: new Date().toISOString() };
-      record({ event: 'unhealthy', err: error });
-    }
+    if (health.ok) record({ event: 'unhealthy', err: error });
+    health = { ok: false, error, since: health.ok ? new Date().toISOString() : health.since, damaged };
     retryTimer ??= setTimeout(() => {
       retryTimer = null;
       void retryLoad();
@@ -246,12 +275,41 @@ export function retryLoad(): Promise<boolean> {
   return retrying;
 }
 
-/** Unregister the origin's service workers and empty its caches; a failure is recorded. */
-export async function purgeWorkers(origin: string): Promise<void> {
+/**
+ * The person's way out when the stored sites were read but are damaged (trying again cannot
+ * help): move them to a key of their own, kept, and start with none stored, so the sites
+ * built in are checked again and the others must be enrolled again. Never after a failure to
+ * READ them (that data may be whole: trying again is the way). Asked for from the settings
+ * page only, after it has asked the person to confirm.
+ */
+export async function setAside(): Promise<{ ok: boolean; key: string; health: Health }> {
+  if (health.ok || !health.damaged) throw new Error('Only saved sites that were read and found damaged can be set aside: these could not be read, so try again.');
+  const key = await P.setAsideSites();
+  record({ event: 'set_aside', key });
+  const ok = await retryLoad();
+  return { ok, key, health };
+}
+
+/**
+ * Origins whose service workers could not be removed. A worker could hand a tab a page
+ * without it passing through here, so their pages are refused, and removing the workers is
+ * tried again on each, until it works.
+ */
+const workersRemain = new Set<string>();
+
+/** Whether removing the origin's service workers last failed (and has not worked since). */
+export const workersRemainFor = (origin: string): boolean => workersRemain.has(origin);
+
+/** Unregister the origin's service workers and empty its caches; false (and recorded) when that fails. */
+export async function purgeWorkers(origin: string): Promise<boolean> {
   try {
     await P.purgeWorkers(origin);
+    workersRemain.delete(origin);
+    return true;
   } catch (err) {
+    workersRemain.add(origin);
     record({ origin, event: 'purge_failed', err: String(err) });
+    return false;
   }
 }
 
@@ -263,20 +321,40 @@ const showOnReload = new Map<number, { origin: string; reason: string; detail: s
  * seen (a tab opened before this started).
  */
 const topOrigin = new Map<number, string | null>();
+/**
+ * Each tab's top-level navigations, counted as they start: a page check that finishes
+ * after a newer navigation started says nothing about the tab (no status, badge or block).
+ */
+const navSeq = new Map<number, number>();
+/** A tab's navigation count now: an adapter takes it as a request starts and passes it as `Req.seq`. */
+export const navOf = (tabId: number): number => navSeq.get(tabId) ?? 0;
+/** Whether no navigation has started in the tab since `req` was seen. */
+const stillCurrent = (req: Req): boolean => req.seq === undefined || navOf(req.tabId) === req.seq;
+/**
+ * A file refused for `req`: the tab is told (status, badge, a reload to show why) only if
+ * the page that asked for it is still the tab's; a file a page already left asked for is
+ * recorded only.
+ */
+function blockFile(req: Req, origin: string, reason: string, detail: string): void {
+  if (stillCurrent(req)) block(req.tabId, origin, reason, detail, req.url);
+  else record({ origin, event: 'blocked', reason, detail, url: req.url, superseded: true });
+}
 
 /**
- * A top-level navigation in a tab, reported by the adapter as it starts (and again as the
- * address changes). What this verifier said about another origin's page no longer
- * describes the tab: the status and its badge are cleared, and a notice waiting for a
- * reload of that other origin is dropped. A navigation that never completes (a download)
- * clears them too; the page left showing is then simply not described.
+ * A top-level navigation in a tab, reported by the adapter as it starts (`starting`), and
+ * again as the address changes. What this verifier said about the page before no longer
+ * describes the tab: a navigation that starts clears the status and its badge (the new
+ * page's check sets them again), and so does an address of another origin; a notice
+ * waiting for a reload of another origin is dropped. A navigation that never completes (a
+ * download) clears them too; the page left showing is then simply not described.
  */
-export function navigated(tabId: number, url: string): void {
+export function navigated(tabId: number, url: string, starting = true): void {
   if (tabId < 0) return;
   const origin = originOf(url);
   topOrigin.set(tabId, origin);
+  if (starting) navSeq.set(tabId, (navSeq.get(tabId) ?? 0) + 1);
   const t = tabs.get(tabId);
-  if (t && t.origin !== origin) {
+  if (t && (starting || t.origin !== origin)) {
     tabs.delete(tabId);
     P.setBadge(tabId, null);
   }
@@ -329,6 +407,15 @@ export function notice(origin: string, reason: string, detail: string): Uint8Arr
         `<p>${escapeHtml(origin)} has publicly withdrawn: its newest entry in its transparency log, signed and recently cosigned, says it no longer offers releases to check. So there is nothing to check this page against, and nothing it sent was run.</p>` +
         `<p><strong>withdrawn</strong>: ${escapeHtml(detail)}</p>` +
         `<p>To use the site without checks, open FadeLink Verify from the toolbar and choose <em>Stop checking this site</em>. Only do that if you expected the site to withdraw.</p></main>`,
+    );
+  }
+  if (reason === 'workers_remain') {
+    return encoder.encode(
+      `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
+        `<title>Blocked by FadeLink Verify</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#b91c1c}</style>` +
+        `<main data-fadelink-verify-blocked="workers_remain"><h1>FadeLink Verify blocked this page</h1>` +
+        `<p>FadeLink Verify could not remove ${escapeHtml(origin)}'s service workers. A worker can hand the browser a page that FadeLink Verify never reads, so this page is not shown, nor any of the site's pages that reach FadeLink Verify, until they are removed. Nothing it sent was run.</p>` +
+        `<p>Reloading tries again. If it keeps happening, clear the site's data in the browser's settings.</p></main>`,
     );
   }
   // Too large or too slow: not read whole, so not judged (and not run); not evidence of tampering.
@@ -496,21 +583,39 @@ const withPolicy = (p: Extract<Policed, { ok: true }>): Uint8Array =>
  * the verifier's CSP written in, or a notice. `header` is the page's
  * Integrity-Policy-WAICT-v1 response header (null when absent).
  */
-export async function onDocument(req: { url: string; tabId: number }, header: string | null, bytes: Uint8Array): Promise<Uint8Array> {
+export async function onDocument(req: { url: string; tabId: number; seq?: number }, header: string | null, bytes: Uint8Array): Promise<Uint8Array> {
   if (!health.ok) return holdNotice(); // the adapters hold first; this is the backstop
   const origin = originOf(req.url)!;
   const siteAtStart = sites.get(origin)!;
   const tabId = req.tabId;
-  topOrigin.set(tabId, origin);
-  const shown = showOnReload.get(tabId);
-  if (shown) showOnReload.delete(tabId);
-  if (shown && shown.origin === origin) return notice(origin, shown.reason, shown.detail);
-  tabs.set(tabId, { origin, status: 'checking', blocked: [], checkedAt: Date.now() });
-  P.setBadge(tabId, 'checking');
+  // A load that a newer navigation in the tab has replaced (`seq`) still gets its verdict,
+  // but says nothing about the tab: no status, badge or block, and it leaves a waiting
+  // notice for the load that replaced it.
+  const seq = req.seq ?? navOf(tabId);
+  const current = () => navOf(tabId) === seq;
+  const shown = current() ? showOnReload.get(tabId) : undefined;
+  if (shown) {
+    showOnReload.delete(tabId);
+    if (shown.origin === origin) {
+      topOrigin.set(tabId, origin);
+      tabs.set(tabId, { origin, status: 'tampered', reason: shown.reason, detail: shown.detail, blocked: [], checkedAt: Date.now() });
+      P.setBadge(tabId, 'tampered');
+      return notice(origin, shown.reason, shown.detail);
+    }
+  }
+  if (current()) {
+    topOrigin.set(tabId, origin);
+    tabs.set(tabId, { origin, status: 'checking', blocked: [], checkedAt: Date.now() });
+    P.setBadge(tabId, 'checking');
+  }
   const refuse = (reason: string, detail: string) => {
-    block(tabId, origin, reason, detail);
+    if (current()) block(tabId, origin, reason, detail);
+    else record({ origin, event: 'blocked', reason, detail, superseded: true });
     return notice(origin, reason, detail);
   };
+  if (workersRemain.has(origin) && !(await purgeWorkers(origin))) {
+    return refuse('workers_remain', "the site's service workers could not be removed, so a page could reach this tab without being read (tried again on every load)");
+  }
   const manifestPath = header ? /manifest="([^"]+)"/.exec(header)?.[1] : undefined;
   if (!manifestPath) {
     return refuse('no_policy', 'the page came without an integrity policy (Integrity-Policy-WAICT-v1)');
@@ -563,6 +668,10 @@ export async function onDocument(req: { url: string; tabId: number }, header: st
     }
     const list = [decision.manifest, ...(accepted.get(origin) ?? []).filter((m) => m !== decision.manifest)].slice(0, 2);
     accepted.set(origin, list);
+    if (!current()) {
+      record({ origin, event: 'verified', release: decision.leaf.release, superseded: true });
+      return withPolicy(policed);
+    }
     tabs.set(tabId, {
       origin,
       status: 'verified',
@@ -612,7 +721,7 @@ export async function onResponse(req: Req, bytes: Uint8Array): Promise<Uint8Arra
   const path = new URL(req.url).pathname;
   const { verdict, manifest } = judgeResource(req, await sha256b64u(bytes));
   if (verdict === 'mismatch' || verdict === 'unlisted') {
-    block(req.tabId, origin, verdict === 'mismatch' ? 'modified_file' : 'unlisted_file', `${path} is ${verdict === 'mismatch' ? 'not the bytes the release lists' : 'not part of the release'}`, req.url);
+    blockFile(req, origin, verdict === 'mismatch' ? 'modified_file' : 'unlisted_file', `${path} is ${verdict === 'mismatch' ? 'not the bytes the release lists' : 'not part of the release'}`);
     return null;
   }
   if (req.kind === 'frame' && manifest) {
@@ -621,7 +730,7 @@ export async function onResponse(req: Req, bytes: Uint8Array): Promise<Uint8Arra
     // Not an HTML document (e.g. an SVG, which can run script): refused, as a page is.
     const policed = policeDocument(bytes, manifest);
     if (policed.ok) return withPolicy(policed);
-    block(req.tabId, origin, policed.reason, `${path}: ${policed.detail}`, req.url);
+    blockFile(req, origin, policed.reason, `${path}: ${policed.detail}`);
     return null;
   }
   return bytes;
@@ -632,10 +741,11 @@ export function onTooLarge(req: Req, maxBytes: number): Uint8Array | null {
   const origin = originOf(req.url)!;
   const detail = `${req.kind === 'document' ? 'the page' : new URL(req.url).pathname} is over the ${maxBytes}-byte limit a verifier will read`;
   if (req.kind === 'document') {
-    block(req.tabId, origin, 'too_large', detail);
+    if (stillCurrent(req)) block(req.tabId, origin, 'too_large', detail);
+    else record({ origin, event: 'blocked', reason: 'too_large', detail, superseded: true });
     return notice(origin, 'too_large', detail);
   }
-  block(req.tabId, origin, 'too_large', detail, req.url);
+  blockFile(req, origin, 'too_large', detail);
   return null;
 }
 
@@ -644,8 +754,8 @@ export const byteLimit = (kind: Kind): number => (kind === 'document' ? VERIFY_L
 
 /** How long a response may go without new bytes, and take in all, before it is given up. */
 export const readDeadlines = (): { idleMs: number; totalMs: number } => ({
-  idleMs: TEST?.readIdleMs ?? VERIFY_LIMITS.responseIdleMs,
-  totalMs: TEST?.readTotalMs ?? VERIFY_LIMITS.responseTotalMs,
+  idleMs: readDeadlineOverrides.idleMs ?? VERIFY_LIMITS.responseIdleMs,
+  totalMs: readDeadlineOverrides.totalMs ?? VERIFY_LIMITS.responseTotalMs,
 });
 
 /** A response that stopped, or trickled, past a deadline: the notice for a page, null for anything else (withheld). */
@@ -658,10 +768,11 @@ export function onTooSlow(req: Req, which: 'idle' | 'total'): Uint8Array | null 
       ? `${what} stopped arriving: too little came in ${idleMs / 1000} s (a verifier reads it whole before passing any of it on)`
       : `${what} did not arrive in full within ${totalMs / 1000} s (a verifier reads it whole before passing any of it on)`;
   if (req.kind === 'document') {
-    block(req.tabId, origin, 'too_slow', detail);
+    if (stillCurrent(req)) block(req.tabId, origin, 'too_slow', detail);
+    else record({ origin, event: 'blocked', reason: 'too_slow', detail, superseded: true });
     return notice(origin, 'too_slow', detail);
   }
-  block(req.tabId, origin, 'too_slow', detail, req.url);
+  blockFile(req, origin, 'too_slow', detail);
   return null;
 }
 
@@ -709,15 +820,42 @@ export async function enrol(p: SiteProfile): Promise<void> {
   const witnesses = distinctWitnessCount(p.witnessKeys.map((k) => ({ name: k.split('+')[0]!, keyB64: k.split('+').slice(2).join('+') })));
   if (min > witnesses)
     throw new Error(`${min} cosignatures required, but these witness keys belong to ${witnesses} witness${witnesses === 1 ? '' : 'es'}: it could never be met`);
+  const before = sites.get(origin);
+  const acceptedBefore = accepted.get(origin);
   accepted.delete(origin); // releases accepted under keys enrolled before vouch for nothing now
-  sites.set(origin, { ...p, origin, state: sites.get(origin)?.state ?? null });
-  await saveSites();
+  sites.set(origin, { ...p, origin, state: before?.state ?? null });
+  try {
+    await saveSites();
+  } catch (err) {
+    undoEnrol(origin, before, acceptedBefore); // not saved: not enrolled, here either
+    throw err;
+  }
   await purgeWorkers(origin);
   record({ origin, event: 'enrolled' });
 }
 
-/** The popup's and options page's questions. `after` runs once an enrolment or a forget is saved. */
-export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotten', origin: string) => Promise<void>): Promise<unknown> {
+/**
+ * Put a site back as it was before an enrolment that did not complete: its earlier record,
+ * with the log state as it is now (a page checked meanwhile may have moved it on; it only
+ * ever grows), and what had been accepted under its keys, which are its keys again; or no
+ * record, for a site that was not enrolled.
+ */
+function undoEnrol(origin: string, before: SiteRecord | undefined, acceptedBefore: WaictManifest[] | undefined): void {
+  if (before) {
+    sites.set(origin, { ...before, state: sites.get(origin)?.state ?? before.state });
+    if (acceptedBefore) accepted.set(origin, acceptedBefore);
+    else accepted.delete(origin);
+  } else {
+    sites.delete(origin);
+    accepted.delete(origin);
+  }
+}
+
+/**
+ * The popup's and options page's questions. `after` runs once an enrolment or a forget is
+ * saved; `from` is the address of the page that asked.
+ */
+export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotten', origin: string) => Promise<void>, from?: string): Promise<unknown> {
   switch (msg?.type) {
     case 'status': {
       // What was decided about the page the tab shows NOW: the asker gives the tab's
@@ -732,11 +870,31 @@ export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotte
       return health;
     case 'retry':
       return { ok: await retryLoad(), health };
+    case 'setAside':
+      if (msg.confirmed !== true || !/^(moz|chrome)-extension:\/\/[^/]+\/options\.html(?:[?#]|$)/.test(from ?? '')) {
+        throw new Error('Setting the saved sites aside is done from the settings page, after confirming.');
+      }
+      return setAside();
     case 'sites':
       return [...sites.values()].map(({ state, ...p }) => ({ ...p, logSize: state?.size ?? null }));
     case 'enrol': {
+      const origin = originOf((msg.profile as SiteProfile)?.origin ?? '');
+      const before = origin ? sites.get(origin) : undefined;
+      const acceptedBefore = origin ? accepted.get(origin) : undefined;
       await enrol(msg.profile as SiteProfile);
-      await after?.('enrolled', originOf((msg.profile as SiteProfile).origin)!);
+      try {
+        await after?.('enrolled', origin!);
+      } catch (err) {
+        // The browser could not be set up for the site (Chromium: its block rule): enrolled
+        // but not blocked, its pages could load unread. So it is not enrolled after all.
+        undoEnrol(origin!, before, acceptedBefore);
+        // If this save fails, storage keeps the enrolment: the next start then reads it and
+        // blocks the site as it checks it (enrolled and blocked, never one without the other).
+        await saveSites().catch((e) => record({ origin, event: 'enrol_undo_unsaved', err: String(e) }));
+        await after?.('forgotten', origin!).catch(() => {}); // the rules again, as they were (best effort)
+        record({ origin, event: 'enrol_undone', err: String(err) });
+        throw new Error(`the browser could not be set to check ${origin} (${(err as Error).message ?? err}), so it was not added`);
+      }
       return { ok: true };
     }
     case 'forget':

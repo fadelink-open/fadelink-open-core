@@ -23,8 +23,10 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
 - **Blocked first.** A persistent `declarativeNetRequest` rule blocks every request to an
   enrolled site's host, in every tab and in none. It matches the host with its
   subdomains, on any scheme or port: wider than the enrolled origins, never narrower. A
-  tab is let through only while the debugger is attached to it with interception on. A
-  request this cannot read is blocked, not let through.
+  tab is let through only while the debugger is attached to it with interception on, and
+  only while its page is an enrolled site's. A tab showing another page the rule matches
+  (a subdomain, another port) is let through to that page's own origin alone. A request
+  this cannot read is blocked, not let through.
 - **Read in between.** In an attached tab every response is paused, in the tab's own
   session and in each frame's and worker's session; a frame or worker stays paused until
   its own interception is on. A response from an enrolled site is read within the
@@ -34,6 +36,23 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   one that is not of an enrolled origin (a subdomain, another port) then loads unread,
   instead of staying blocked. A form posted to an enrolled site from a tab
   that is not attached yet is loaded again as a plain page: what was posted is lost.
+- **Preloading.** A page's speculation rules make Chromium prefetch another page in the
+  background, outside any debugger session. A navigation to that page then uses the
+  prefetched bytes without asking the network again, so the extension would never read
+  them. Two things stop that. The `Speculation-Rules` header is taken off everything an
+  enrolled site sends; its pages cannot carry rules inline, because the verifier's policy
+  refuses them. And once a tab's page becomes another site's, the tab is let through only
+  to that page's own origin (if the rule matches it) or nowhere. That is decided on the
+  page's response, before any of it reaches the tab. A prefetch of an enrolled site asked
+  for there is then blocked, and following the link loads the page through the extension.
+  Going back to the site loads it again under interception. Chromium does not prerender
+  while a debugger is attached (it reports `PrerenderingDisabledByDevTools`); Chrome for
+  Testing 156 then prefetches instead. Tested in Chromium 144 and Chrome for Testing 156:
+  the site's own header naming a changed page of the site, and another site's page in an
+  attached tab with inline rules naming one. Each changed page is refused and never runs;
+  before v0.20 both ran. `Link: rel=prefetch` and `rel=prerender` headers, inline rules in
+  a checked page, and a tab never attached were already safe. Firefox does not act on
+  speculation rules (tested: the same pages are refused there).
 - **Restart.** When its service worker starts (browser start, install or update, a crash),
   it removes the allow rule and gives it back only to tabs it is attached to with
   interception on. An attachment made before a crash outlives the worker and still pauses
@@ -43,7 +62,7 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   page's files, whatever their bytes; a page that loads one in that moment shows as
   blocked until it is loaded again. If that refusal and the restart's own reload of the
   tab overlap, the notice can be lost: the file is still refused and never runs, but the
-  reloaded page does not say so (`SECURITY_REVIEW.md`, "Third outside review"). Tested by stopping the worker while a checked page is
+  reloaded page does not say so (`SECURITY_REVIEW.md`, "Third review by another AI model"). Tested by stopping the worker while a checked page is
   open and having the page load a tampered script at once: the script is read and refused
   and never runs, and the attachment is kept. An update is not tested: an extension loaded
   with `--load-extension` does not come back from `chrome.runtime.reload()` in headless
@@ -60,16 +79,31 @@ the settings page say what happened. Each browser fails closed in its own way:
 
 - **Chromium** keeps the block rule as the browser kept it. It still names the sites
   enrolled before, so they stay blocked in every tab (the allow rule is not given back and
-  no tab is attached). Other sites load as usual.
+  no tab is attached). Other sites load as usual. A response already paused in a tab the
+  extension was attached to before it stopped (a crash) is refused if the kept rule names
+  its host: the extension cannot tell which of those sites it is, so it judges none.
+  Tested: a page open when the extension stops asks for a tampered script, which waits,
+  paused, for the restart; it is refused and never runs (before v0.20 it ran). Not
+  covered: a service worker the site registered before it was enrolled, if removing it has
+  never worked (below), could answer for the site meanwhile; the rule does not see what a
+  worker serves.
 - **Firefox** keeps no other record of which sites were enrolled, so it holds **every**
   http(s) page behind a notice and refuses code, until the sites can be read. Tabs already
   open are reloaded into that state, as an enrolled site's tabs are at a normal start. To
   browse without it meanwhile, turn the extension off: the enrolled sites are then not
   checked at all.
 
-If what is stored is damaged rather than unreadable, trying again does not help. The person
-can then turn the extension off (its sites are not checked at all) or remove it, which
-deletes the saved sites; they have to be enrolled again.
+If what is stored was read but is damaged (not a list of sites, or a site whose origin is
+not written as an enrolment writes it, or whose keys are not text), trying again does not
+help. The settings page then offers to set it aside, after asking the person to confirm.
+The damaged data is kept in the extension's storage under a key of its own
+(`sites-set-aside-<time>`), and the extension starts with no sites saved. Every site must
+then be enrolled again, and in Chromium the block rule changes only once that is done.
+What the browser saw of each site's log goes with the data: the first visit to each site
+starts afresh, as a first visit does, and would not notice an older log shown to it then. The
+offer is never made after a failed *read*, whose data may be whole, and the popup cannot ask
+for it. Tested in both browsers: damaged data written on purpose, a restart, the offer
+refused from the popup, then accepted from the settings page.
 
 Once the sites are read, the extension starts as it would have: the tabs held back and
 the enrolled sites' tabs are loaded again. Both browsers are tested with a failure
@@ -122,8 +156,29 @@ control, the same file slow but within both, which still runs.
 - **Shared workers** are checked: a tampered shared-worker script is refused (tested).
   **Service workers** of an enrolled site never start: their script request belongs to no
   tab, so the rule blocks it (tested, with another site's worker registering as a control).
-- **Not tested:** prerendering (requests from a context with no tab are blocked by the
-  rule); the debugging bar and its cancel button; an attach that fails (the tab stays
+- **Service workers that cannot be removed.** Enrolling a site, and each start of the
+  extension, removes the site's service workers (Firefox's response filter cannot read a
+  page a worker serves). If that fails, each of the site's pages that reaches the
+  extension is refused with a notice saying why, and removing the workers is tried again
+  on each, until it works. In Chromium that is every page of the site (attached tabs do not
+  use service workers). In Firefox a page a worker serves from its own cache never reaches
+  the response filter, so Firefox also tries again as a page or frame of the site is
+  requested, and stops the request if the workers are still there; whether that stops a
+  request a worker would answer is not tested. Unit-tested, not in a browser (the
+  browsers' removal cannot be made to fail on demand).
+- **An enrolment Chromium cannot block.** If the block rule cannot be updated for a new
+  site, the enrolment is undone and the settings page says so: a site enrolled but not
+  blocked would load unread wherever the debugger is not attached. Unit-tested, not in a
+  browser.
+- **Preloading Chromium starts on its own.** Address-bar predictions, bookmarks and the
+  new-tab page are not tested, nor is another site's page restored from the back/forward
+  cache in a tab that was let through. Such a tab is narrowed only once the extension
+  hears of the restore, not on a response.
+- **A page restored from the back/forward cache** is not checked again: no response is
+  read. The popup then has no status for it, or, in Firefox within one site, what it said
+  about the page shown before (Firefox hears of the new address, not of a new page). Not
+  tested.
+- **Not tested:** the debugging bar and its cancel button; an attach that fails (the tab stays
   blocked); an update of the extension; tabs restored after a browser restart; Local
   Network Access on public sites (the tests turn the check off, because their sites are
   on loopback).

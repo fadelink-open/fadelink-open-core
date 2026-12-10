@@ -7,6 +7,11 @@
  *   node --import tsx scripts/verify-release.ts https://site.example
  *   node --import tsx scripts/verify-release.ts http://localhost:3000 \
  *        --log-key <vkey> --witness-key <vkey> [--log-path /.well-known/transparency/v1]
+ *        [--min-witnesses <n>]
+ *
+ * --min-witnesses: how many witnesses must have cosigned (default MIN_WITNESSES, 1, the
+ * protocol's floor). With one, a log and that witness together could show a split view;
+ * a deployment with two independent witnesses should pass 2 (docs/RUN_A_WITNESS.md).
  *
  * 1. reads the site's Integrity-Policy-WAICT-v1 header and fetches its manifest;
  * 2. fetches the log's checkpoint and entries, and decides with the same code as
@@ -39,7 +44,7 @@ import {
 const args = process.argv.slice(2);
 const origin = (args[0] ?? '').replace(/\/+$/, '');
 if (!/^https?:\/\/[^/]+$/.test(origin)) {
-  console.error('usage: verify-release.ts <origin> [--log-key <vkey>]… [--witness-key <vkey>]…');
+  console.error('usage: verify-release.ts <origin> [--log-key <vkey>]… [--witness-key <vkey>]… [--min-witnesses <n>]');
   process.exit(2);
 }
 const many = (name: string) => args.flatMap((a, i) => (a === `--${name}` && args[i + 1] ? [args[i + 1]!] : []));
@@ -50,6 +55,11 @@ try {
   witnesses = (many('witness-key').length ? many('witness-key') : [...TRUSTED_WITNESS_KEYS]).map((k) => parseRoleKey(k, 'witness'));
 } catch (err) {
   console.error(`✗ ${(err as Error).message}`);
+  process.exit(2);
+}
+const minWitnesses = args.includes('--min-witnesses') ? Number(args[args.indexOf('--min-witnesses') + 1]) : MIN_WITNESSES;
+if (!Number.isSafeInteger(minWitnesses) || minWitnesses < 1) {
+  console.error('✗ --min-witnesses must be a whole number ≥ 1');
   process.exit(2);
 }
 const site = args.includes('--as') ? args[args.indexOf('--as') + 1]! : origin;
@@ -110,7 +120,7 @@ async function main(): Promise<void> {
   const checkpoint = (await get(`${logPath}/checkpoint`, VERIFY_LIMITS.checkpointBytes)).body.toString('utf8');
   const entries = JSON.parse((await get(`${logPath}/entries`, VERIFY_LIMITS.entriesBytes)).body.toString('utf8')) as string[];
   const d = evaluate(
-    { origin: site, logs, witnesses, minWitnesses: MIN_WITNESSES, maxCosignatureAgeSeconds: MAX_COSIGNATURE_AGE_SECONDS },
+    { origin: site, logs, witnesses, minWitnesses, maxCosignatureAgeSeconds: MAX_COSIGNATURE_AGE_SECONDS },
     { manifest: manifestText, checkpoint, entries },
     null,
     Math.floor(Date.now() / 1000),

@@ -13,7 +13,7 @@
  * unpacked" with developer mode on.
  */
 import { build } from 'esbuild';
-import { copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,8 +23,15 @@ const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : join(here
 const preset = args.includes('--preset') ? readFileSync(args[args.indexOf('--preset') + 1], 'utf8') : undefined;
 const target = args.includes('--target') ? args[args.indexOf('--target') + 1] : 'firefox';
 // Test builds only (tests/browser/): shorter read deadlines and a storage-failure switch
-// (src/testHooks.ts). A release build never passes it.
+// (src/testHooks.ts). A release build never passes it, and gets src/testHooks.release.ts in
+// that module's place (functions that do nothing), so none of the test code is in it.
 const testHooks = args.includes('--test') ? JSON.stringify(JSON.parse(args[args.indexOf('--test') + 1])) : undefined;
+const releaseHooks = {
+  name: 'release-hooks',
+  setup(b) {
+    b.onResolve({ filter: /^\.\/testHooks$/ }, (a) => ({ path: join(a.resolveDir, 'testHooks.release.ts') }));
+  },
+};
 if (target !== 'firefox' && target !== 'chromium') throw new Error(`--target must be firefox or chromium, not ${target}`);
 const chromium = target === 'chromium';
 // In Chromium the popup and options call the worker through this, never through a `browser`
@@ -43,6 +50,15 @@ for (const s of preset ? JSON.parse(preset) : []) {
   if (!Array.isArray(s.witnessKeys) || s.witnessKeys.length === 0) throw new Error(`--preset ${s.origin}: at least one witness key is required`);
 }
 
+// --out is emptied first: only if it is empty or holds nothing but what a build writes,
+// never a directory this did not make (a mistyped path would be deleted with everything in
+// it). A file of anyone else's in an earlier build's folder stops it too.
+const OUTPUTS = new Set(['manifest.json', 'background.js', 'popup.js', 'options.js', 'popup.html', 'options.html', 'style.css', 'icon.svg']);
+if (existsSync(out)) {
+  const ours = (f) => (OUTPUTS.has(f) || (f.endsWith('.js.map') && OUTPUTS.has(f.slice(0, -4)))) && lstatSync(join(out, f)).isFile();
+  const foreign = readdirSync(out).filter((f) => !ours(f));
+  if (foreign.length) throw new Error(`--out ${out} holds files a build does not write (${foreign.slice(0, 3).join(', ')}): not emptying it`);
+}
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const common = {
@@ -56,6 +72,7 @@ const common = {
     ...(preset ? { __FL_PRESET_SITES__: JSON.stringify(JSON.stringify(JSON.parse(preset))) } : {}),
     ...(testHooks ? { __FL_TEST__: JSON.stringify(testHooks) } : {}),
   },
+  plugins: testHooks ? [] : [releaseHooks],
 };
 await build({ ...common, entryPoints: { background: join(here, 'src', chromium ? 'chromium.ts' : 'background.ts') } });
 await build({

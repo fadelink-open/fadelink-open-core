@@ -118,6 +118,10 @@ const DRIP_FILE_BYTES = 512 * 1024;
 // ---- 1. Two servers: the enrolled site, and a different origin for the cross-origin checks. ----
 let docOverride: string | null = null;
 let headerOverride: string | null = null;
+/** More headers on the site's pages (the preloading check's Speculation-Rules). */
+let extraDocHeaders: Record<string, string> = {};
+/** Requests that reached the site as a prefetch (`Sec-Purpose: prefetch`). */
+const prefetchHits: string[] = [];
 const fileOverrides: Record<string, string> = {};
 /** Served with a long cache lifetime: a tampered response a cache might keep (the cache check). */
 const cachedOverrides: Record<string, string> = {};
@@ -152,6 +156,17 @@ const other = createServer((req, res) => {
     return res.end(readFileSync(local));
   }
   otherHits.push(url); // anything else here is third-party content an enrolled page tried to load
+  // Preloading: speculation rules naming a page of the enrolled site, and a page of this
+  // origin carrying such rules inline.
+  const rules = (page: string) => JSON.stringify({ prefetch: [{ source: 'list', urls: [`${ORIGIN}${page}`], eagerness: 'immediate' }] });
+  if (url === '/rules-site.json') {
+    res.writeHead(200, { 'content-type': 'application/speculationrules+json', 'access-control-allow-origin': '*' });
+    return res.end(rules('/pf-site.html'));
+  }
+  if (url === '/prefetcher.html') {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    return res.end(`<!doctype html><h1>prefetcher</h1><script type="speculationrules">${rules('/pf-other.html')}</script>`);
+  }
   res.writeHead(200, { 'content-type': url.endsWith('.js') ? 'text/javascript' : 'text/html' });
   res.end(url.endsWith('.js') ? 'self.thirdParty = "ran";\n' : '<!doctype html><p>third-party</p>');
 });
@@ -160,6 +175,7 @@ servers.push(other);
 let ORIGIN = '';
 const siteServer = createServer((req, res) => {
   const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+  if (/prefetch/i.test(String(req.headers['sec-purpose'] ?? ''))) prefetchHits.push(url);
   const L = pinned ?? liveLog();
   const { body, id } = manifestResponse(manifestTextOverride ?? L.manifestText, JSON.parse(L.entries) as string[], L.checkpoint, ORIGIN);
   // A slow server (the read-deadline checks), in 16 KiB pieces: `?drip=<ms>` sends one
@@ -184,7 +200,7 @@ const siteServer = createServer((req, res) => {
     })();
   };
   const page = (buf: string | Buffer) =>
-    send(200, buf, { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': headerOverride ?? waictHeaderValue(id) });
+    send(200, buf, { 'content-type': 'text/html', 'Integrity-Policy-WAICT-v1': headerOverride ?? waictHeaderValue(id), ...extraDocHeaders });
   if (url === `${MANIFEST_PREFIX}${id}`) return send(200, body, { 'content-type': 'text/plain' });
   if (url === `${DEFAULT_LOG_PATH}/checkpoint`) return send(200, L.checkpoint);
   if (url === `${DEFAULT_LOG_PATH}/entries`) {
@@ -710,6 +726,46 @@ async function main() {
       statusBack?.tab?.status === 'verified' && statusSameOrigin?.tab?.status === 'tampered',
     `before=${JSON.stringify(statusBefore?.tab?.status)} movedTo=${movedTo} after=${JSON.stringify(statusAfter)} askedWithOld=${JSON.stringify(statusAskedOld)} back=${JSON.stringify(statusBack?.tab?.status)} sameOrigin=${JSON.stringify(statusSameOrigin?.tab)}`);
 
+  // Preloading. A page's speculation rules make Chromium prefetch a page outside any
+  // debugger session, and a navigation to it then uses those bytes without asking the
+  // network again. (1) The site's own Speculation-Rules header on a checked page, naming a
+  // changed page of the site; (2) another site's page, in a tab the extension is attached
+  // to, with inline rules naming one; then (3) the enrolled site again in that tab. Each
+  // changed page sends a beacon if it ever runs. Firefox does not act on the rules.
+  const changedPage = (tag: string) => `<!doctype html><html><body><h1>${tag}</h1><script>new Image().src = "${OTHER}/beacon-${tag}"</script></body></html>`;
+  fileOverrides['/pf-site.html'] = changedPage('pf-site');
+  fileOverrides['/pf-other.html'] = changedPage('pf-other');
+  const beaconed = (tag: string) => otherHits.includes(`/beacon-${tag}`);
+  const followLink = (url: string) => S.evaluate(`(() => { location.href = ${JSON.stringify(url)}; return 'ok'; })()`).catch(() => {});
+  extraDocHeaders = { 'Speculation-Rules': `"${OTHER}/rules-site.json"` };
+  await go('/');
+  const withRules = await waitFor((x) => verified(x) && x.app === 'ran');
+  extraDocHeaders = {};
+  await sleep(3000); // time for an eager prefetch
+  await followLink(`${ORIGIN}/pf-site.html`);
+  const afterSiteRules = await waitFor((x) => !!x.blocked || x.h1 === 'pf-site');
+  await sleep(1000);
+  check('a site\'s Speculation-Rules header on a checked page has no effect: the changed page it names is never prefetched, and following a link to it, it is read and refused, never run',
+    verified(withRules) && !!afterSiteRules.blocked && !beaconed('pf-site') && !prefetchHits.includes('/pf-site.html'),
+    `withRules=${verified(withRules)} after=${JSON.stringify(afterSiteRules)} beacon=${beaconed('pf-site')} prefetched=${JSON.stringify(prefetchHits)}`);
+  await go('/');
+  await waitFor((x) => verified(x) && x.app === 'ran');
+  await goTo(`${OTHER}/prefetcher.html`);
+  await sleep(3000);
+  await followLink(`${ORIGIN}/pf-other.html`);
+  const afterOtherRules = await waitFor((x) => !!x.blocked || x.h1 === 'pf-other');
+  await sleep(1000);
+  check('another site\'s page, in a tab the extension is attached to, prefetching a changed page of an enrolled site: the prefetch is blocked, and following the link the page is read and refused, never run',
+    !!afterOtherRules.blocked && !beaconed('pf-other') && !prefetchHits.includes('/pf-other.html'),
+    `after=${JSON.stringify(afterOtherRules)} beacon=${beaconed('pf-other')} prefetched=${JSON.stringify(prefetchHits)}`);
+  await goTo(`${OTHER}/prefetcher.html`);
+  await sleep(500);
+  await go('/');
+  const backOnSite = await waitFor((x) => verified(x) && x.app === 'ran');
+  check('back on the enrolled site in that tab, after another site\'s page: it is checked and runs', verified(backOnSite) && backOnSite.app === 'ran', JSON.stringify(backOnSite));
+  delete fileOverrides['/pf-site.html'];
+  delete fileOverrides['/pf-other.html'];
+
   // A response that stops, or trickles, is given up at a deadline (this test build's:
   // nothing more for READ_IDLE_MS, in Chromium less than one 64 KiB read; or not complete
   // within READ_TOTAL_MS), a file or the page itself, with its own reason. The control: a
@@ -980,11 +1036,23 @@ async function main() {
   step('storage: switch on');
   await ask({ type: 'test:failLoad', on: true });
   step('storage: restart');
+  // Chromium: the page open and checked when the worker stops loads a tampered script at
+  // once; its response waits, paused, for the worker, which starts unable to read the sites
+  // and so knows none of them. It must be refused, not passed on as an unknown site's.
   if (CHROMIUM_RUN) {
+    await go('/');
+    await waitFor((x) => verified(x) && x.app === 'ran');
     await S.extension!.stop();
-    await sleep(500);
+    fileOverrides['/poison-test.js'] = `new Image().src = "${OTHER}/evil-ran-unhealthy"; document.body.dataset.app = "evil";\n`;
+    await S.evaluate(`(() => { const s = document.createElement('script'); s.src = '/poison-test.js?unhealthy'; document.body.append(s); })()`).catch(() => {});
+    await sleep(3000);
     await ask({ type: 'health' }); // a message starts the worker again, as the popup would
     await S.extension!.ready();
+    await sleep(2000);
+    const inflight = { ran: otherHits.includes('/evil-ran-unhealthy'), app: (await state()).app ?? null };
+    delete fileOverrides['/poison-test.js'];
+    check('Chromium: the worker starting again unable to read the sites: a response already paused in a tab it had attached (a tampered script) is refused, never run',
+      !inflight.ran && inflight.app !== 'evil', JSON.stringify(inflight));
   } else {
     await S.close();
     S = await launch(profile, ext);
@@ -995,6 +1063,13 @@ async function main() {
   const storedDown = await storedOrigins();
   const hostsDown = CHROMIUM_RUN ? await blockedHosts() : [];
   step('storage: popup and settings');
+  // Setting the sites aside is offered only for data read and found damaged (below), never
+  // after a failed read: that data may be whole.
+  const fromSettings = async () => JSON.parse(await S.inExtensionPage('options.html',
+    `${PAGE_API}.runtime.sendMessage({ type: 'setAside', confirmed: true }).then((r) => JSON.stringify({ r }), (e) => JSON.stringify({ error: String((e && e.message) || e) }))`)) as { r?: { ok: boolean; key: string }; error?: string };
+  const damagedOffered = async () => (await S.inExtensionPage('options.html', `new Promise((r) => setTimeout(() => r(String(!document.getElementById('damaged').hidden)), 500))`)) === 'true';
+  const offeredUnreadable = await damagedOffered();
+  const setAsideUnreadable = await fromSettings();
   const popupDown = await S.inExtensionPage('popup.html', `new Promise((r) => setTimeout(() => r(document.getElementById('state').textContent), 500))`);
   const settingsDown = await S.inExtensionPage('options.html', `new Promise((r) => setTimeout(() => r(document.getElementById('health').hidden ? '' : document.getElementById('healthText').textContent), 500))`);
   // The site enrolled through the settings page is the one at stake: the build's preset
@@ -1027,6 +1102,38 @@ async function main() {
   check('once storage reads again, trying again recovers: the site verifies and runs',
     retried?.ok === true && verified(recovered) && recovered.app === 'ran', `retry=${JSON.stringify(retried)} page=${JSON.stringify(recovered)}`);
   await ask({ type: 'forget', origin: SITE2 });
+
+  // Damaged rather than unreadable: the stored sites are read, but are not a list of sites.
+  // Trying again cannot help, so the settings page offers to set them aside (asked from
+  // there, confirmed; the popup cannot): they are kept under a key of their own, and the
+  // extension starts with none stored, so the site built into this test build is checked
+  // again.
+  step('damaged: writing');
+  const storageApi = `((typeof browser !== 'undefined' && browser.storage) ? browser.storage : chrome.storage).local`;
+  await S.inExtensionPage('popup.html', `${storageApi}.set({ sites: 'not a list of sites' }).then(() => 'ok')`);
+  if (CHROMIUM_RUN) {
+    await S.extension!.stop();
+    await sleep(500);
+    await ask({ type: 'health' });
+    await S.extension!.ready();
+  } else {
+    await S.close();
+    S = await launch(profile, ext);
+  }
+  step('damaged: restarted');
+  const healthDamaged = (await ask({ type: 'health' })).r;
+  const offeredDamaged = await damagedOffered();
+  const fromPopup = await ask({ type: 'setAside', confirmed: true });
+  const setAsideDamaged = await fromSettings();
+  const kept = JSON.parse(await S.inExtensionPage('popup.html',
+    `${storageApi}.get(null).then((all) => JSON.stringify(Object.entries(all).filter(([k]) => k.startsWith('sites-set-aside-')).map(([, v]) => v)))`)) as unknown[];
+  await go('/');
+  const afterSetAside = await waitFor((x) => verified(x) && x.app === 'ran', 20000);
+  check('stored sites read but damaged: the settings page offers to set them aside (not after a failed read, and not from the popup); confirmed, they are kept under a key of their own and the built-in site is checked again',
+    !offeredUnreadable && /could not be read, so try again/.test(setAsideUnreadable.error ?? '') &&
+      healthDamaged?.ok === false && healthDamaged?.damaged === true && offeredDamaged && /settings page/.test(fromPopup.error ?? '') &&
+      setAsideDamaged.r?.ok === true && kept.includes('not a list of sites') && verified(afterSetAside) && afterSetAside.app === 'ran',
+    `unreadable: offered=${offeredUnreadable} setAside=${JSON.stringify(setAsideUnreadable)} damaged: health=${JSON.stringify(healthDamaged)} offered=${offeredDamaged} popup=${JSON.stringify(fromPopup)} settings=${JSON.stringify(setAsideDamaged)} kept=${JSON.stringify(kept)} page=${JSON.stringify(afterSetAside)}`);
 
   // service worker at a non-/sw.js path (F2)
   await go('/sw.html');

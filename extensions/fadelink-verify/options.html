@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><title>FadeLink Verify — sites</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <h1>Sites FadeLink Verify checks</h1>
-<div id="health" role="alert" hidden><p class="bad" id="healthText"></p><button id="retry" type="button">Try again now</button></div>
+<div id="health" role="alert" hidden><p class="bad" id="healthText"></p><button id="retry" type="button">Try again now</button>
+  <p id="damaged" hidden>The saved sites were read, but they are damaged, so trying again will not help. You can set them aside: they are kept in the extension's storage under a key of their own, and the extension starts again with no sites saved. Every site you added must then be added again. <button id="setAside" type="button">Set the damaged sites aside</button></p></div>
 <ul id="sites"></ul>
 <h2>Add a site</h2>
 <p>Its address, and the keys of the log that vouches for its releases and of the witnesses who cosign it. Leave the keys empty to use the ones built in.</p>

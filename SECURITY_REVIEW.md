@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.19.0-draft)
+# Security review — FadeLink Open Core (v0.20.0-draft)
 
 **What this is, and is not.** This is an **advisor-guided self-review by the author**,
 backed by the test batteries below, plus **two local-model adversarial passes** run on
@@ -7,7 +7,9 @@ the author's own machine — Ollama `gemma3:4b` (digest `68ceab7e468a`) and the 
 **CodeQL** security-extended analysis. Those passes produced **zero confirmed
 findings** (every lead reproduced-or-refuted by hand; see the triage sections). The v0.18
 red team by the author, with a second AI model reviewing, found eight problems and
-fixed them (*Red team (v0.18)*); it is not an audit either. An
+fixed them (*Red team (v0.18)*); it is not an audit either. Four reports by another AI
+model (an AI coding agent the author ran on this repository) are recorded below with what
+was fixed; they are not outside or human reviews either. An
 earlier independent *cloud* AI-reviewer pass was started but **did not complete** (it
 hit the account's 5-hour API limit); this round, per the owner's instruction, **no
 cloud subagent was launched** — the local models stood in for it. None of this is the
@@ -15,7 +17,7 @@ independent third-party cryptographic audit the project still needs (that is the
 fellowship roadmap item in `PROTOCOL.md` / the LOI's Q4). Local models and a SAST tool
 are a cheap extra sweep, **not** an audit, and "ran a local red-team" must never become
 "passed a red-team" in the README or LOI. First dated 2026-12-08; updated 2026-12-09
-for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0. Against the `waict-wg` drafts at upstream commit `174a2d5` (still the latest
+for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0 and v0.20.0. Against the `waict-wg` drafts at upstream commit `174a2d5` (still the latest
 on 2026-12-09).
 
 ## Threat model
@@ -128,9 +130,10 @@ these review fixes. Nothing found this session amounts to code execution or key
 compromise; the worst (V1/V2) let a malicious server change a page's HTML while it still
 showed "verified". The scanners corroborated but did not find any of these.
 
-## Outside review of v0.12.0-draft (fixed in v0.13.0)
+## First review by another AI model, of v0.12.0-draft (fixed in v0.13.0)
 
-An outside review's report (not a formal third-party audit) listed three release
+A review by another AI model (an AI coding agent the author ran on this repository: not a
+human review, not an outside one, not an audit) listed three release
 blockers and six findings. Each was checked
 against the code before acting; one blocker was already stale. Nothing found amounts to
 code execution, key compromise or a way past an honest log and its witnesses. The most
@@ -149,9 +152,9 @@ log anchor the extension keeps for a site.
 | A5 | Compatibility | **Unknown top-level manifest fields were rejected**, though WAICT says they MUST be ignored. | Ignored; every WAICT-defined field is validated (32-byte base64url hash lists, `resource_delimiter` a string). Safe because every WAICT field is an allowlist: one this verifier does not act on grants nothing. |
 | A6 | Test gap | **No browser-level tests.** | `npm run test:browser`: the extension in headless Firefox 140.7 ESR over WebDriver BiDi, seven checks (V1, F1, F2, A1, a tampered script, an honest page, and a non-enrolled control). It confirmed F2's premise. |
 
-## Second outside review (fixed in v0.14.0)
+## Second review by another AI model (fixed in v0.14.0)
 
-A second outside report (again not a formal audit) was written against an older snapshot:
+A second report by another AI model (again run by the author; not an audit) was written against an older snapshot:
 several of its items were already fixed by v0.13.0 (listed below, with the evidence). Each
 remaining claim was checked against the code first. B1, B3, B4, B5 and B6 were shown
 failing on the old code before the fix was trusted; B2's await and B7 rest on code review
@@ -192,13 +195,13 @@ The owner asked for everything still open in the open core to be fixed. Done in 
 | Item | Before | Now |
 |---|---|---|
 | Log scaling (A4) | every check read the whole log (28.5 MiB at 100k) | a returning verifier reads only new entry bundles (42 KiB at 100k, 10 new); SPEC v0.4-draft §9 item 4, §10b — see *Log scaling* below |
-| Report channel (outside review (b)) | a placeholder | GitHub private vulnerability reporting, switched on at publication (`GOVERNANCE.md` checklist); no address published |
+| Report channel (second AI-model review (b)) | a placeholder | GitHub private vulnerability reporting, switched on at publication (`GOVERNANCE.md` checklist); no address published |
 | CI never run | no evidence beyond local runs | `npm run ci:local`: the workflow's steps pass in a clean, digest-pinned container; still never run on GitHub |
 | WASM / `import()` / module workers | "not exhaustively enumerated" | three Firefox checks, each failing with its guard disabled; no product change was needed |
 | One witness | documented as a floor | the options page also warns on every site that needs only one |
 
 **Left as they are, on purpose:** narrowing host permissions (the cost is recorded
-under the second outside review); WAICT's `event_handler`/`style_attr`/`inline_url`
+under the second AI-model review); WAICT's `event_handler`/`style_attr`/`inline_url`
 hash categories (they need `'unsafe-hashes'`, which loosens the CSP, and both WAICT's
 hash definition and Firefox 140's support are unconfirmed, while today's behaviour
 fails closed); and the history rewrite, which waits for publication (`GOVERNANCE.md`).
@@ -351,9 +354,9 @@ above. Not tested: an update of the extension (an extension loaded with
 for Testing), prerendering, tabs restored after a browser restart, an attach that fails,
 the bar's cancel button, and branded Chrome, Edge or Brave.
 
-## Third outside review (fixed in v0.19.0)
+## Third review by another AI model (fixed in v0.19.0)
 
-A third outside report (again not a formal audit), on v0.18.0-draft, listed three issues
+A third report by another AI model (again run by the author; not an audit), on v0.18.0-draft, listed three issues
 and a deployment default to change, then what it still found needed for readiness. Each issue was first shown on
 v0.18.0-draft's own code, in Firefox and in Chromium, by the steps the new check runs, in a
 scratch copy that printed what happened (the old adapters given only the test build's
@@ -405,6 +408,94 @@ enrolment, not by a real storage fault. The release's deadlines (30 s, 5 min) ar
 what the browser checks run with (4 s and 10 s); its read size is. Firefox holding every
 page while it cannot read its sites is a real cost, chosen over letting enrolled sites
 through.
+
+## Preloading, and a fourth review by another AI model (fixed in v0.20.0)
+
+**Preloading** was found by the author while widening the Chromium checks, not by the
+review. A page's speculation rules make Chromium prefetch another page in the background,
+outside any debugger session, and a navigation to it then uses the prefetched bytes
+without asking the network again: a preloaded page that was not read.
+
+| # | Found | Impact | Fix | Evidence |
+|---|---|---|---|---|
+| P1 (high) | A `Speculation-Rules` header on a checked page of an enrolled site, or inline rules on another site's page in a tab the extension was attached to (the tab was let through to every enrolled host), made Chromium prefetch a page of the site, unread | following a link showed that page as the server sent it: a changed page ran in Chromium | the header is taken off everything an enrolled site sends (its pages cannot carry inline rules: the verifier's policy refuses them); a tab is let through only to the origin of the page it shows (if the block rule matches it) or nowhere, decided on that page's response before any of it reaches the tab, and again when a navigation commits or fails | two checks in Chromium 144 and Chrome for Testing 156; Firefox runs the same pages and refuses them. On v0.19.0-draft, in Chrome for Testing 156, both changed pages ran: their trace reached the other server, and the server saw both prefetched (`sec-purpose: prefetch`). Not run on v0.19.0-draft in Chromium 144 |
+
+**The fourth report**, by another AI model (run by the author; not an audit), was on
+v0.19.0-draft. It found five problems it rated high or medium and a list of smaller ones.
+Each was checked against the code first. Where a browser could show one, a check was
+written and seen to fail before the fix (column Evidence).
+
+| # | Found | Impact | Fix | Evidence |
+|---|---|---|---|---|
+| Q1 (high) | Chromium: when the extension started again (a crash) unable to read its sites, a response already paused in a tab it had attached before was passed on, as an unknown site's | a tampered file of an enrolled site, asked for while the extension was down, ran | the hosts the block rule names, as the browser kept it, are read as the extension starts; while it cannot read its sites, a paused response for one of them is refused (everything paused is refused if the rule cannot be read either) | a check in Chromium 144 and Chrome for Testing 156: a page open when the extension stops asks for a tampered script, the extension starts unable to read its sites, and the script is refused. On v0.19.0-draft, in Chrome for Testing 156, the script ran (its trace reached the other server); so it did with a first cut of the fix, which read the rule too late. With the fix it passed in each of three rounds of the three browsers run at once, in both Chromium builds |
+| Q2 (high) | Chromium saved an enrolment before adding the site to the block rule; if the rule could not be updated, the site stayed enrolled | a site listed as checked that loads unread wherever the debugger is not attached | the enrolment is undone (an earlier record of the site restored, with the log state as it is now, which only grows) and the settings page says so | unit tests, one shown failing with a restore that winds the log state back. Not in a browser: the rule update cannot be made to fail on demand |
+| Q3 (high) | A stored site was checked only loosely: an origin that is not canonical (`""`, upper case, a trailing slash) loaded as a healthy list | that site would never match a page, so it went unchecked, while the extension said it was healthy | each field is checked as an enrolment writes it (canonical origin, keys as text, typed optional fields); otherwise the list is damaged (below) | unit tests (four malformed records). The report showed `origin: ""` loading as healthy in memory |
+| Q4 (high) | If removing a site's service workers failed (at enrolment or start), the failure was only recorded | in Firefox, whose response filter cannot read a page a worker serves, a worker left behind could serve the site's pages unread | the site's pages that reach the extension are refused (`workers_remain`), with a notice saying why, and removal is tried again on each, until it works | a unit test. The impact rests on code review: a removal cannot be made to fail on demand in either browser |
+| Q5 (medium) | The popup's status was cleared only by a navigation to another origin, and a page check that finished late still set it | a tampered page's status stayed on after a navigation within the site; a slow check could describe a page the tab no longer showed | each navigation that starts clears it, and counts; a check that finishes after a newer navigation started is recorded but sets no status, badge or block (its own page still gets its notice) | unit tests. The report showed the stale status in memory |
+| Q6 (low) | Chromium raced each read of a response against the deadlines, but not opening the stream or closing it | a stream that never opened or closed could hold a response past the deadline | both are raced too; a stream that opens late is closed | bounded by the code; not covered by a test |
+| Q7 (tooling) | The extension build emptied whatever `--out` named; the publish preflight scanned the history's commit messages but not its files; the release CLI could not ask for more than one cosignature; both extension manifests said 0.1.0 | a mistyped `--out` deleted a folder; a private file removed in a later commit would still be published | `--out` is emptied only if everything in it is a file the build writes (R8 below); the preflight scans every file as it was in every commit (R7); `--min-witnesses`; 0.20.0 | tests for the build (a folder holding a file of someone's is left alone, even beside the build's own files; an earlier build is rebuilt); the history scan shown in a scratch clone (R7) |
+
+**From v0.19's own list.** B: release builds no longer contain the test hooks; the build
+puts `src/testHooks.release.ts` in their place, and `tests/extensionBuild.test.ts` checks
+that neither browser's release build has any of their names while a test build has them.
+C: damaged saved sites can be set aside from the settings page, after confirming, kept
+under a key of their own (`docs/BROWSERS.md`); tested in both browsers, with the popup
+refused. A failed read is never offered this.
+
+**Looked at and left, with the reason.** The report's other points, checked:
+- *A stored view edited to drop a revocation* would pass, because the view's leaves are
+  not bound to its root. Only someone who can write the browser profile can do that, and
+  they can as easily remove the site: outside the threat model above. The checks in Q3
+  catch damage, not a well-formed edit.
+- *Many large responses at once* are not limited together, only each on its own. A site
+  could make the browser hold several at a time (availability). On the roadmap.
+- *Firefox's deadline starts with the response*, so a server that never answers is not
+  given up by the extension: the browser's own wait applies, and the extension holds
+  nothing meanwhile.
+- *check-sync* does not ask whether every file is listed; `tests/manifestCoverage.test.ts`
+  does.
+- *The library's default of one cosignature* stays (it decides verdicts for sites
+  already enrolled and for the vectors); the settings page asks for two, and the CLI now
+  takes `--min-witnesses`.
+- *A first visit reads the whole log*: still so (`ROADMAP.md`, "Bounded first contact").
+- *The notice after a restart* (v0.19, "Found by the new checks, known") can still be
+  lost when two reloads overlap; the file is still refused. A load known to be replaced no
+  longer takes the notice (R5 below), but whether that closes it is not known: it has not
+  been reproduced on demand, so it stays listed.
+
+**Not covered.** Preloading Chromium starts on its own (address-bar predictions,
+bookmarks, the new-tab page) and another site's page restored from the back/forward cache
+in a tab that was let through are not tested. While Chromium's extension cannot read its
+sites, a service worker the site registered before it was enrolled, if removing it never
+worked, could answer for the site: the block rule does not see what a worker serves.
+
+**A second pass by the same model, on these changes**, found eight more points in them,
+four rated high. Each was checked against the code; it also confirmed the unhealthy
+refusal (Q1), the allow rules' origin patterns, the read races (Q6), the release build's
+hooks, `--min-witnesses` and the set-aside flow.
+
+| # | Found | Fix | Evidence |
+|---|---|---|---|
+| R1 (high) | Firefox: the `workers_remain` refusal sat in the page check, which a page a worker serves from its own cache never reaches | Firefox also tries removing the workers again as a page or frame of the site is requested, and stops the request if they are still there | code review. Whether a request a worker would answer is stopped there is not tested: removal cannot be made to fail in a browser |
+| R2 (high) | A stored log state was checked only as "an object": a `size` of `"0"` would compare as 0, an anchor that anchors nothing | the state must have a whole-number size and a 32-byte root, or be absent; a view's other fields are checked where it is used, and one that fails is read as that anchor alone | unit tests (three malformed states refused, two good ones kept) |
+| R3 (high) | An enrolment whose save failed stayed in memory: enrolled, with no rule added | undone in memory too. A failed save of an undo is recorded; storage then still holds the enrolment, which the next start reads and blocks (enrolled and blocked, never one without the other). The moments between saving an enrolment and adding its rule are left: the enrolment is not complete until then | unit test |
+| R4 (high) | Chromium: an allow-rule update that failed left the old, wider rule in place while the extension believed the narrow one, and the same request was then skipped | a failed update removes every allow rule (tabs blocked, not let through) and the next change writes them again; the start removes old allow rules before anything else | code review: the rule update cannot be made to fail on demand |
+| R5 (medium) | The navigation count was taken when the page check began, after the body had been read; the reload notice and the too-large and too-slow paths did not use it | taken as the request starts (Firefox) or the response pauses (Chromium), and checked on every path, refused files included (after the third pass, below); a load known to be replaced leaves a waiting notice for the load that replaced it | unit tests, each written first and seen to fail (a replaced load set "checking"; a file a page had left reloaded the tab) |
+| R6 (medium) | A page restored from the back/forward cache is not checked again, so the popup has no status for it | left: no status is better than one about another page. Firefox, within one site, can still show what it said about the page before (the third pass) | documented (`docs/BROWSERS.md`) |
+| R7 (tooling) | The history scan judged file contents but not old file names or sizes, and each version under one path only | every commit's tree is walked: names, sizes and contents, each version under every path it had | a scratch clone: a deleted `.env`, a deleted file with an address, and a fixture's keys copied to a new path, each found only with `--history` |
+| R8 (tooling) | The `--out` guard took a folder holding the build's three main files and anything else for an earlier build | emptied only if everything in it is a file the build writes, and a file, not a folder of that name (after the third pass) | test |
+
+**A third pass, on those fixes**, judged R2 and R7 closed and the rest partly closed. Two
+more were fixed from it: a file refused for a page the tab has since left no longer marks
+or reloads the tab (R5), and a folder named like a file the build writes stops the build
+(R8). Its one new finding, allow rules left behind after a failed update if their ids
+passed 1,099, needs over a thousand neighbour origins let through at the same moment (the
+ids are numbered afresh on each update, not one after another over time). Still, the ids
+are now capped at 900, and the fallback also removes any it finds. What it found still
+open is left, and documented: in Firefox, a page requested in the moments after a start,
+before the site's workers are removed again; the moments between saving an enrolment and
+adding its rule; and R6 in Firefox. The three browsers passed every check after the second
+pass's fixes and again after the third's.
 
 ## Documented gaps — NOT fixed here (by design)
 

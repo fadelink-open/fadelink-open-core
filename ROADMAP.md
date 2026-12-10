@@ -3,10 +3,22 @@
 Where this goes next, in order. Each item ships something anyone can check. Dates are
 not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 
+## Done (v0.20)
+
+- **Preloading in Chromium closed** for the cases a page can start: a site's
+  `Speculation-Rules` header, and another site's page prefetching an enrolled site's page
+  in a tab the extension was attached to (`docs/BROWSERS.md`, "Preloading").
+- **A fourth AI-model review's issues, closed** (`SECURITY_REVIEW.md`, "Fourth review by
+  another AI model"): a response paused across a restart that cannot read the sites is
+  refused; an enrolment Chromium cannot block is undone; damaged saved sites are found as
+  damaged, and can be set aside from the settings page; a site whose service workers could
+  not be removed is refused until they are; the popup's status follows each navigation.
+- **Release builds carry no test code**, checked by a test.
+
 ## Done (v0.19)
 
-- **A third outside review's issues, closed**, each first shown on v0.18's code and now
-  checked in both browsers (`SECURITY_REVIEW.md`, "Third outside review"): unreadable
+- **A third AI-model review's issues, closed**, each first shown on v0.18's code and now
+  checked in both browsers (`SECURITY_REVIEW.md`, "Third review by another AI model"): unreadable
   saved sites no longer turn checking off; the popup describes only the page a tab shows
   now; responses that stop or trickle are given up at a deadline; the settings page asks
   for two cosignatures by default.
@@ -109,12 +121,17 @@ not promised: this is a one-maintainer project (see `GOVERNANCE.md`).
 - **An independent security review**, scoped to the `0xc0` construction and the policy
   evaluator, published in full.
 - **Chromium, the rest.** Test what `docs/BROWSERS.md` lists as untested (an update of
-  the extension, prerendering, restored tabs, the debugging bar's cancel button) and
-  branded Chrome, Edge and Brave by hand. The bar stays as long as reading a response's
-  bytes in Chromium needs the debugger.
+  the extension, restored tabs, the debugging bar's cancel button, preloading the browser
+  starts on its own, a page restored from the back/forward cache) and branded Chrome, Edge
+  and Brave by hand. Preloading could also be turned off while the extension runs, at the
+  cost of one more permission (`privacy`); not decided. The bar stays as long as reading a
+  response's bytes in Chromium needs the debugger.
+- **A memory budget across responses.** Each response is read within its own byte limit,
+  but many at once are not limited together: a site could make the browser hold several
+  large responses at a time.
 - **The notice after a restart.** Keep a withheld file's notice until a load that was
   given it has committed, so that two overlapping reloads after a crash of the Chromium
-  worker cannot lose it (`SECURITY_REVIEW.md`, "Third outside review").
+  worker cannot lose it (`SECURITY_REVIEW.md`, "Third review by another AI model").
 
 ## Not planned
 

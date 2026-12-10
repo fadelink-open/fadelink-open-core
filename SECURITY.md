@@ -1,9 +1,10 @@
 # Security policy
 
 > **Latest review:** see [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) — an
-> advisor-guided self-review and red team (v0.19.0-draft, 2026-12-10), backed by 561
+> advisor-guided self-review and red team (v0.20.0-draft, 2026-12-10), backed by 561
 > tests, a real-browser harness (Firefox, 40 checks; Chromium and Chrome for Testing, 41
-> each), fixes from three outside reviews' reports, and an
+> each), fixes from four reviews by another AI model (run by the author; not audits),
+> and an
 > additional local-model (`gemma3:4b`) adversarial pass that produced **0 confirmed
 > findings**. It is **not** an independent third-party cryptographic audit; that remains
 > on the roadmap.

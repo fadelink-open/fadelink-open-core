@@ -30,8 +30,9 @@ Everything that passes there and should not is a lead.
    `withdrawn`; or the verifier stops checking a site without the person choosing to.
    **Or a network witness** (`waict-witness.ts serve`) cosigns a checkpoint that does not
    extend the one it last cosigned.
-5. **Two implementations disagree** on a conformance vector: this core, the independent
-   verifier (`scripts/independent-verifier.mjs`) or your own port (`docs/PORTING.md`).
+5. **Two implementations disagree** on a conformance vector: this core, the second
+   verifier (`scripts/independent-verifier.mjs`: same author, no shared code) or your own
+   port (`docs/PORTING.md`).
 6. **Unbounded work from bounded input**: a crash, hang or memory blow-up past the limits
    in `packages/core/src/waict/limits.ts`.
 
@@ -78,5 +79,5 @@ with you on the timing of any disclosure.
 
 | Who | What | Fixed in |
 |---|---|---|
-| *Two outside reviews (2026)* | Frame and worker bypasses, a fail-open witness setting, an unawaited anchor save, crash-unsafe log and witness tools, and more: see `SECURITY_REVIEW.md` | v0.13.0 to v0.15.0 |
+| *Reviews by another AI model, run by the author (2026)* | Frame and worker bypasses, a fail-open witness setting, an unawaited anchor save, crash-unsafe log and witness tools, and more: see `SECURITY_REVIEW.md` | v0.13.0 to v0.15.0 |
 | *you?* | | |

@@ -7,10 +7,18 @@
  *   - FAIL CLOSED FIRST. A persistent (dynamic) declarativeNetRequest rule blocks every
  *     request to an enrolled site's host, in every tab and in no tab at all. A tab is let
  *     through (a session rule naming its id) only while the debugger is attached to it
- *     with the Fetch domain enabled. Anything that would reach the site without passing
- *     through this file is blocked, not let through: a tab this could not attach to, a
- *     shared or service worker (they belong to no tab), a request made before this worker
- *     started.
+ *     with the Fetch domain enabled, and only while its page is an enrolled site's (or
+ *     loading one). Anything that would reach the site without passing through this file
+ *     is blocked, not let through: a tab this could not attach to, a shared or service
+ *     worker (they belong to no tab), a request made before this worker started.
+ *   - PRELOADING. A page's speculation rules make the browser prefetch a page, outside any
+ *     debugger session, and a navigation to it then uses those bytes without asking the
+ *     network again: nothing here would read them. So the `Speculation-Rules` header is
+ *     taken off everything an enrolled site sends (its pages cannot carry inline rules: the
+ *     verifier's CSP refuses them), and a tab whose page becomes another site's (decided on
+ *     that page's response, before any of it reaches the tab) is let through only to that
+ *     page's own origin, if the block rule matches it, or nowhere: a prefetch it asks for
+ *     of an enrolled site is blocked. Prerendering is off while a debugger is attached.
  *   - In an attached tab, every response is paused (CDP `Fetch`, response stage) in the
  *     tab's session and in each frame's or worker's session (`Target.setAutoAttach`, each
  *     child paused until its own interception is on). A response from an enrolled origin
@@ -27,9 +35,11 @@
  *     again), attaches to every other tab showing an address the rule blocks, and reloads
  *     them.
  *   - If the enrolled sites cannot be read from storage (`E.health`), the block rule is
- *     left as the browser kept it (it names the sites enrolled before), the allow rule
- *     stays removed and nothing is attached: those sites stay blocked in every tab until
- *     the sites can be read (retried every 30 s, and from the settings page).
+ *     left as the browser kept it (it names the sites enrolled before), the allow rules
+ *     stay removed and nothing is attached: those sites stay blocked in every tab until
+ *     the sites can be read (retried every 30 s, and from the settings page). A response
+ *     already paused in a tab attached before (a crash) is refused if the kept rule names
+ *     its host: this worker cannot tell which of those sites it is.
  *   - A response is read whole before any of it is passed on, within a byte limit and two
  *     deadlines (less than one read, READ_CHUNK_BYTES, in the idle time; not complete in
  *     time).
@@ -40,7 +50,8 @@
  */
 import * as E from './engine';
 import type { Kind, Status } from './engine';
-import { FAIL_LOAD_KEY, TEST } from './testHooks';
+import { beforeLoad, extraMessage } from './testHooks';
+import { setAside } from './sites';
 
 declare const chrome: any;
 
@@ -50,6 +61,13 @@ const ALL_TYPES = ['main_frame', 'sub_frame', 'stylesheet', 'script', 'image', '
 
 /** Tabs whose debugger session is attached with interception on, and their main frame ids. */
 const attached = new Map<number, { mainFrame: string }>();
+/**
+ * Where each attached tab is let through (absent: nowhere): 'all' the enrolled hosts, while
+ * its page is an enrolled site's or it is loading one; or one origin, the page's own, when
+ * the page is of another origin the block rule matches (a subdomain, another port).
+ */
+type Allow = 'all' | string;
+const allowed = new Map<number, Allow>();
 /** Attaches in progress, so two navigations do not attach twice. */
 const attaching = new Map<number, Promise<boolean>>();
 /**
@@ -67,14 +85,31 @@ function noteDest(tabId: number, requestId: string, headers: Record<string, stri
 
 const hostOf = (origin: string) => new URL(origin).hostname;
 const enrolledHosts = () => [...new Set([...E.sites.keys()].map(hostOf))];
+/**
+ * The hosts the block rule names as the browser kept it, read as this worker starts (before
+ * anything waits on the sites): what is held while the sites cannot be read. The rule is
+ * not changed while they cannot be (`syncBlockRule`).
+ */
+const keptHosts: Promise<string[] | null> = chrome.declarativeNetRequest
+  .getDynamicRules()
+  .then((rules: { id: number; condition: { requestDomains?: string[] } }[]) => rules.find((r) => r.id === BLOCK_RULE)?.condition.requestDomains ?? [])
+  .catch(() => null);
+const hostIn = (url: string, hosts: string[]) => {
+  try {
+    const h = new URL(url).hostname;
+    return hosts.some((x) => h === x || h.endsWith(`.${x}`));
+  } catch {
+    return false;
+  }
+};
 
 const ready = E.start({
   loadSites: async () => {
-    const got = await chrome.storage.local.get(TEST?.storageSwitch ? ['sites', FAIL_LOAD_KEY] : 'sites');
-    if (TEST?.storageSwitch && got[FAIL_LOAD_KEY]) throw new Error('storage could not be read (test switch)');
-    return got.sites;
+    await beforeLoad(chrome.storage.local);
+    return (await chrome.storage.local.get('sites')).sites;
   },
   saveSites: (sites) => chrome.storage.local.set({ sites }),
+  setAsideSites: () => setAside(chrome.storage.local),
   setBadge(tabId: number, status: Status | null) {
     if (tabId < 0) return;
     const [text, color] = status === null ? ['', '#6b7280'] : status === 'verified' ? ['✓', '#15803d'] : status === 'tampered' ? ['!', '#b91c1c'] : ['…', '#6b7280'];
@@ -122,14 +157,74 @@ function blockedByRule(url: string): boolean {
   return enrolledHosts().some((h) => host === h || host.endsWith(`.${h}`));
 }
 
-/** The allow rule names exactly the attached tabs (all resource types, main_frame included). */
-async function syncAllowRule(): Promise<void> {
-  const tabIds = [...attached.keys()];
-  const hosts = enrolledHosts();
-  await chrome.declarativeNetRequest.updateSessionRules({
-    removeRuleIds: [ALLOW_RULE],
-    addRules: tabIds.length && hosts.length ? [{ id: ALLOW_RULE, priority: 2, action: { type: 'allow' }, condition: { requestDomains: hosts, tabIds, resourceTypes: ALL_TYPES } }] : [],
+/** Rule ids from here up: the one-origin allows (one rule per origin, naming its tabs). */
+const ORIGIN_ALLOW_FIRST = 100;
+/** At most this many one-origin allows at once (Chromium allows 1000 regex rules in all). */
+const ORIGIN_ALLOW_CAP = 900;
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The allow rules name exactly the attached tabs that are let through (`allowed`): all
+ * resource types, main_frame included. Updates run ONE AT A TIME, each writing the tabs as
+ * they are when it runs, so a slow earlier update never lands over a later one. An update
+ * that fails falls back to removing every allow rule (each tab blocked, never let through
+ * wider than `allowed` says) and leaves `allowStale` set, so the next change writes them
+ * again even if it asks for what `allowed` already says.
+ */
+let allowChain: Promise<void> = Promise.resolve();
+let allowStale = false;
+function syncAllowRule(): Promise<void> {
+  const run = allowChain.then(async () => {
+    const hosts = enrolledHosts();
+    const all: number[] = [];
+    const byOrigin = new Map<string, number[]>();
+    for (const [tabId, a] of allowed) {
+      if (!attached.has(tabId)) continue;
+      if (a === 'all') all.push(tabId);
+      else byOrigin.set(a, [...(byOrigin.get(a) ?? []), tabId]);
+    }
+    const addRules: object[] = [];
+    if (all.length && hosts.length) addRules.push({ id: ALLOW_RULE, priority: 2, action: { type: 'allow' }, condition: { requestDomains: hosts, tabIds: all, resourceTypes: ALL_TYPES } });
+    // Numbered afresh on each update, so the ids count the origins allowed now. Past the
+    // cap, a tab gets no allow at all (blocked, not let through).
+    let id = ORIGIN_ALLOW_FIRST;
+    for (const [origin, tabIds] of byOrigin) {
+      if (id >= ORIGIN_ALLOW_FIRST + ORIGIN_ALLOW_CAP) break;
+      addRules.push({ id: id++, priority: 2, action: { type: 'allow' }, condition: { regexFilter: `^${escapeRegex(origin)}/`, tabIds, resourceTypes: ALL_TYPES } });
+    }
+    const ours = (i: number) => i === ALLOW_RULE || i >= ORIGIN_ALLOW_FIRST;
+    try {
+      const old = ((await chrome.declarativeNetRequest.getSessionRules()) as { id: number }[]).map((r) => r.id).filter(ours);
+      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: old, addRules });
+      allowStale = false;
+    } catch (err) {
+      allowStale = true;
+      E.record({ event: 'allow_update_failed', err: String(err) });
+      // Every id an allow rule can have (ids with no rule are ignored), and any other found.
+      const found = ((await chrome.declarativeNetRequest.getSessionRules().catch(() => [])) as { id: number }[]).map((r) => r.id).filter(ours);
+      const ids = [ALLOW_RULE, ...Array.from({ length: ORIGIN_ALLOW_CAP }, (_, k) => ORIGIN_ALLOW_FIRST + k)];
+      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [...new Set([...ids, ...found])] }).catch(() => {});
+      throw err;
+    }
   });
+  allowChain = run.catch(() => {});
+  return run;
+}
+
+/** Where a tab whose page is at `url` is let through: see `allowed`. */
+function allowFor(url: string): Allow | null {
+  const origin = E.originOf(url);
+  if (origin && E.sites.has(origin)) return 'all';
+  return origin && blockedByRule(url) ? origin : null;
+}
+
+/** Let an attached tab through to `a` (null: nowhere); resolves once the rules say so. */
+async function setAllow(tabId: number, a: Allow | null): Promise<void> {
+  if (!attached.has(tabId) || ((allowed.get(tabId) ?? null) === a && !allowStale)) return;
+  if (a === null) allowed.delete(tabId);
+  else allowed.set(tabId, a);
+  E.record({ event: 'allow', tabId, to: a });
+  await syncAllowRule();
 }
 
 // ---- Attaching. ----
@@ -163,12 +258,14 @@ function attach(tabId: number): Promise<boolean> {
       await send(target, 'Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
       const { targetInfo } = await send(target, 'Target.getTargetInfo');
       attached.set(tabId, { mainFrame: targetInfo.targetId });
+      allowed.set(tabId, 'all'); // attached for a navigation the block rule stopped
       await syncAllowRule();
       E.record({ event: 'attached', tabId });
       return true;
     } catch (err) {
       E.record({ event: 'attach_failed', tabId, err: String(err) });
       attached.delete(tabId);
+      allowed.delete(tabId);
       await syncAllowRule().catch(() => {});
       await chrome.debugger.detach(target).catch(() => {});
       return false;
@@ -215,7 +312,14 @@ function within<T>(p: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
 async function readBody(target: object, requestId: string, maxBytes: number): Promise<Uint8Array | 'large' | 'idle' | 'total'> {
   const { idleMs, totalMs } = E.readDeadlines();
   const end = Date.now() + totalMs;
-  const { stream } = await send(target, 'Fetch.takeResponseBodyAsStream', { requestId });
+  const taking = send(target, 'Fetch.takeResponseBodyAsStream', { requestId });
+  const taken = await within(taking, idleMs);
+  if (taken === TIMED_OUT) {
+    // Abandoned; a stream that comes later is closed as it comes.
+    void taking.then(({ stream }: { stream: string }) => send(target, 'IO.close', { handle: stream })).catch(() => {});
+    return 'idle';
+  }
+  const { stream } = taken;
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
@@ -231,7 +335,8 @@ async function readBody(target: object, requestId: string, maxBytes: number): Pr
       if (r.eof) break;
     }
   } finally {
-    await send(target, 'IO.close', { handle: stream }).catch(() => {});
+    // Not waited on for long: the stream is abandoned either way.
+    await within(send(target, 'IO.close', { handle: stream }), 1000);
   }
   const out = new Uint8Array(total);
   let at = 0;
@@ -259,9 +364,20 @@ function kindOf(dest: string | null, resourceType: string, isMainFrame: boolean)
   return ['Image', 'Font', 'Media', 'TextTrack', 'XHR', 'Fetch', 'EventSource', 'Ping', 'CSPViolationReport', 'Manifest'].includes(resourceType) ? 'passive' : 'code';
 }
 
-/** The response headers to send with rewritten bytes: the body is new, so no length or encoding. */
+/**
+ * The response headers to send with rewritten bytes: the body is new, so no length or
+ * encoding; and no speculation rules (see PRELOADING above): a page the browser prefetched
+ * for them would reach the tab without passing through here.
+ */
 function passHeaders(headers: { name: string; value: string }[], extra: { name: string; value: string }[] = []) {
-  return [...headers.filter((h) => !/^(content-length|content-encoding|transfer-encoding)$/i.test(h.name)), ...extra];
+  return [...headers.filter((h) => !/^(content-length|content-encoding|transfer-encoding|speculation-rules)$/i.test(h.name)), ...extra];
+}
+
+/** Whether a top-level response becomes the tab's page (not a redirect, an empty answer or a download). */
+function becomesPage(status: number, headers: { name: string; value: string }[]): boolean {
+  if (status >= 300 && status < 400 && header(headers, 'location')) return false;
+  if (status === 204 || status === 205) return false;
+  return !/^\s*attachment/i.test(header(headers, 'content-disposition') ?? '');
 }
 
 async function onPaused(target: { tabId: number; sessionId?: string }, p: any): Promise<void> {
@@ -270,6 +386,21 @@ async function onPaused(target: { tabId: number; sessionId?: string }, p: any): 
   const refuse = () => send(target, 'Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
   const url: string = request.url;
   const origin = E.originOf(url);
+  const seq = E.navOf(target.tabId); // before the body is read: a navigation started meanwhile makes this one old
+  // Unable to read the sites: nothing is judged. A response paused for a tab attached
+  // before (this worker crashed and started again) is refused if the kept block rule names
+  // its host, and passed on otherwise, as it would be in a tab never attached.
+  if (!E.health.ok) {
+    const held = await keptHosts;
+    // Not even the kept rule could be read: refuse everything paused (only tabs attached before).
+    return held === null || hostIn(url, held) ? refuse() : pass();
+  }
+  const tab = attached.get(target.tabId);
+  // The tab's own page is about to be this response's: from here on the tab is let through
+  // only where that page may go, before any of it reaches the tab (see PRELOADING above).
+  if (!target.sessionId && tab && frameId === tab.mainFrame && resourceType === 'Document' && responseStatusCode !== undefined && becomesPage(responseStatusCode, responseHeaders)) {
+    await setAllow(target.tabId, allowFor(url));
+  }
   if (!origin || !E.sites.has(origin) || responseStatusCode === undefined) return pass();
   // A redirect carries no body to judge; where it leads is paused again on its own.
   if (responseStatusCode >= 300 && responseStatusCode < 400 && header(responseHeaders, 'location')) return pass();
@@ -280,7 +411,6 @@ async function onPaused(target: { tabId: number; sessionId?: string }, p: any): 
     void E.purgeWorkers(origin);
     return refuse();
   }
-  const tab = attached.get(target.tabId);
   const isMainFrame = !target.sessionId && !!tab && frameId === tab.mainFrame;
   const destKey = `${target.tabId}:${networkId}`;
   const dest = reqHeaders['sec-fetch-dest'] ?? dests.get(destKey) ?? null;
@@ -293,7 +423,7 @@ async function onPaused(target: { tabId: number; sessionId?: string }, p: any): 
   }
   // Passive content not in the manifest (images, fonts, API calls, media) is not code.
   if (kind === 'passive' && !path.startsWith('/_next/static/')) return pass();
-  const req = { url, tabId: target.tabId, kind };
+  const req = { url, tabId: target.tabId, kind, seq };
   const bytes = await readBody(target, requestId, E.byteLimit(kind));
   if (typeof bytes === 'string') {
     const out = bytes === 'large' ? E.onTooLarge(req, E.byteLimit(kind)) : E.onTooSlow(req, bytes);
@@ -363,6 +493,7 @@ chrome.debugger.onEvent.addListener((source: { tabId: number; sessionId?: string
 chrome.debugger.onDetach.addListener((source: { tabId?: number }, reason: string) => {
   if (source.tabId === undefined) return;
   attached.delete(source.tabId);
+  allowed.delete(source.tabId);
   E.record({ event: 'detached', tabId: source.tabId, reason });
   void syncAllowRule();
 });
@@ -370,26 +501,53 @@ chrome.debugger.onDetach.addListener((source: { tabId?: number }, reason: string
 /**
  * A navigation the block rule stops, in a tab that is not attached: attach, then load it
  * again. An enrolled origin is then checked; anything else the rule matches (a subdomain,
- * another port or scheme) passes unread.
+ * another port or scheme) passes unread. In a tab that is attached but not let through to
+ * the enrolled hosts (its page was another site's): let it through, then load it again.
  */
 chrome.webNavigation.onBeforeNavigate.addListener((d: { tabId: number; frameId: number; url: string }) => {
   if (d.frameId !== 0 || d.tabId < 0) return;
   void (async () => {
     await ready;
     E.navigated(d.tabId, d.url);
-    if (!blockedByRule(d.url) || attached.has(d.tabId)) return;
+    if (!blockedByRule(d.url)) return;
+    if (attached.has(d.tabId)) {
+      const a = allowed.get(d.tabId);
+      if (a === 'all' || a === E.originOf(d.url)) return;
+      await setAllow(d.tabId, 'all');
+      chrome.tabs.update(d.tabId, { url: d.url }).catch(() => {});
+      return;
+    }
     if (await attach(d.tabId)) chrome.tabs.update(d.tabId, { url: d.url }).catch(() => {});
   })();
 });
 
+/**
+ * A page that became the tab's without a response passing through here (restored from the
+ * back/forward cache, about:blank, an error page): the tab is let through where that page
+ * may go, as on a response. A navigation that ended without a new page (a download, an
+ * error) leaves the tab's page as it was: let it through where that page may go.
+ */
+chrome.webNavigation.onCommitted.addListener((d: { tabId: number; frameId: number; url: string }) => {
+  if (d.frameId !== 0 || d.tabId < 0) return;
+  void ready.then(() => setAllow(d.tabId, allowFor(d.url))).catch(() => {});
+});
+chrome.webNavigation.onErrorOccurred.addListener((d: { tabId: number; frameId: number }) => {
+  if (d.frameId !== 0 || d.tabId < 0 || !attached.has(d.tabId)) return;
+  void ready
+    .then(() => chrome.tabs.get(d.tabId))
+    .then((t: { url?: string }) => setAllow(d.tabId, allowFor(t.url ?? '')))
+    .catch(() => {});
+});
+
 chrome.tabs.onRemoved.addListener((tabId: number) => {
   E.forgetTab(tabId);
+  allowed.delete(tabId);
   if (attached.delete(tabId)) void syncAllowRule();
 });
 
 // The address a tab shows, as it changes (navigations are also seen as they start, above).
 chrome.tabs.onUpdated.addListener((tabId: number, change: { url?: string }) => {
-  if (change.url !== undefined) void ready.then(() => E.navigated(tabId, change.url!));
+  if (change.url !== undefined) void ready.then(() => E.navigated(tabId, change.url!, false));
 });
 
 /** An enrolment or a forget changes the hosts both rules name. */
@@ -398,14 +556,10 @@ async function sitesChanged(): Promise<void> {
   await syncAllowRule();
 }
 
-chrome.runtime.onMessage.addListener((msg: any, _sender: unknown, reply: (r: unknown) => void) => {
+chrome.runtime.onMessage.addListener((msg: any, sender: { url?: string }, reply: (r: unknown) => void) => {
   ready
     .then(async () => {
-      if (TEST?.storageSwitch && msg?.type === 'test:failLoad') {
-        await (msg.on ? chrome.storage.local.set({ [FAIL_LOAD_KEY]: true }) : chrome.storage.local.remove(FAIL_LOAD_KEY));
-        return { ok: true };
-      }
-      return E.onMessage(msg, sitesChanged);
+      return (await extraMessage(chrome.storage.local, msg)) ?? E.onMessage(msg, sitesChanged, sender?.url);
     })
     .then(reply, (err: unknown) => reply({ __error: (err as Error).message ?? String(err) }));
   return true; // the reply comes later
@@ -430,8 +584,11 @@ function showHealth(): void {
  * `startUp`.
  */
 void (async () => {
+  // First, before the sites are read: no tab is let through yet (`allowed` is empty), so
+  // this removes every allow rule a worker before this one left; if that fails, the
+  // fallback in syncAllowRule removes them by id, and the next change tries again.
+  await syncAllowRule().catch(() => {});
   await ready;
-  await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [ALLOW_RULE] });
   showHealth();
   if (!E.health.ok) {
     E.record({ event: 'started', health: E.health });
@@ -466,6 +623,8 @@ async function startUp(): Promise<void> {
       await intercept(target);
       await send(target, 'Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
       attached.set(t.id, { mainFrame: live.targetId });
+      const a = allowFor(t.pendingUrl ?? t.url ?? '');
+      if (a) allowed.set(t.id, a);
       kept++;
     } catch (err) {
       E.record({ event: 'attach_failed', tabId: t.id, err: String(err) });
