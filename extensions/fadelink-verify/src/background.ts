@@ -161,6 +161,7 @@ function onBeforeRequest(d: any): object {
     done = true;
     clearTimeout(idle);
     clearTimeout(total);
+    pendingHeader.delete(d.requestId); // on every end: answered, given up, or failed
   };
   /** Answer now with what the engine says (a notice for a page, nothing for a file), and close. */
   const giveUp = (answer: () => Uint8Array | null) => {
@@ -197,12 +198,11 @@ function onBeforeRequest(d: any): object {
   };
   filter.onstop = async () => {
     if (done) return; // already answered and closed
+    const header = pendingHeader.get(d.requestId) ?? null;
     finish();
     const bytes = budget.bytes();
     try {
       if (req.kind === 'document') {
-        const header = pendingHeader.get(d.requestId) ?? null;
-        pendingHeader.delete(d.requestId);
         filter.write(await E.onDocument(req, header, bytes));
       } else {
         const out = await E.onResponse(req, bytes);

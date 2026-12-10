@@ -38,4 +38,38 @@ describe('verify-release against a hostile server', () => {
       server.close();
     }
   }, 60_000);
+
+  it('reads the manifest as the extension does: a malformed UTF-8 byte is refused, not replaced', async () => {
+    // Three lines (manifest, checkpoint, proof), the first with a byte that is not UTF-8.
+    const manifest = Buffer.concat([Buffer.from('{"url_hashes":{"/a', 'utf8'), Buffer.from([0xff]), Buffer.from('":"x"}}\ncheckpoint\nproof\n', 'utf8')]);
+    const server = createServer((req, res) => {
+      if (req.url === '/') {
+        res.writeHead(200, { 'content-type': 'text/html', 'integrity-policy-waict-v1': 'manifest="/.well-known/waict/m/x"' });
+        return res.end('<!doctype html><title>x</title>');
+      }
+      if (req.url === '/.well-known/waict/m/x') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(manifest);
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address() as { port: number };
+    const logKey = formatVerifierKey(signerFromSeed('log.x/releases', new Uint8Array(32).fill(1)));
+    const witnessKey = formatVerifierKey(signerFromSeed('w.x', new Uint8Array(32).fill(2), ALG_COSIGNATURE_V1));
+    try {
+      const out = await new Promise<{ code: number | null; text: string }>((resolve) => {
+        const p = spawn('node', ['--import', 'tsx', 'scripts/verify-release.ts', `http://127.0.0.1:${port}`, '--log-key', logKey, '--witness-key', witnessKey], { cwd: ROOT });
+        let text = '';
+        p.stdout.on('data', (d) => (text += d));
+        p.stderr.on('data', (d) => (text += d));
+        p.on('exit', (code) => resolve({ code, text }));
+      });
+      expect(out.code).toBe(1);
+      expect(out.text).toMatch(/the manifest at \/\.well-known\/waict\/m\/x is not valid UTF-8/);
+    } finally {
+      server.close();
+    }
+  }, 60_000);
 });

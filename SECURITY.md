@@ -1,10 +1,10 @@
 # Security policy
 
 > **Latest review:** see [`SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) — review rounds
-> and a red team by the author, with AI help (v0.21.0-draft, 2026-12-10), backed by 585
+> and a red team by the author, with AI help (v0.21.0-draft, 2026-12-10), backed by 587
 > tests, a real-browser harness (Firefox, 47 checks; Chromium and Chrome for Testing, 49
-> each), fixes from four review rounds (the last followed by two passes over its fixes)
-> and for the items the last left,
+> each), fixes from five review rounds (the fourth followed by two passes over its
+> fixes) and for the items the fourth left,
 > and earlier automated scans (on v0.8's code, not run again since) that produced **0
 > confirmed findings**. How the project is built is in `GOVERNANCE.md`. It is **not** an independent third-party cryptographic audit; that remains
 > on the roadmap.

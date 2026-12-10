@@ -82,7 +82,7 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   page's files, whatever their bytes; a page that loads one in that moment shows as
   blocked until it is loaded again. The restart's own reload of the tab does not take that
   notice away: a notice already shown is shown again by it, and one still waiting is kept
-  until a load given it is the tab's page (before v0.21 it could be lost, though the file
+  until a load given it is the tab's page, for 30 seconds from the refusal at most (before v0.21 it could be lost, though the file
   was still refused: in 3 of 24 rounds of a probe, against none of 59 now;
   `SECURITY_REVIEW.md`, S5). Tested by stopping the worker while a checked page is
   open and having the page load a tampered script at once: the script is read and refused
@@ -152,10 +152,12 @@ as released: a 512 KiB file that stops half-way and a page that stops (given up 
 stopped), the same file trickling in (given up as not complete in time), and, as the
 control, the same file slow but within both, which still runs.
 
-**Many at once.** Each response is read within its own byte limit, and the bytes held
-for every response being read, in every tab, are limited together: 256 MiB, at least
-the largest single limit (four 64 MiB files fit at once). A response that would take the
-total past it is not read whole. A page gets a notice saying so (`too_much_at_once`, not
+**Many at once.** Each response is read within its own byte limit, and the bytes received
+for every response being read, in every tab, are limited together: 256 MiB, at least the
+largest single limit, each response counted once. Checking a response and passing it on
+copies it (the joined bytes, and what is passed on; in Chromium an encoded copy sent back
+to the browser), and those copies are not counted, so the memory used can reach a few
+times the limit. A response that would take the total past it is not read whole. A page gets a notice saying so (`too_much_at_once`, not
 tampering), a file is withheld. Tested in both browsers with a test build's limit of
 768 KiB: of two 512 KiB files loaded at once, at least one is withheld for this reason;
 then one alone runs.
@@ -165,13 +167,16 @@ then one alone runs.
 - **The debugging bar.** While attached, Chromium shows "started debugging this
   browser" (not in headless mode, where the tests run). Cancelling it detaches: the site
   is then blocked in that tab until a navigation attaches again, which shows the bar again.
+  The tab's allow rule goes with the next rule update, so for the moment the browser takes
+  to drop it, a navigation in that tab is not blocked; an update that fails is tried again
+  until it works.
 - **The `debugger` permission** is a strong one: an install warning, and review by the
   Chrome Web Store. The extension has not been submitted.
 - **Installing it.** Branded Chrome ignores `--load-extension` since version 137, so the
   tests use Chromium and Chrome for Testing. In Chrome itself it can be loaded unpacked
   in developer mode.
 - **Speed.** In attached tabs the browser's cache is off and site service workers are not
-  used, and every response is paused, other sites' included (those are passed on at
+  used (if Chromium refuses either, the tab is not let through), and every response is paused, other sites' included (those are passed on at
   once).
 - **Firefox empties its whole cache after a refusal.** When a file of an enrolled site is
   refused, the site's cached copies are dropped before the page is reloaded (see below).

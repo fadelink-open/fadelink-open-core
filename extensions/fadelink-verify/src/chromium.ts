@@ -194,10 +194,24 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * they are when it runs, so a slow earlier update never lands over a later one. An update
  * that fails falls back to removing every allow rule (each tab blocked, never let through
  * wider than `allowed` says) and leaves `allowStale` set, so the next change writes them
- * again even if it asks for what `allowed` already says.
+ * again even if it asks for what `allowed` already says. If the fallback fails too, the
+ * update is tried again on a timer (1 s, doubling to 30 s) until one works, not only on the
+ * next change: a tab detached meanwhile could otherwise stay named in an allow rule.
  */
 let allowChain: Promise<void> = Promise.resolve();
 let allowStale = false;
+let allowRetry: ReturnType<typeof setTimeout> | undefined;
+let allowRetryMs = 1000;
+function retryAllowLater(): void {
+  if (allowRetry !== undefined) return;
+  allowRetry = setTimeout(() => {
+    allowRetry = undefined;
+    syncAllowRule().then(
+      () => (allowRetryMs = 1000),
+      () => (allowRetryMs = Math.min(allowRetryMs * 2, 30_000)),
+    );
+  }, allowRetryMs);
+}
 function syncAllowRule(): Promise<void> {
   const run = allowChain.then(async () => {
     const hosts = enrolledHosts();
@@ -228,7 +242,11 @@ function syncAllowRule(): Promise<void> {
       // Every id an allow rule can have (ids with no rule are ignored), and any other found.
       const found = ((await chrome.declarativeNetRequest.getSessionRules().catch(() => [])) as { id: number }[]).map((r) => r.id).filter(ours);
       const ids = [ALLOW_RULE, ...Array.from({ length: ORIGIN_ALLOW_CAP }, (_, k) => ORIGIN_ALLOW_FIRST + k)];
-      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [...new Set([...ids, ...found])] }).catch(() => {});
+      const cleared = await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [...new Set([...ids, ...found])] }).then(() => true, () => false);
+      if (!cleared) {
+        E.record({ event: 'allow_clear_failed' });
+        retryAllowLater();
+      }
       throw err;
     }
   });
@@ -257,12 +275,16 @@ async function setAllow(tabId: number, a: Allow | null): Promise<void> {
 const send = (target: object, method: string, params: object = {}): Promise<any> => chrome.debugger.sendCommand(target, method, params);
 const PATTERNS = { patterns: [{ urlPattern: '*', requestStage: 'Response' }] };
 
-/** Interception on in a session: every response paused, no cache, no site service worker. */
+/**
+ * Interception on in a session: every response paused, no cache, no site service worker.
+ * Each step is required: a session where the cache or a service worker could still answer
+ * is not one to let through (the caller keeps the tab blocked, or the frame paused).
+ */
 async function intercept(target: object): Promise<void> {
   await send(target, 'Fetch.enable', PATTERNS);
-  await send(target, 'Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }).catch(() => {});
-  await send(target, 'Network.setCacheDisabled', { cacheDisabled: true }).catch(() => {});
-  await send(target, 'Network.setBypassServiceWorker', { bypass: true }).catch(() => {});
+  await send(target, 'Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
+  await send(target, 'Network.setCacheDisabled', { cacheDisabled: true });
+  await send(target, 'Network.setBypassServiceWorker', { bypass: true });
 }
 
 /** Attach to a tab and turn interception on; true when it is on. On failure the tab stays blocked. */
@@ -534,7 +556,9 @@ chrome.debugger.onDetach.addListener((source: { tabId?: number }, reason: string
   attached.delete(source.tabId);
   allowed.delete(source.tabId);
   E.record({ event: 'detached', tabId: source.tabId, reason });
-  void syncAllowRule();
+  // The tab's allow goes with the next rule update: until the browser has it, the rule still
+  // names the tab (a moment; if the update fails, it is retried until it works).
+  syncAllowRule().catch(() => {});
 });
 
 /**
@@ -741,8 +765,10 @@ async function startUp(): Promise<void> {
       if (a) allowed.set(t.id, a);
       kept++;
     } catch (err) {
-      E.record({ event: 'attach_failed', tabId: t.id, err: String(err) });
-      await chrome.debugger.detach(target).catch(() => {});
+      // Not let through (not in `allowed`), and not detached: detaching would let a response
+      // paused in this session go on unread. Its paused responses are still judged; the
+      // enrolled sites stay blocked in this tab (attaching again finds it attached).
+      E.record({ event: 'attach_failed', tabId: t.id, err: String(err), kept: 'blocked' });
     }
   }
   await syncAllowRule();

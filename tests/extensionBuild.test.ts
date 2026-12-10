@@ -57,6 +57,12 @@ describe('extension build', () => {
     writeFileSync(join(dirNamed, 'background.js', 'keep.txt'), 'mine');
     expect(run(dirNamed).status).not.toBe(0);
     expect(existsSync(join(dirNamed, 'background.js', 'keep.txt'))).toBe(true);
+    // a source map is not a file the build writes (it writes none)
+    const mapOnly = join(out, 'map-only');
+    mkdirSync(mapOnly);
+    writeFileSync(join(mapOnly, 'background.js.map'), 'mine');
+    expect(run(mapOnly).status).not.toBe(0);
+    expect(readFileSync(join(mapOnly, 'background.js.map'), 'utf8')).toBe('mine');
     const earlier = join(out, 'earlier');
     expect(run(earlier).status).toBe(0);
     expect(run(earlier).status).toBe(0); // an earlier build: built again

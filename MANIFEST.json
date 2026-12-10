@@ -11,7 +11,7 @@
   "files": [
     {
       "path": "extensions/fadelink-verify/build.mjs",
-      "sha256": "511f9289b6f663df19e3a31d3e8c2fbca499f1c436cc7822e299bc43c90010e0"
+      "sha256": "d23324209f08ad04265d2c4e575d8f0fcb1ac850abf4b0b9860221a3b5c17657"
     },
     {
       "path": "extensions/fadelink-verify/icon.svg",
@@ -31,7 +31,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "d06c5a165f6f4078ca00e69638ac712dbb5b882a896760ba977bc20e0c374768"
+      "sha256": "c498071818e85e8bd1b34ff22b8360a1167bf10063d5fd94da78add6b049ee4f"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
@@ -139,7 +139,7 @@
     },
     {
       "path": "scripts/verify-release.ts",
-      "sha256": "9624a84f6867aaba79454e8afb32d83a004c4afeca3d103259b52e5487c7e3a1"
+      "sha256": "b734a77b48076c8ddf4c39f8410d1f56e97b6b1c769902635d91222700829590"
     },
     {
       "path": "scripts/waict-log.ts",
@@ -467,11 +467,11 @@
     },
     {
       "path": "tests/verifyReleaseHostile.test.ts",
-      "sha256": "522071eda58941e2b5024cc7bc138d6cb0fdeea210ce9ce681c91b8121186c74"
+      "sha256": "872ecac0b6983ff4a3b2c1d96fc22227245c408fbdb5faacad11479ebb480dd1"
     },
     {
       "path": "extensions/fadelink-verify/src/engine.ts",
-      "sha256": "13650fcf8dd3aa07a60f83901b49ab179c558df108812ae838fc40cc33ec76f5"
+      "sha256": "b0e044fd1b20d4c0c1cdc389578d6af5b6dc02724eb3a8551adf691b44de7051"
     },
     {
       "path": "extensions/fadelink-verify/manifest.chromium.json",
@@ -479,7 +479,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/chromium.ts",
-      "sha256": "6915aa88b43c238f14d9fe0abeab1d534df32aaef0abff99bef8d291d7ada9b0"
+      "sha256": "52d6c120b618012bcfd273ca524a3ae59c03a91c4b6de9684940c404c932c27d"
     },
     {
       "path": "tests/browser/extension.ts",
@@ -495,7 +495,7 @@
     },
     {
       "path": "tests/verifyEngine.test.ts",
-      "sha256": "ed936bfe8c7c40112e0dcde5a8862992a6d136fc22831c2051bb8781286ea561"
+      "sha256": "8bccfb088b3242c7b88461c686afa467aee13cd3ae6e9e336dbe26b1e0f3b93d"
     },
     {
       "path": "extensions/fadelink-verify/src/testHooks.release.ts",
@@ -503,7 +503,7 @@
     },
     {
       "path": "tests/extensionBuild.test.ts",
-      "sha256": "3ce6007358ea46e91e17d95435cf0a306264e8de8d0e6f53c367fda716d810c2"
+      "sha256": "7cea75690839ac480fe55b0be809c766ae4baabaf6e17ce50b3c30f1ba98d121"
     }
   ]
 }

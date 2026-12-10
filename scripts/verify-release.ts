@@ -96,6 +96,50 @@ async function get(path: string, maxBytes: number = VERIFY_LIMITS.resourceBytes)
   }
 }
 
+/**
+ * One listed file's SHA-256, hashed as it arrives under the same limits as `get`: nothing
+ * is held but the hash, so the files checked at once cannot add up in memory.
+ */
+async function hashOf(path: string, maxBytes: number = VERIFY_LIMITS.resourceBytes): Promise<{ status: number; digest: string }> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), VERIFY_LIMITS.fetchTimeoutMs);
+  try {
+    const r = await fetch(origin + path, { cache: 'no-store', redirect: 'manual', signal: ac.signal });
+    const h = createHash('sha256');
+    let n = 0;
+    if (r.body) {
+      const reader = r.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        n += value.byteLength;
+        if (n > maxBytes) {
+          ac.abort();
+          throw new Error(`${path}: over the ${maxBytes}-byte limit`);
+        }
+        h.update(value);
+      }
+    }
+    return { status: r.status, digest: h.digest('base64url') };
+  } catch (err) {
+    if (ac.signal.aborted && !(err as Error).message.includes('byte limit')) throw new Error(`${path}: no complete answer within ${VERIFY_LIMITS.fetchTimeoutMs} ms`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Text as the extension reads it: UTF-8 or refused (a malformed byte is not replaced). */
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+function textOf(body: Buffer, what: string): string {
+  try {
+    return utf8.decode(body);
+  } catch {
+    console.log(`✗ the ${what} is not valid UTF-8`);
+    process.exit(1);
+  }
+}
+
 async function main(): Promise<void> {
   const page = await get('/', VERIFY_LIMITS.documentBytes);
   const header = page.headers.get('integrity-policy-waict-v1');
@@ -111,14 +155,14 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const res = await get(m[1]!, VERIFY_LIMITS.manifestBytes);
-  const lines = res.body.toString('utf8').split('\n');
+  const lines = textOf(res.body, `manifest at ${m[1]}`).split('\n');
   if (res.status !== 200 || lines.length < 3) {
     console.log(`✗ the manifest at ${m[1]} did not load (${res.status})`);
     process.exit(1);
   }
   const manifestText = lines[0]!;
-  const checkpoint = (await get(`${logPath}/checkpoint`, VERIFY_LIMITS.checkpointBytes)).body.toString('utf8');
-  const entries = JSON.parse((await get(`${logPath}/entries`, VERIFY_LIMITS.entriesBytes)).body.toString('utf8')) as string[];
+  const checkpoint = textOf((await get(`${logPath}/checkpoint`, VERIFY_LIMITS.checkpointBytes)).body, 'checkpoint');
+  const entries = JSON.parse(textOf((await get(`${logPath}/entries`, VERIFY_LIMITS.entriesBytes)).body, 'log entries')) as string[];
   const d = evaluate(
     { origin: site, logs, witnesses, minWitnesses, maxCosignatureAgeSeconds: MAX_COSIGNATURE_AGE_SECONDS },
     { manifest: manifestText, checkpoint, entries },
@@ -138,8 +182,8 @@ async function main(): Promise<void> {
   for (let i = 0; i < paths.length; i += 8) {
     await Promise.all(
       paths.slice(i, i + 8).map(async ([path, want]) => {
-        const r = await get(encodeURI(path));
-        const got = createHash('sha256').update(r.body).digest('base64url');
+        const r = await hashOf(encodeURI(path));
+        const got = r.digest;
         if (r.status !== 200 || got !== want) {
           bad++;
           console.log(`✗ ${path}: ${r.status !== 200 ? `status ${r.status}` : 'not the bytes the manifest lists'}`);

@@ -55,7 +55,7 @@ for (const s of preset ? JSON.parse(preset) : []) {
 // it). A file of anyone else's in an earlier build's folder stops it too.
 const OUTPUTS = new Set(['manifest.json', 'background.js', 'popup.js', 'options.js', 'popup.html', 'options.html', 'style.css', 'icon.svg']);
 if (existsSync(out)) {
-  const ours = (f) => (OUTPUTS.has(f) || (f.endsWith('.js.map') && OUTPUTS.has(f.slice(0, -4)))) && lstatSync(join(out, f)).isFile();
+  const ours = (f) => OUTPUTS.has(f) && lstatSync(join(out, f)).isFile();
   const foreign = readdirSync(out).filter((f) => !ours(f));
   if (foreign.length) throw new Error(`--out ${out} holds files a build does not write (${foreign.slice(0, 3).join(', ')}): not emptying it`);
 }

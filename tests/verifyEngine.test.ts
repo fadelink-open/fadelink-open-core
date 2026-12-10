@@ -603,6 +603,24 @@ describe('a reload this verifier asks for as it starts, and the notice', () => {
     expect(await shows(E, 2)).toBe('no_policy');
   });
 
+  it('a notice still waiting (never shown) is dropped NOTICE_KEEP_MS after the refusal, not kept until a later load takes it', async () => {
+    const E = await fresh();
+    const { platform, calls } = fake(async () => stored);
+    platform.clearCache = () => new Promise<void>(() => {}); // the reload it waits for never comes
+    await E.start(platform);
+    E.navigated(4, `${A}/`);
+    const t0 = Date.now();
+    E.block(4, A, 'modified_file', 'x', `${A}/app.js`);
+    expect(calls.reloads).toEqual([]);
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(t0 + 31_000);
+    try {
+      E.navigated(4, `${A}/`); // much later, the person opens the site again: it is checked
+      expect(await shows(E, 4)).toBe('no_policy');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('is not put back once NOTICE_KEEP_MS has passed since it was first shown', async () => {
     const { E } = await ready();
     E.navigated(3, `${A}/`);

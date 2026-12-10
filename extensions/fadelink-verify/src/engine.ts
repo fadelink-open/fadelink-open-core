@@ -322,8 +322,9 @@ export async function purgeWorkers(origin: string): Promise<boolean> {
  * shows why. The notice is KEPT until the load given it is the tab's page (`committed`):
  * a load that takes it and is then replaced by another (two reloads overlapping) leaves it
  * for the load that replaced it. `takenBy` is the navigation count of the load given it
- * last; a notice given out and never seen to commit is dropped after NOTICE_KEEP_MS, so a
- * missed signal cannot leave every later load of the site showing it.
+ * last; `takenAt` is when the file was refused. A notice is dropped NOTICE_KEEP_MS after
+ * that, shown or not, so neither a missed signal nor a reload that never came can leave a
+ * later load of the site showing it.
  */
 const showOnReload = new Map<number, { origin: string; reason: string; detail: string; takenBy?: number; takenAt?: number }>();
 const NOTICE_KEEP_MS = 30_000;
@@ -449,7 +450,7 @@ export function block(tabId: number, origin: string, reason: string, detail: str
   tabs.set(tabId, t);
   P.setBadge(tabId, 'tampered');
   if (url && tabId >= 0 && !showOnReload.has(tabId)) {
-    const waiting: { origin: string; reason: string; detail: string; takenBy?: number } = { origin, reason, detail };
+    const waiting: { origin: string; reason: string; detail: string; takenBy?: number; takenAt?: number } = { origin, reason, detail, takenAt: Date.now() };
     showOnReload.set(tabId, waiting);
     // The refused copy may sit in the browser's cache (a plain fetch() of a script's URL is
     // passive, so it is not read, and the server can give it a long life): empty the cache

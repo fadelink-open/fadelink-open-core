@@ -141,6 +141,10 @@ and careful reading of the drafts.
   restored from the back/forward cache in a tab that was let through) and branded Chrome,
   Edge and Brave by hand. The bar stays as long as reading a response's bytes in Chromium
   needs the debugger.
+- **The memory a response takes.** The limit on what responses being read hold together
+  counts each response once; checking one and passing it on copies it, so memory can reach
+  a few times the limit (`SECURITY_REVIEW.md`, T3). Done when the copies are counted too,
+  or fewer are made.
 
 ## Done so far
 
@@ -152,8 +156,9 @@ The full list is in `CHANGELOG.md`.
   in both browsers; in Firefox a site's pages wait, after a start or during an enrolment,
   until its service workers are removed, and Chromium blocks a site before saving its
   enrolment; a withheld file's notice survives a crash of the Chromium worker (lost in 3
-  of 24 probe rounds before, in none of 59 after); and the bytes held for
-  responses being read are limited together (256 MiB).
+  of 24 probe rounds before, in none of 59 after); and the bytes received for
+  responses being read are limited together (256 MiB). The eight points of review round 5
+  fixed.
 
 - **v0.20**: preloading in Chromium closed for the cases a page can start (a site's
   `Speculation-Rules` header, and another site's page prefetching an enrolled site's page

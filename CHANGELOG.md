@@ -5,9 +5,10 @@ loosely follows Keep a Changelog. There is no public remote yet, so dates are om
 entries track the local tag trail.
 
 ## v0.21.0-draft
-The four items v0.20 left (`SECURITY_REVIEW.md`, "The items left in v0.20"). Each has a
-check in a browser that fails on v0.20.0-draft's code, except the enrolment's moment
-(unit tests, seen to fail on v0.20's engine).
+The four items v0.20 left (`SECURITY_REVIEW.md`, "The items left in v0.20"), and the
+fixes from review round 5 (not an audit) of this version before its release. Each of the
+four has a check in a browser that fails on v0.20.0-draft's code, except the enrolment's
+moment (unit tests, seen to fail on v0.20's engine).
 - **The browser's own preloading is off (Chromium).** As its worker starts, the extension
   turns off Chromium's network prediction setting and keeps it off while installed: one
   more permission (`privacy`), and no preloading for any site in that profile. If another
@@ -26,16 +27,25 @@ check in a browser that fails on v0.20.0-draft's code, except the enrolment's mo
 - **A withheld file's notice after a crash of the Chromium worker** is no longer lost: the
   restart's own reload no longer replaces it (lost in 3 of 24 probe rounds on
   v0.20.0-draft, in none of 59 rounds with a refused file after). A notice is kept
-  until the load given it is the tab's page, for 30 seconds at most.
-- **The bytes held for responses being read are limited together**, at 256 MiB, besides
-  each response's own limit. A response that would pass it is not read whole: a page gets
-  a notice (`too_much_at_once`, not tampering), a file is withheld.
+  until the load given it is the tab's page, for 30 seconds from the refusal at most.
+- **The bytes received for responses being read are limited together**, at 256 MiB,
+  besides each response's own limit, each counted once (the copies made checking and
+  passing one on are not, so memory can reach a few times that). A response that would
+  pass it is not read whole: a page gets a notice (`too_much_at_once`, not tampering), a
+  file is withheld.
+- **Review round 5** (`SECURITY_REVIEW.md`, T1–T8): Chromium no longer lets a tab through
+  if turning its cache off or service workers aside fails; an allow-rule update that fails
+  with its fallback is retried on a timer; `scripts/verify-release.ts` hashes listed files
+  as they arrive instead of holding eight at once, and reads the manifest, checkpoint and
+  entries as strict UTF-8, as the extension does; a waiting notice expires 30 seconds from
+  the refusal even if never shown; Firefox drops a page's policy header on every end of a
+  response; the build's `--out` guard no longer counts source maps as its own.
 - **Smaller:** a page paused across a restart of the Chromium worker, before the worker
   had the tab back, was judged as one of its files (refused, never let through); it is now
   judged as a page. Test builds take a read size, a held-bytes limit and a start-up
   removal delay (`src/testHooks.ts`); release builds carry none of them. Both extension
   manifests at 0.21.0.
-- **Tests 574 → 585.** **Browser checks 44 → 47** in Firefox and **46 → 49** in
+- **Tests 574 → 587.** **Browser checks 44 → 47** in Firefox and **46 → 49** in
   Chromium and Chrome for Testing.
 
 ## v0.20.0-draft
