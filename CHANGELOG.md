@@ -46,6 +46,8 @@ its two follow-up passes (`SECURITY_REVIEW.md`, "Preloading, and review round 4"
   releases, a second maintainer, an independent review, a neutral home), then adoption
   tooling, reusable pieces, other operators, the browser path and the known limits. Each
   item says when it is done.
+- **Tests 561 → 574.** **Browser checks 40 → 44** in Firefox and **41 → 46** in Chromium and
+  Chrome for Testing.
 
 ## v0.19.0-draft
 Fixes from review round 3 (not an audit), of v0.18.0-draft (`SECURITY_REVIEW.md`,

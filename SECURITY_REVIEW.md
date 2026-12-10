@@ -24,7 +24,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **561 tests** (v0.19.0; 551 at v0.18.0, 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
+- **574 tests** (v0.20.0; 561 at v0.19.0, 551 at v0.18.0, 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
   §10 decision vectors that the reference and a second implementation (same author, no
   shared code) both satisfy;
   the C2SP tlog-witness status rules and a witness over real HTTP; the withdrawal rules
@@ -59,10 +59,10 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   upgrade (each fails with its guard disabled), for the withdrawal (without the newest-only
   rule exactly the replay check fails, 28/29; without step 8 both withdrawal checks fail,
   27/29); and an in-harness fresh-profile control for B2. Since v0.17 it also opens the
-  built Tamper Lab from `file://` and checks every card's verdict. 40 checks since v0.19
-  (35 at v0.18), in Firefox 140.7.0 ESR.
-- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 41 checks since v0.19
-  (36 at v0.18), all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
+  built Tamper Lab from `file://` and checks every card's verdict. 44 checks since v0.20
+  (40 at v0.19, 35 at v0.18), in Firefox 140.7.0 ESR.
+- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 46 checks since v0.20
+  (41 at v0.19, 36 at v0.18), all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
   See *Chromium (v0.18)*.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
   since v0.15.0) — see *Log scaling*.
