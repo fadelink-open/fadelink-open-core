@@ -1,4 +1,4 @@
-# Security review — FadeLink Open Core (v0.20.0-draft)
+# Security review — FadeLink Open Core (v0.21.0-draft)
 
 **What this is, and is not.** A review by the author, backed by the test batteries below.
 Like the code, it was done with AI assistance; how is written once, in `GOVERNANCE.md`
@@ -9,7 +9,7 @@ review, and none is an audit: the independent third-party cryptographic audit th
 still needs is on the roadmap (`ROADMAP.md`). Automated scans of v0.8's code, two local
 language models and CodeQL, found nothing confirmed and have not been run again since.
 Running a scan must never become "passed a red team" anywhere. First dated 2026-12-08;
-updated 2026-12-09 for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0 and v0.20.0. Against
+updated 2026-12-09 for v0.17.0 and v0.18.0; 2026-12-10 for v0.19.0, v0.20.0 and v0.21.0. Against
 the `waict-wg` drafts at upstream commit `174a2d5` (still the latest on 2026-12-09).
 
 ## Threat model
@@ -24,7 +24,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 ## What was run
 
-- **574 tests** (v0.20.0; 561 at v0.19.0, 551 at v0.18.0, 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
+- **585 tests** (v0.21.0; 574 at v0.20.0, 561 at v0.19.0, 551 at v0.18.0, 527 at v0.17.0, 407 at v0.15.0), including: 83 hand-written
   §10 decision vectors that the reference and a second implementation (same author, no
   shared code) both satisfy;
   the C2SP tlog-witness status rules and a witness over real HTTP; the withdrawal rules
@@ -59,10 +59,10 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
   upgrade (each fails with its guard disabled), for the withdrawal (without the newest-only
   rule exactly the replay check fails, 28/29; without step 8 both withdrawal checks fail,
   27/29); and an in-harness fresh-profile control for B2. Since v0.17 it also opens the
-  built Tamper Lab from `file://` and checks every card's verdict. 44 checks since v0.20
-  (40 at v0.19, 35 at v0.18), in Firefox 140.7.0 ESR.
-- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 46 checks since v0.20
-  (41 at v0.19, 36 at v0.18), all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
+  built Tamper Lab from `file://` and checks every card's verdict. 47 checks since v0.21
+  (44 at v0.20, 40 at v0.19, 35 at v0.18), in Firefox 140.7.0 ESR.
+- **The same harness in Chromium** (`npm run test:browser:chromium`, v0.18): 49 checks since v0.21
+  (46 at v0.20, 41 at v0.19, 36 at v0.18), all passing, in Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless.
   See *Chromium (v0.18)*.
 - **Scaling benchmark** (`scripts/bench-evaluate.ts`, v0.13.0; returning-visitor column
   since v0.15.0) — see *Log scaling*.
@@ -381,6 +381,8 @@ widens the window a little for such files. Removing the notice only once a load 
 given it has committed (the browser's navigation events) would close it; that is on the
 roadmap. A first attempt in this round, removing it only after the requested reload had
 started, did not help (3 failures in 6) and was taken out.
+*(Closed in v0.21, with counts: "The items left in v0.20", below. The overlap described
+here was not what the losses turned out to be.)*
 
 **Still needed for readiness, as the report listed: documented, not closed.** A first visit still reads
 the whole log (`ROADMAP.md`, "Bounded first contact", with measurements); no independent
@@ -484,6 +486,38 @@ open is left, and documented: in Firefox, a page requested in the moments after 
 before the site's workers are removed again; the moments between saving an enrolment and
 adding its rule; and R6 in Firefox. The three browsers passed every check after the second
 pass's fixes and again after the third's.
+
+## The items left in v0.20 (fixed in v0.21.0)
+
+The four items v0.20 listed as left (above, and `ROADMAP.md`) were taken up by the
+author, with AI help. Each fix has a check in a browser that fails on v0.20.0-draft's
+code, except where a browser cannot be made to show the problem on demand (column
+Evidence).
+
+| # | Item | What could happen | Fix | Evidence |
+|---|---|---|---|---|
+| S1 | Preloading Chromium starts on its own | a page of an enrolled site preloaded by the browser itself, outside any debugger session, then shown without being read | Chromium's network prediction setting is turned off as the extension's worker starts, before it reads its sites, and kept off while it is installed (the `privacy` permission). If another extension holds the setting, the settings page says so | a check in Chromium 144 and Chrome for Testing 156: the setting reads as off and held by this extension, and another site's speculation rules, in a tab never attached, prefetch nothing. On v0.20.0-draft, in both, that page was prefetched. What the address bar, bookmarks and the new-tab page would preload is not tested |
+| S2 | A page restored from the back/forward cache | shown again with no response read; the popup could say nothing, or (Firefox, within a site) what it said about the page before | Chromium: a page of an enrolled site that comes back from the cache without having been read for that navigation is reloaded once, under interception. Firefox: an enrolled site's pages are sent on with `Cache-Control: no-store`, which Firefox does not keep in that cache (Chromium did, in the tests) | a check in the three browsers: a verified page, a refused one, then back; the first page is asked for again, checked, and the popup says verified. On v0.20.0-draft, in all three, the page came back with no request; the popup said nothing (Chromium) or still said "tampered", from the refused page (Firefox) |
+| S3 | Firefox, the moments after a start | a page requested before the site's service workers were removed again could be answered by a worker, which the response filter cannot read | every enrolled site counts as having workers not known to be gone until removing them works; a page or frame of it requested meanwhile waits for the removal before it goes on | a Firefox check: a worker registered while the extension was not installed, and a test build that holds its start-up removal back 8 seconds; a page opened at once is read and checked and the worker answers nothing. On v0.20.0-draft the worker served the page, unread, and its trace reached the other server |
+| S4 | The moment between saving an enrolment and adding its rule | Chromium: the site saved as enrolled and not yet blocked; Firefox: its workers not yet removed | Chromium adds the site to the block rule first, then saves; if either step fails nothing stays (the rule is taken back, or the save undone). In Firefox the site counts as having workers not known to be gone from the moment it is added | unit tests, written first and seen to fail on v0.20's engine (the order of the steps; a failed rule update saving nothing; a page waiting for the removal during an enrolment). Not in a browser: neither the rule update nor the removal can be made to fail, or wait, on demand |
+| S5 | A withheld file's notice after a crash of the Chromium worker | the file is refused and never runs, but the page comes back without saying so | traced first: every loss was the restart's own reload, not two reloads overlapping. A file refused for the page that reload replaces still marks the tab; a notice is kept until the load given it is the tab's page (and for 30 seconds at most); a notice already shown is shown again by the restart's reload; and the refusal's own reload is not made once another load has shown it | a probe run three at once (Chrome for Testing 156 twice, Chromium 144), stopping the worker while a checked page loads a tampered script, the file read 4 bytes at a time: on v0.20.0-draft the notice was lost in 3 of 24 rounds; with the fixes, in 0 of 59 rounds in which a file was refused (60 rounds; in the other the restart's reload cancelled the paused request, and nothing was refused or ran). The file ran in no round |
+| S6 | Many responses at once | each response was within its own byte limit, but a site could make the browser hold several large ones at a time (availability) | the bytes held for every response being read are limited together, to 256 MiB (at least the largest single limit); a response that would pass it is not read whole: a page gets a notice (`too_much_at_once`, not tampering), a file is withheld | a check in the three browsers with a test build's limit of 768 KiB: of two 512 KiB files at once, at least one is withheld; then one alone runs. On v0.20.0-draft both ran |
+
+**Found on the way.** A page whose response was paused across a restart of the Chromium
+worker, before the new worker had the tab's attachment back, was judged as one of the
+page's files, and refused as not part of the release (the crash check's evidence showed
+`/` refused so, before v0.21 too). It is now asked of the tab whether the response is its
+page, and judged as a page. Nothing was let through either way.
+
+**What it costs.** One more permission in Chromium (`privacy`), and the browser's own
+preloading is off for all browsing in that profile, not only on enrolled sites. Going back
+or forward on an enrolled site loads the page again, in both browsers. A site whose files
+together pass 256 MiB at once has some of them withheld.
+
+**Not covered.** What the address bar, bookmarks and the new-tab page would preload, with
+the setting off. Another site's page restored from the back/forward cache in a tab that
+was let through is narrowed once its navigation commits, not on a response. The
+enrolment's moment is unit-tested only (S4).
 
 ## Documented gaps — NOT fixed here (by design)
 

@@ -12,6 +12,13 @@
  *     path, via the Service-Worker request header, is exercised in Firefox 140.7 ESR by
  *     tests/browser/, with a negative control);
  *   - every script from an enrolled site carries the worker policy as a header;
+ *   - an enrolled site's service workers are not known to be gone until removing them has
+ *     worked (as the sites are read, and as a site is enrolled): until then a page or frame
+ *     of the site waits for their removal before it is asked for (measured in Firefox 140:
+ *     a worker registered while this was not running then answers nothing);
+ *   - an enrolled site's page is sent as `Cache-Control: no-store`, so Firefox does not
+ *     keep it in its back/forward cache: going back to it loads it again, and checks it;
+ *   - the bytes held for responses being read are limited in all, not only each (`E.Held`);
  *   - if the enrolled sites cannot be read from storage (`E.health`), Firefox keeps no
  *     other record of which sites they are, so EVERY http(s) page is held behind a notice
  *     and code is refused, until they can be read (retried every 30 s, and from the
@@ -22,7 +29,7 @@ import { ByteBudget } from '../../../packages/core/src/waict/index';
 import { isServiceWorkerScript } from '../../../packages/core/src/waict/wellknown';
 import * as E from './engine';
 import type { Kind, Req, Status } from './engine';
-import { beforeLoad, extraMessage } from './testHooks';
+import { beforeLoad, extraMessage, tuning } from './testHooks';
 import { setAside } from './sites';
 
 // Firefox's WebExtension API, untyped here to keep the extension free of
@@ -115,8 +122,9 @@ function onBeforeRequest(d: any): object {
     }
   }
   if (!origin || !E.sites.has(origin)) return {};
-  // The site's service workers could not be removed: one could answer this page itself,
-  // past the response filter. Try again first; if they are still there, stop the request.
+  // The site's service workers are not known to be gone (not removed yet, as at start or
+  // enrolment, or removing them failed): one could answer this page itself, past the
+  // response filter. Remove them first; if they are still there, stop the request.
   if ((d.type === 'main_frame' || d.type === 'sub_frame') && E.workersRemainFor(origin)) {
     return E.purgeWorkers(origin).then((gone) => {
       if (gone) return onBeforeRequest(d);
@@ -143,6 +151,8 @@ function onBeforeRequest(d: any): object {
   // Buffer to verify before releasing — but never without bound (audit finding 3), in
   // bytes or in time: a response that stops or trickles is given up at a deadline.
   const budget = new ByteBudget(E.byteLimit(req.kind));
+  // And within what every response being read may hold together, until this one is answered.
+  const share = new E.Held();
   const { idleMs, totalMs } = E.readDeadlines();
   let done = false; // answered and closed: later events do nothing
   let idle: ReturnType<typeof setTimeout> | undefined;
@@ -163,6 +173,7 @@ function onBeforeRequest(d: any): object {
       E.record({ origin, event: 'error', url: d.url, err: String(err) });
     } finally {
       filter.close();
+      share.release();
     }
   };
   const tooSlow = (which: 'idle' | 'total') => giveUp(() => E.onTooSlow(req, which));
@@ -174,12 +185,14 @@ function onBeforeRequest(d: any): object {
     if (done) return;
     clearTimeout(idle);
     idle = setTimeout(() => tooSlow('idle'), idleMs);
+    if (!share.take(e.data.byteLength)) return giveUp(() => E.onTooMuchHeld(req));
     if (budget.push(new Uint8Array(e.data))) return;
     // Over budget: fail closed at once — stop buffering, pass none of it through.
     giveUp(() => E.onTooLarge(req, budget.maxBytes));
   };
   filter.onerror = () => {
     finish();
+    share.release();
     E.record({ origin, event: 'filter_error', type: d.type, url: d.url, err: filter.error });
   };
   filter.onstop = async () => {
@@ -199,6 +212,7 @@ function onBeforeRequest(d: any): object {
       E.record({ origin, event: 'error', url: d.url, err: String(err) });
     } finally {
       filter.close();
+      share.release();
     }
   };
   return {};
@@ -237,9 +251,12 @@ function onHeadersReceived(d: any): object {
   }
   const origin = E.originOf(d.url);
   if (!origin || !E.sites.has(origin)) return {};
-  const h = (d.responseHeaders as { name: string; value?: string }[]).find((x) => x.name.toLowerCase() === 'integrity-policy-waict-v1');
+  const headers = d.responseHeaders as { name: string; value?: string }[];
+  const h = headers.find((x) => x.name.toLowerCase() === 'integrity-policy-waict-v1');
   pendingHeader.set(d.requestId, h?.value ?? null);
-  return {};
+  // Not kept in the back/forward cache: a page restored from it is shown with no response
+  // to read. Going back loads it again, and it is checked (measured in Firefox 140).
+  return { responseHeaders: [...headers.filter((x) => !/^cache-control$/i.test(x.name)), { name: 'Cache-Control', value: 'no-store' }] };
 }
 
 /** The popup's and settings page's questions, once the sites are loaded (or known not to be). */
@@ -251,9 +268,11 @@ browser.tabs.onRemoved.addListener((tabId: number) => {
   E.forgetTab(tabId);
   held.delete(tabId);
 });
-// The address a tab shows, as it changes (any scheme; http(s) navigations are seen as they start, above).
-browser.tabs.onUpdated.addListener((tabId: number, change: { url?: string }) => {
+// The address a tab shows, as it changes (any scheme; http(s) navigations are seen as they
+// start, above); and a page that finished loading, which a waiting notice given to it has been shown on.
+browser.tabs.onUpdated.addListener((tabId: number, change: { url?: string; status?: string }, tab?: { url?: string }) => {
   if (change.url !== undefined) E.navigated(tabId, change.url, false);
+  if (change.status === 'complete') E.committed(tabId, tab?.url ?? change.url ?? '');
 });
 
 /**
@@ -296,8 +315,13 @@ async function startUp(): Promise<void> {
     E.record({ event: 'started', health: E.health });
     return;
   }
+  if (tuning.purgeDelay) await new Promise((r) => setTimeout(r, tuning.purgeDelay));
   await E.purgeAll();
-  for (const t of open) if (held.has(t.id) || (t.url && E.sites.has(E.originOf(t.url) ?? ''))) browser.tabs.reload(t.id).catch(() => {});
+  for (const t of open) {
+    if (!held.has(t.id) && !(t.url && E.sites.has(E.originOf(t.url) ?? ''))) continue;
+    E.reloading(t.id); // a file its page asked for, refused meanwhile, still waits for this reload
+    browser.tabs.reload(t.id).catch(() => {});
+  }
   held.clear();
   E.record({ event: 'started', sites: [...E.sites.keys()] });
 }

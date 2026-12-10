@@ -13,12 +13,17 @@
  *     worker (they belong to no tab), a request made before this worker started.
  *   - PRELOADING. A page's speculation rules make the browser prefetch a page, outside any
  *     debugger session, and a navigation to it then uses those bytes without asking the
- *     network again: nothing here would read them. So the `Speculation-Rules` header is
- *     taken off everything an enrolled site sends (its pages cannot carry inline rules: the
+ *     network again: nothing here would read them; so can preloading the browser starts on
+ *     its own (the address bar, bookmarks, the new tab page). So the browser's own "preload
+ *     pages" setting is turned off while this extension is installed (`preloadingOff`).
+ *     Should another extension hold that setting, two defences still stand: the
+ *     `Speculation-Rules` header is taken off everything an enrolled site sends (its pages cannot carry inline rules: the
  *     verifier's CSP refuses them), and a tab whose page becomes another site's (decided on
  *     that page's response, before any of it reaches the tab) is let through only to that
  *     page's own origin, if the block rule matches it, or nowhere: a prefetch it asks for
  *     of an enrolled site is blocked. Prerendering is off while a debugger is attached.
+ *   - BACK/FORWARD CACHE. A page of an enrolled site restored from it reaches the tab with
+ *     no response to read; the tab is loaded again at once, and checked (`onCommitted`).
  *   - In an attached tab, every response is paused (CDP `Fetch`, response stage) in the
  *     tab's session and in each frame's or worker's session (`Target.setAutoAttach`, each
  *     child paused until its own interception is on). A response from an enrolled origin
@@ -42,7 +47,7 @@
  *     its host: this worker cannot tell which of those sites it is.
  *   - A response is read whole before any of it is passed on, within a byte limit and two
  *     deadlines (less than one read, READ_CHUNK_BYTES, in the idle time; not complete in
- *     time).
+ *     time), and within what all responses being read may hold together (`E.Held`).
  *
  * The debugger shows the browser's "started debugging this browser" bar while attached;
  * cancelling it detaches, and the tab's next load of the site is blocked again until it is
@@ -50,7 +55,7 @@
  */
 import * as E from './engine';
 import type { Kind, Status } from './engine';
-import { beforeLoad, extraMessage } from './testHooks';
+import { beforeLoad, extraMessage, tuning } from './testHooks';
 import { setAside } from './sites';
 
 declare const chrome: any;
@@ -71,6 +76,13 @@ const allowed = new Map<number, Allow>();
 /** Attaches in progress, so two navigations do not attach twice. */
 const attaching = new Map<number, Promise<boolean>>();
 /**
+ * The navigation count (`E.navOf`) when each tab's last top-level page of an enrolled site
+ * was paused here to be read; and the navigation each tab was last loaded again for, after
+ * a page came back from the back/forward cache (`onCommitted`): once per navigation.
+ */
+const pagesRead = new Map<number, number>();
+const restoredReloaded = new Map<number, number>();
+/**
  * `Sec-Fetch-Dest` of requests in attached tabs, by network request id. The Fetch domain's
  * request headers do not carry it (the network stack adds it later); the Network domain
  * reports the headers as sent. Bounded: the oldest are dropped first.
@@ -85,6 +97,13 @@ function noteDest(tabId: number, requestId: string, headers: Record<string, stri
 
 const hostOf = (origin: string) => new URL(origin).hostname;
 const enrolledHosts = () => [...new Set([...E.sites.keys()].map(hostOf))];
+/**
+ * Origins being enrolled: in the block rule from BEFORE the enrolment is saved until it is
+ * saved or given up, so there is no moment when a site is enrolled and not blocked.
+ */
+const enrolling = new Set<string>();
+/** The hosts the block rule names: the enrolled ones and those being enrolled. */
+const ruleHosts = () => [...new Set([...enrolledHosts(), ...[...enrolling].map(hostOf)])];
 /**
  * The hosts the block rule names as the browser kept it, read as this worker starts (before
  * anything waits on the sites): what is held while the sites cannot be read. The rule is
@@ -132,16 +151,22 @@ const ready = E.start({
  * extension's own reads of the manifest and log come from no tab and are excepted by
  * initiator.
  */
-async function syncBlockRule(): Promise<void> {
-  // Never from a list that could not be read: the rule as kept names the sites enrolled before.
-  if (!E.health.ok) return;
-  const hosts = enrolledHosts();
-  await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: [BLOCK_RULE],
-    addRules: hosts.length
-      ? [{ id: BLOCK_RULE, priority: 1, action: { type: 'block' }, condition: { requestDomains: hosts, resourceTypes: ALL_TYPES, excludedInitiatorDomains: [chrome.runtime.id] } }]
-      : [],
+let blockChain: Promise<void> = Promise.resolve();
+function syncBlockRule(): Promise<void> {
+  // One at a time, each writing the hosts as they are when it runs (as the allow rules are).
+  const run = blockChain.then(async () => {
+    // Never from a list that could not be read: the rule as kept names the sites enrolled before.
+    if (!E.health.ok) return;
+    const hosts = ruleHosts();
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: [BLOCK_RULE],
+      addRules: hosts.length
+        ? [{ id: BLOCK_RULE, priority: 1, action: { type: 'block' }, condition: { requestDomains: hosts, resourceTypes: ALL_TYPES, excludedInitiatorDomains: [chrome.runtime.id] } }]
+        : [],
+    });
   });
+  blockChain = run.catch(() => {});
+  return run;
 }
 
 /** Whether the block rule matches an address: an enrolled host or a subdomain of one, any scheme or port. */
@@ -154,7 +179,7 @@ function blockedByRule(url: string): boolean {
   } catch {
     return false;
   }
-  return enrolledHosts().some((h) => host === h || host.endsWith(`.${h}`));
+  return ruleHosts().some((h) => host === h || host.endsWith(`.${h}`));
 }
 
 /** Rule ids from here up: the one-origin allows (one rule per origin, naming its tabs). */
@@ -295,7 +320,7 @@ function b64ToBytes(b64: string): Uint8Array {
  * here "stopped arriving" means less than this much in `responseIdleMs` (64 KiB in 30 s,
  * about 17 kbit/s). Smaller reads see slower links as alive, at more round trips.
  */
-const READ_CHUNK_BYTES = 64 * 1024;
+const READ_CHUNK_BYTES = tuning.chunk ?? 64 * 1024;
 const TIMED_OUT = Symbol('timed out');
 /** `p`, or TIMED_OUT after `ms` (and `p`'s own outcome, when it comes later, is dropped). */
 function within<T>(p: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
@@ -307,9 +332,11 @@ function within<T>(p: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
 /**
  * The response body, read as a stream within `maxBytes` and the deadlines: the bytes,
  * 'large' when it is longer, 'idle' when no bytes came for `idleMs`, 'total' when it was
- * not complete within `totalMs`. On a deadline the stream is closed and the read abandoned.
+ * not complete within `totalMs`, 'held' when the responses being read at once already hold
+ * the most allowed (`held` takes each chunk; the caller releases it). On a deadline the
+ * stream is closed and the read abandoned.
  */
-async function readBody(target: object, requestId: string, maxBytes: number): Promise<Uint8Array | 'large' | 'idle' | 'total'> {
+async function readBody(target: object, requestId: string, maxBytes: number, held: E.Held): Promise<Uint8Array | 'large' | 'idle' | 'total' | 'held'> {
   const { idleMs, totalMs } = E.readDeadlines();
   const end = Date.now() + totalMs;
   const taking = send(target, 'Fetch.takeResponseBodyAsStream', { requestId });
@@ -331,6 +358,7 @@ async function readBody(target: object, requestId: string, maxBytes: number): Pr
       const chunk = r.base64Encoded ? b64ToBytes(r.data) : new TextEncoder().encode(r.data);
       total += chunk.length;
       if (total > maxBytes) return 'large';
+      if (!held.take(chunk.length)) return 'held';
       chunks.push(chunk);
       if (r.eof) break;
     }
@@ -411,7 +439,11 @@ async function onPaused(target: { tabId: number; sessionId?: string }, p: any): 
     void E.purgeWorkers(origin);
     return refuse();
   }
-  const isMainFrame = !target.sessionId && !!tab && frameId === tab.mainFrame;
+  // The tab's own page, not a frame: its frame id is the tab's target id. Known from the
+  // attachment; for a response paused before this worker's start had taken the attachment
+  // back (a crash), asked of the tab itself, so the page is judged as a page.
+  const mainFrame = target.sessionId ? null : tab ? tab.mainFrame : await send({ tabId: target.tabId }, 'Target.getTargetInfo').then((r) => r.targetInfo.targetId as string, () => null);
+  const isMainFrame = mainFrame !== null && frameId === mainFrame;
   const destKey = `${target.tabId}:${networkId}`;
   const dest = reqHeaders['sec-fetch-dest'] ?? dests.get(destKey) ?? null;
   dests.delete(destKey);
@@ -424,21 +456,28 @@ async function onPaused(target: { tabId: number; sessionId?: string }, p: any): 
   // Passive content not in the manifest (images, fonts, API calls, media) is not code.
   if (kind === 'passive' && !path.startsWith('/_next/static/')) return pass();
   const req = { url, tabId: target.tabId, kind, seq };
-  const bytes = await readBody(target, requestId, E.byteLimit(kind));
-  if (typeof bytes === 'string') {
-    const out = bytes === 'large' ? E.onTooLarge(req, E.byteLimit(kind)) : E.onTooSlow(req, bytes);
-    return out ? fulfill(target, requestId, 200, [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }], out) : refuse();
+  if (isMainFrame && kind === 'document') pagesRead.set(target.tabId, seq);
+  // The bytes are held from the first read until the response is answered (judging included).
+  const held = new E.Held();
+  try {
+    const bytes = await readBody(target, requestId, E.byteLimit(kind), held);
+    if (typeof bytes === 'string') {
+      const out = bytes === 'large' ? E.onTooLarge(req, E.byteLimit(kind)) : bytes === 'held' ? E.onTooMuchHeld(req) : E.onTooSlow(req, bytes);
+      return await (out ? fulfill(target, requestId, 200, [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }], out) : refuse());
+    }
+    if (kind === 'document') {
+      const out = await E.onDocument(req, header(responseHeaders, 'integrity-policy-waict-v1'), bytes);
+      return await fulfill(target, requestId, responseStatusCode, passHeaders(responseHeaders), out);
+    }
+    const out = await E.onResponse(req, bytes);
+    if (!out) return await refuse();
+    // Every script from an enrolled site carries the worker policy (a worker's policy comes
+    // from its script's response; on a classic script it has no effect).
+    const extra = kind === 'code' && /javascript|ecmascript/i.test(header(responseHeaders, 'content-type') ?? 'javascript') ? [{ name: 'Content-Security-Policy', value: E.WORKER_POLICY }] : [];
+    return await fulfill(target, requestId, responseStatusCode, passHeaders(responseHeaders, extra), out);
+  } finally {
+    held.release();
   }
-  if (kind === 'document') {
-    const out = await E.onDocument(req, header(responseHeaders, 'integrity-policy-waict-v1'), bytes);
-    return fulfill(target, requestId, responseStatusCode, passHeaders(responseHeaders), out);
-  }
-  const out = await E.onResponse(req, bytes);
-  if (!out) return refuse();
-  // Every script from an enrolled site carries the worker policy (a worker's policy comes
-  // from its script's response; on a classic script it has no effect).
-  const extra = kind === 'code' && /javascript|ecmascript/i.test(header(responseHeaders, 'content-type') ?? 'javascript') ? [{ name: 'Content-Security-Policy', value: E.WORKER_POLICY }] : [];
-  return fulfill(target, requestId, responseStatusCode, passHeaders(responseHeaders, extra), out);
 }
 
 const fulfill = (target: object, requestId: string, responseCode: number, responseHeaders: object[], body: Uint8Array) =>
@@ -526,10 +565,29 @@ chrome.webNavigation.onBeforeNavigate.addListener((d: { tabId: number; frameId: 
  * back/forward cache, about:blank, an error page): the tab is let through where that page
  * may go, as on a response. A navigation that ended without a new page (a download, an
  * error) leaves the tab's page as it was: let it through where that page may go.
+ *
+ * A page of an enrolled site that came back from the back/forward cache (a back or forward
+ * navigation whose page was not paused here) is loaded again at once, and so checked: it
+ * may be one loaded before the site was enrolled, and the popup could say nothing of it.
+ * Once per navigation; never for a load the extension or the person asked for again.
  */
-chrome.webNavigation.onCommitted.addListener((d: { tabId: number; frameId: number; url: string }) => {
+chrome.webNavigation.onCommitted.addListener((d: { tabId: number; frameId: number; url: string; transitionQualifiers?: string[] }) => {
   if (d.frameId !== 0 || d.tabId < 0) return;
-  void ready.then(() => setAllow(d.tabId, allowFor(d.url))).catch(() => {});
+  void ready
+    .then(async () => {
+      E.committed(d.tabId, d.url);
+      const nav = E.navOf(d.tabId);
+      const read = pagesRead.get(d.tabId);
+      pagesRead.delete(d.tabId);
+      const origin = E.originOf(d.url);
+      if ((d.transitionQualifiers ?? []).includes('forward_back') && origin && E.sites.has(origin) && read !== nav && restoredReloaded.get(d.tabId) !== nav) {
+        restoredReloaded.set(d.tabId, nav);
+        E.record({ origin, event: 'restored_reloaded', url: d.url });
+        chrome.tabs.reload(d.tabId).catch(() => {});
+      }
+      await setAllow(d.tabId, allowFor(d.url));
+    })
+    .catch(() => {});
 });
 chrome.webNavigation.onErrorOccurred.addListener((d: { tabId: number; frameId: number }) => {
   if (d.frameId !== 0 || d.tabId < 0 || !attached.has(d.tabId)) return;
@@ -541,6 +599,8 @@ chrome.webNavigation.onErrorOccurred.addListener((d: { tabId: number; frameId: n
 
 chrome.tabs.onRemoved.addListener((tabId: number) => {
   E.forgetTab(tabId);
+  pagesRead.delete(tabId);
+  restoredReloaded.delete(tabId);
   allowed.delete(tabId);
   if (attached.delete(tabId)) void syncAllowRule();
 });
@@ -550,15 +610,67 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: { url?: string }) => {
   if (change.url !== undefined) void ready.then(() => E.navigated(tabId, change.url!, false));
 });
 
-/** An enrolment or a forget changes the hosts both rules name. */
-async function sitesChanged(): Promise<void> {
+/**
+ * An enrolment or a forget changes the hosts both rules name. A site being enrolled is
+ * added to the block rule BEFORE the enrolment is saved ('enrolling'): if that fails,
+ * nothing is enrolled. Saved or given up, it is named by the rule only if enrolled.
+ */
+async function sitesChanged(event: E.SitesEvent, origin: string): Promise<void> {
+  if (event === 'enrolling') {
+    enrolling.add(origin);
+    try {
+      await syncBlockRule();
+    } catch (err) {
+      enrolling.delete(origin);
+      throw err;
+    }
+    return;
+  }
+  enrolling.delete(origin);
   await syncBlockRule();
   await syncAllowRule();
 }
 
+/**
+ * PRELOADING the browser starts on its own (the address bar, bookmarks, the new tab page),
+ * and what a page's speculation rules ask for, happen outside any debugger session. The
+ * browser's own "preload pages" setting is turned off while this extension is installed
+ * (the `privacy` permission); the browser gives the setting back when the extension is
+ * removed. If another extension holds the setting, this one cannot change it: that is
+ * recorded, and the settings page says so.
+ */
+let preloading: { off: boolean; control: string } | null = null;
+async function preloadingOff(): Promise<void> {
+  const setting = chrome.privacy?.network?.networkPredictionEnabled;
+  if (!setting) {
+    preloading = { off: false, control: 'not_available' };
+    E.record({ event: 'preloading', ...preloading });
+    return;
+  }
+  try {
+    await setting.set({ value: false });
+  } catch (err) {
+    E.record({ event: 'preloading_set_failed', err: String(err) });
+  }
+  try {
+    const r = (await setting.get({})) as { value: boolean; levelOfControl: string };
+    preloading = { off: r.value === false, control: r.levelOfControl };
+  } catch (err) {
+    preloading = { off: false, control: `unreadable: ${String(err)}` };
+  }
+  E.record({ event: 'preloading', ...preloading });
+}
+// Another extension taking the setting, or it changing, is seen (and turned off again where this one can).
+chrome.privacy?.network?.networkPredictionEnabled?.onChange?.addListener((r: { value: boolean; levelOfControl: string }) => {
+  preloading = { off: r.value === false, control: r.levelOfControl };
+  if (!preloading.off && /controllable_by_this_extension|controlled_by_this_extension/.test(r.levelOfControl)) void preloadingOff();
+  else E.record({ event: 'preloading', ...preloading });
+});
+
 chrome.runtime.onMessage.addListener((msg: any, sender: { url?: string }, reply: (r: unknown) => void) => {
   ready
     .then(async () => {
+      if (msg?.type === 'preloading') return preloading;
       return (await extraMessage(chrome.storage.local, msg)) ?? E.onMessage(msg, sitesChanged, sender?.url);
     })
     .then(reply, (err: unknown) => reply({ __error: (err as Error).message ?? String(err) }));
@@ -588,6 +700,7 @@ void (async () => {
   // this removes every allow rule a worker before this one left; if that fails, the
   // fallback in syncAllowRule removes them by id, and the next change tries again.
   await syncAllowRule().catch(() => {});
+  await preloadingOff();
   await ready;
   showHealth();
   if (!E.health.ok) {
@@ -611,6 +724,7 @@ void (async () => {
 async function startUp(): Promise<void> {
   showHealth();
   await syncBlockRule();
+  if (tuning.purgeDelay) await new Promise((r) => setTimeout(r, tuning.purgeDelay));
   await E.purgeAll();
   const open = (await chrome.tabs.query({})) as { id: number; url?: string; pendingUrl?: string }[];
   let kept = 0;
@@ -633,7 +747,9 @@ async function startUp(): Promise<void> {
   }
   await syncAllowRule();
   for (const t of open) {
-    if (blockedByRule(t.pendingUrl ?? t.url ?? '') && (await attach(t.id))) chrome.tabs.reload(t.id).catch(() => {});
+    if (!blockedByRule(t.pendingUrl ?? t.url ?? '') || !(await attach(t.id))) continue;
+    E.reloading(t.id); // a file its page asked for, refused meanwhile, still waits for this reload
+    chrome.tabs.reload(t.id).catch(() => {});
   }
   E.record({ event: 'started', kept, sites: [...E.sites.keys()] });
 }

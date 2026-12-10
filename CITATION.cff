@@ -4,7 +4,7 @@ title: "FadeLink Open Core: verifiable, post-quantum delivery of web application
 type: software
 authors:
   - name: "FadeLink Open Core contributors"
-version: "0.20.0-draft"
+version: "0.21.0-draft"
 license: MPL-2.0
 repository-code: "https://github.com/fadelink-open/fadelink-open-core"
 url: "https://fadelink-open.github.io/fadelink-open-core/"

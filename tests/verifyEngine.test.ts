@@ -260,12 +260,43 @@ describe('service workers that could not be removed', () => {
 });
 
 describe('enrolling when the browser cannot be set up for the site', () => {
-  it('is undone: a site enrolled but not blocked (Chromium) would load unread', async () => {
+  it('the adapter is told BEFORE anything is saved (Chromium blocks the site then); if that fails, nothing is enrolled or saved', async () => {
     const E = await fresh();
     const { platform, calls } = fake(async () => stored);
     await E.start(platform);
-    const failing = async () => {
-      throw new Error('rule update failed');
+    // the order of what happens, a successful enrolment
+    const order: string[] = [];
+    platform.saveSites = async (s) => {
+      order.push(`save ${s.map((x) => x.origin).join(',')}`);
+      calls.saves.push(s);
+    };
+    await E.onMessage({ type: 'enrol', profile: { origin: B, logKeys: [LOG], witnessKeys: [W1, W2] } }, async (event, origin) => void order.push(`${event} ${origin}`));
+    expect(order).toEqual([`enrolling ${B}`, `save ${A},${B}`, `enrolled ${B}`]);
+    // refused before it is saved: nothing enrolled, nothing saved, the rules put back
+    const E2 = await fresh();
+    const f2 = fake(async () => stored);
+    await E2.start(f2.platform);
+    const events: string[] = [];
+    const failing = async (event: string) => {
+      events.push(event);
+      if (event === 'enrolling') throw new Error('rule update failed');
+    };
+    await expect(E2.onMessage({ type: 'enrol', profile: { origin: B, logKeys: [LOG], witnessKeys: [W1, W2] } }, failing)).rejects.toThrow(/could not be set to check https:\/\/b\.example .*not added/);
+    expect(E2.sites.has(B)).toBe(false);
+    expect(f2.calls.saves).toEqual([]);
+    expect(events).toEqual(['enrolling', 'forgotten']);
+    // a profile that is refused is refused before the adapter is told anything
+    events.length = 0;
+    await expect(E2.onMessage({ type: 'enrol', profile: { origin: 'ftp://b.example', logKeys: [LOG], witnessKeys: [W1, W2] } }, failing)).rejects.toThrow(/not an http\(s\) origin/);
+    expect(events).toEqual([]);
+  });
+
+  it('is undone if the browser cannot be set up once saved: a site enrolled but not blocked (Chromium) would load unread', async () => {
+    const E = await fresh();
+    const { platform, calls } = fake(async () => stored);
+    await E.start(platform);
+    const failing = async (event: string) => {
+      if (event === 'enrolled') throw new Error('rule update failed');
     };
     await expect(E.onMessage({ type: 'enrol', profile: { origin: B, logKeys: [LOG], witnessKeys: [W1, W2] } }, failing)).rejects.toThrow(/could not be set to check https:\/\/b\.example .*not added/);
     expect(E.sites.has(B)).toBe(false);
@@ -274,6 +305,7 @@ describe('enrolling when the browser cannot be set up for the site', () => {
     // state as a page checked meanwhile left it (never wound back)
     const moved = { size: 9, root: 'r' };
     const failingAfterACheck = async (event: string) => {
+      if (event === 'enrolling') return;
       if (event === 'enrolled') E.sites.get(A)!.state = moved as never; // a page checked meanwhile
       throw new Error('rule update failed');
     };
@@ -291,10 +323,10 @@ describe('enrolling when the browser cannot be set up for the site', () => {
     platform.saveSites = async () => {
       throw new Error('quota');
     };
-    let hooked = false;
-    await expect(E.onMessage({ type: 'enrol', profile: { origin: B, logKeys: [LOG], witnessKeys: [W1, W2] } }, async () => void (hooked = true))).rejects.toThrow(/quota/);
+    const events: string[] = [];
+    await expect(E.onMessage({ type: 'enrol', profile: { origin: B, logKeys: [LOG], witnessKeys: [W1, W2] } }, async (event) => void events.push(event))).rejects.toThrow(/quota/);
     expect(E.sites.has(B)).toBe(false);
-    expect(hooked).toBe(false);
+    expect(events).toEqual(['enrolling', 'forgotten']); // blocked first, then the rules put back; never 'enrolled'
     await expect(E.onMessage({ type: 'enrol', profile: { origin: A, logKeys: [LOG], witnessKeys: [W1] } })).rejects.toThrow(/quota/);
     expect(E.sites.get(A)?.witnessKeys).toEqual([W1, W2]);
   });
@@ -365,5 +397,227 @@ describe('enrolling: how many cosignatures', () => {
     expect(DEFAULT_MIN_WITNESSES).toBe(2);
     expect(profileFromForm({ ...f, minWitnesses: '1', logPath: ' /tl ' }, builtIn)).toMatchObject({ minWitnesses: 1, logPath: '/tl' });
     for (const bad of ['0', '-1', '1.5', 'two', '2e1']) expect(() => profileFromForm({ ...f, minWitnesses: bad }, builtIn)).toThrow(/whole number, 1 or more/);
+  });
+});
+
+describe('the notice for a withheld file, when loads overlap', () => {
+  const ready = async () => {
+    const E = await fresh();
+    const f = fake(async () => stored);
+    await E.start(f.platform);
+    return { E, ...f };
+  };
+  const shows = async (E: Awaited<ReturnType<typeof fresh>>, tabId: number) =>
+    new TextDecoder().decode(await E.onDocument({ url: `${A}/`, tabId, seq: E.navOf(tabId) }, null, new Uint8Array())).match(/data-fadelink-verify-blocked="(\w+)"/)?.[1];
+
+  it('a load given the notice and replaced before it commits leaves it for the load that replaced it; once one commits, it is gone', async () => {
+    const { E } = await ready();
+    E.navigated(1, `${A}/`);
+    E.block(1, A, 'modified_file', 'x', `${A}/app.js`); // the notice waits; the tab is reloaded
+    E.navigated(1, `${A}/`); // load 1 (one of two reloads)
+    expect(await shows(E, 1)).toBe('modified_file'); // load 1 is given it ...
+    E.navigated(1, `${A}/`); // ... and replaced by load 2 before it commits
+    E.committed(1, `${A}/`); // (load 1's commit, arriving late, is not load 2's)
+    expect(await shows(E, 1)).toBe('modified_file'); // load 2 shows it too
+    E.committed(1, `${A}/`); // load 2 is the page now
+    E.navigated(1, `${A}/`);
+    expect(await shows(E, 1)).toBe('no_policy'); // and the next load is checked as any other
+  });
+
+  it('a notice given out and never seen to commit is dropped after a while, so a missed signal cannot keep the site showing it', async () => {
+    const { E } = await ready();
+    E.navigated(2, `${A}/`);
+    E.block(2, A, 'modified_file', 'x', `${A}/app.js`);
+    E.navigated(2, `${A}/`);
+    expect(await shows(E, 2)).toBe('modified_file');
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
+    try {
+      E.navigated(2, `${A}/`);
+      expect(await shows(E, 2)).toBe('no_policy');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("a file refused for a page this verifier reloaded as it started still marks the tab (the person did not leave the page); one the person navigated away from does not", async () => {
+    const { E, calls } = await ready();
+    // the page, and a file it asked for, seen before this verifier's own reload starts
+    E.navigated(3, `${A}/`);
+    const seq = E.navOf(3);
+    E.reloading(3);
+    E.navigated(3, `${A}/`); // the reload this verifier asked for
+    expect(E.onTooLarge({ url: `${A}/app.js`, tabId: 3, kind: 'code', seq }, 10)).toBeNull();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls.reloads).toEqual([3]); // the tab is told: reloaded to show why
+    expect(await shows(E, 3)).toBe('too_large');
+    // without a reload of its own, the same file is recorded only (the R5 rule stands)
+    E.navigated(4, `${A}/`);
+    const seq4 = E.navOf(4);
+    E.navigated(4, `${A}/elsewhere`); // the person navigated
+    expect(E.onTooLarge({ url: `${A}/app.js`, tabId: 4, kind: 'code', seq: seq4 }, 10)).toBeNull();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls.reloads).toEqual([3]);
+    // nor after a second navigation following the reload
+    E.navigated(5, `${A}/`);
+    const seq5 = E.navOf(5);
+    E.reloading(5);
+    E.navigated(5, `${A}/`);
+    E.navigated(5, `${A}/next`);
+    E.onTooLarge({ url: `${A}/app.js`, tabId: 5, kind: 'code', seq: seq5 }, 10);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls.reloads).toEqual([3]);
+  });
+});
+
+describe('service workers not known to be gone', () => {
+  it('every enrolled site, as the sites are read, until removing them works; a site being enrolled, in the same step that enrols it', async () => {
+    const E = await fresh();
+    const { platform } = fake(async () => stored);
+    await E.start(platform);
+    expect(E.workersRemainFor(A)).toBe(true); // read, not yet removed
+    await E.purgeAll();
+    expect(E.workersRemainFor(A)).toBe(false);
+    // enrolling B: from the moment it is enrolled until its workers are removed
+    let save!: () => void;
+    platform.saveSites = () => new Promise<void>((r) => (save = r));
+    let purge!: () => void;
+    platform.purgeWorkers = () => new Promise<void>((r) => (purge = r));
+    const enrolling = E.onMessage({ type: 'enrol', profile: { origin: B, logKeys: [LOG], witnessKeys: [W1, W2] } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(E.sites.has(B)).toBe(true);
+    expect(E.workersRemainFor(B)).toBe(true); // a page of B asked for now waits for the removal
+    save();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(E.workersRemainFor(B)).toBe(true);
+    purge();
+    await enrolling;
+    expect(E.workersRemainFor(B)).toBe(false);
+    // a page of a site whose workers are not yet removed waits for the removal, then is judged
+    const E2 = await fresh();
+    const f2 = fake(async () => stored);
+    let removed = 0;
+    f2.platform.purgeWorkers = async () => void removed++;
+    await E2.start(f2.platform);
+    expect(new TextDecoder().decode(await E2.onDocument({ url: `${A}/`, tabId: 1 }, null, new Uint8Array()))).toContain('no_policy');
+    expect(removed).toBe(1);
+    expect(E2.workersRemainFor(A)).toBe(false);
+  });
+});
+
+describe('the bytes held for responses being read, all together', () => {
+  it('a response takes its share chunk by chunk; past the limit it takes nothing; released once, on any path', async () => {
+    const E = await fresh();
+    await E.start(fake(async () => stored).platform);
+    const big = Math.max(...Object.values({ d: E.byteLimit('document'), r: E.byteLimit('code') }));
+    expect(E.HELD_BYTES_LIMIT).toBeGreaterThanOrEqual(big); // one response on its own always fits
+    const a = new E.Held();
+    const b = new E.Held();
+    expect(a.take(E.HELD_BYTES_LIMIT - 10)).toBe(true);
+    expect(b.take(11)).toBe(false); // over the limit, together
+    expect(b.take(10)).toBe(true);
+    expect(E.heldNow()).toBe(E.HELD_BYTES_LIMIT);
+    a.release();
+    a.release(); // a second release does nothing
+    expect(E.heldNow()).toBe(10);
+    expect(a.take(1)).toBe(false); // released: takes nothing more
+    b.release();
+    expect(E.heldNow()).toBe(0);
+  });
+
+  it('a page not read because too much is held gets a notice that says so (not tampering); a file is withheld', async () => {
+    const E = await fresh();
+    await E.start(fake(async () => stored).platform);
+    const page = new TextDecoder().decode(E.onTooMuchHeld({ url: `${A}/`, tabId: 1, kind: 'document' })!);
+    expect(page).toContain('data-fadelink-verify-blocked="too_much_at_once"');
+    expect(page).toContain('could not read whole');
+    expect(page).not.toContain('not a release its public log vouches for');
+    E.navigated(2, `${A}/`);
+    expect(E.onTooMuchHeld({ url: `${A}/app.js`, tabId: 2, kind: 'code' })).toBeNull();
+  });
+});
+
+describe('the reload a withheld file asks for', () => {
+  it('is not made if another load showed the notice meanwhile (it would replace the notice with the page)', async () => {
+    const E = await fresh();
+    const { platform, calls } = fake(async () => stored);
+    let cleared!: () => void;
+    platform.clearCache = () => new Promise<void>((r) => (cleared = r));
+    await E.start(platform);
+    E.navigated(1, `${A}/`);
+    E.block(1, A, 'modified_file', 'x', `${A}/app.js`); // waits for the cache to be emptied, then reloads
+    // meanwhile a reload this verifier asked for as it started shows the notice, and commits
+    E.navigated(1, `${A}/`);
+    const shown = new TextDecoder().decode(await E.onDocument({ url: `${A}/`, tabId: 1, seq: E.navOf(1) }, null, new Uint8Array()));
+    expect(shown).toContain('data-fadelink-verify-blocked="modified_file"');
+    E.committed(1, `${A}/`);
+    cleared();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls.reloads).toEqual([]);
+    // when nothing has shown it yet, the reload is made, as before
+    E.navigated(2, `${A}/`);
+    E.block(2, A, 'modified_file', 'x', `${A}/app.js`);
+    cleared();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(calls.reloads).toEqual([2]);
+  });
+});
+
+describe('a reload this verifier asks for as it starts, and the notice', () => {
+  const ready = async () => {
+    const E = await fresh();
+    const f = fake(async () => stored);
+    await E.start(f.platform);
+    return { E, ...f };
+  };
+  const shows = async (E: Awaited<ReturnType<typeof fresh>>, tabId: number) =>
+    new TextDecoder().decode(await E.onDocument({ url: `${A}/`, tabId, seq: E.navOf(tabId) }, null, new Uint8Array())).match(/data-fadelink-verify-blocked="(\w+)"/)?.[1];
+
+  it('a notice already shown on the page it reloads is shown again by that reload; a reload the person makes then is checked as usual', async () => {
+    const { E } = await ready();
+    E.navigated(1, `${A}/`);
+    E.block(1, A, 'modified_file', 'x', `${A}/app.js`);
+    E.navigated(1, `${A}/`); // the reload the withheld file asked for
+    expect(await shows(E, 1)).toBe('modified_file');
+    E.committed(1, `${A}/`); // shown
+    E.reloading(1); // then this verifier's start reloads the tab
+    E.navigated(1, `${A}/`);
+    expect(await shows(E, 1)).toBe('modified_file'); // shown again, not replaced by the page
+    E.committed(1, `${A}/`);
+    E.navigated(1, `${A}/`); // the person reloads
+    expect(await shows(E, 1)).toBe('no_policy');
+  });
+
+  it('a notice shown by a load that commits after this verifier asked to reload that page waits for the reload', async () => {
+    const { E } = await ready();
+    E.navigated(2, `${A}/`);
+    E.block(2, A, 'modified_file', 'x', `${A}/app.js`);
+    E.navigated(2, `${A}/`); // the withheld file's reload
+    expect(await shows(E, 2)).toBe('modified_file');
+    E.reloading(2); // asked before that load commits
+    E.committed(2, `${A}/`);
+    E.navigated(2, `${A}/`); // this verifier's reload
+    expect(await shows(E, 2)).toBe('modified_file');
+    E.committed(2, `${A}/`);
+    E.navigated(2, `${A}/`);
+    expect(await shows(E, 2)).toBe('no_policy');
+  });
+
+  it('is not put back once NOTICE_KEEP_MS has passed since it was first shown', async () => {
+    const { E } = await ready();
+    E.navigated(3, `${A}/`);
+    E.block(3, A, 'modified_file', 'x', `${A}/app.js`);
+    E.navigated(3, `${A}/`);
+    expect(await shows(E, 3)).toBe('modified_file');
+    E.committed(3, `${A}/`);
+    const now = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
+    try {
+      E.reloading(3);
+      E.navigated(3, `${A}/`);
+      expect(await shows(E, 3)).toBe('no_policy');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

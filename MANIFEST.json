@@ -19,11 +19,11 @@
     },
     {
       "path": "extensions/fadelink-verify/manifest.json",
-      "sha256": "9ff9761ffa5b36727ef04fd759901a335301ffa56ca7c42144703499b4ac94ae"
+      "sha256": "3644721d5127eb3e706b03de7ade99a8cd361f1287e10d62c91b54f7b1537c27"
     },
     {
       "path": "extensions/fadelink-verify/options.html",
-      "sha256": "06700530effbadec5d9db2aee73f7a08faaf31215afcae09a6a87ac7d0059f25"
+      "sha256": "811766bf5758f653a45e75061471d2d3e12533ddd150e953c61885661439b9ed"
     },
     {
       "path": "extensions/fadelink-verify/popup.html",
@@ -31,11 +31,11 @@
     },
     {
       "path": "extensions/fadelink-verify/src/background.ts",
-      "sha256": "b8d5f4529375751e8c93d5264fca07758c505b7fcced26dfeefea32a6ddae87a"
+      "sha256": "d06c5a165f6f4078ca00e69638ac712dbb5b882a896760ba977bc20e0c374768"
     },
     {
       "path": "extensions/fadelink-verify/src/options.ts",
-      "sha256": "be536671796213f62bd2ea287e75ad10a489071e2a0830c1243a1b4c54ac8e8b"
+      "sha256": "29c9e4d196d05bf145eee73d0d0986c14c2e100bfb4e4ba56747bd9d753471d8"
     },
     {
       "path": "extensions/fadelink-verify/src/popup.ts",
@@ -471,19 +471,19 @@
     },
     {
       "path": "extensions/fadelink-verify/src/engine.ts",
-      "sha256": "e440665e0d747f1f54f8b1f690ce0a26ccd4cf6f238aa3fb617c6d3ffe1d4448"
+      "sha256": "13650fcf8dd3aa07a60f83901b49ab179c558df108812ae838fc40cc33ec76f5"
     },
     {
       "path": "extensions/fadelink-verify/manifest.chromium.json",
-      "sha256": "a03ae8086166dc9b96072905eee9e31de5f3d61930e705ba21d8df61944f270b"
+      "sha256": "aa8f23f64ee8321a1fd286c9567d0e145131b8c39e6111132f5cbd9ad13ac2a3"
     },
     {
       "path": "extensions/fadelink-verify/src/chromium.ts",
-      "sha256": "6169d131518cf9a9144f2ca5b3fe388516569c3f121117307a291d522a66eb73"
+      "sha256": "6915aa88b43c238f14d9fe0abeab1d534df32aaef0abff99bef8d291d7ada9b0"
     },
     {
       "path": "tests/browser/extension.ts",
-      "sha256": "d78c4b8a54ba906f25196b5da69c41e0b0be2ac48b3ca97bb2955a4c38bacfea"
+      "sha256": "6588dc2ae31b825b9a26432382533c4c8a1030fb1bf688554c22135464fc61ac"
     },
     {
       "path": "extensions/fadelink-verify/src/enrolForm.ts",
@@ -491,19 +491,19 @@
     },
     {
       "path": "extensions/fadelink-verify/src/testHooks.ts",
-      "sha256": "2637d956b29261716810877037718d272f5076a848a23d6c9ca67f3ccdffd705"
+      "sha256": "f9745e158502860039741c09a964fdc6bcf61884beb25c2f8f96e5a0fbec42fd"
     },
     {
       "path": "tests/verifyEngine.test.ts",
-      "sha256": "96c4de32b9f18d8d6368ff67a52c1f6046586625204e97399ea58558bea4a38d"
+      "sha256": "ed936bfe8c7c40112e0dcde5a8862992a6d136fc22831c2051bb8781286ea561"
     },
     {
       "path": "extensions/fadelink-verify/src/testHooks.release.ts",
-      "sha256": "62f20ee86d1ed9fb6fc069839e5f483c42a5df47f98b5b7c6ac0b870604c8ec4"
+      "sha256": "c89968677548e40cf0d5f413ef78ef267b9c46ccf4c820a942ac47ba127d04c2"
     },
     {
       "path": "tests/extensionBuild.test.ts",
-      "sha256": "c9a064a26f52ec7f7dd7eb4ef8aa19139236efe271d12b1d1375dcd5fba5961c"
+      "sha256": "3ce6007358ea46e91e17d95435cf0a306264e8de8d0e6f53c367fda716d810c2"
     }
   ]
 }

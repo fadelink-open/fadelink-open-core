@@ -7,7 +7,13 @@
  *     wait them out (the real ones are VERIFY_LIMITS.responseIdleMs / responseTotalMs);
  *   - `storageSwitch`: loading the enrolled sites fails while the key `__testFailLoad` is
  *     set in the extension's storage, and the messages `test:failLoad` set or clear it. It
- *     is how the suite makes storage fail on a restart, after a real enrolment.
+ *     is how the suite makes storage fail on a restart, after a real enrolment;
+ *   - `readChunkBytes`: Chromium asks for this many bytes per read of a response body (the
+ *     release asks for 64 KiB): many small reads make a race in reading easier to hit;
+ *   - `heldBytes`: the most bytes held at once for responses being read (the release's is
+ *     HELD_BYTES_LIMIT), small enough for a test to reach with two files;
+ *   - `startPurgeDelayMs`: wait this long before removing the enrolled sites' service
+ *     workers at start, so a test can make a request in that window.
  */
 import type { Store } from './sites';
 
@@ -17,6 +23,9 @@ export interface TestHooks {
   readIdleMs?: number;
   readTotalMs?: number;
   storageSwitch?: boolean;
+  readChunkBytes?: number;
+  heldBytes?: number;
+  startPurgeDelayMs?: number;
 }
 
 const TEST: TestHooks | null = typeof __FL_TEST__ === 'string' ? (JSON.parse(__FL_TEST__) as TestHooks) : null;
@@ -24,6 +33,13 @@ const FAIL_LOAD_KEY = '__testFailLoad';
 
 /** Deadlines that replace the real ones (none in a release). */
 export const readDeadlineOverrides: { idleMs?: number; totalMs?: number } = { idleMs: TEST?.readIdleMs, totalMs: TEST?.readTotalMs };
+
+/** Other values a test build changes (none in a release): see the list above. */
+export const tuning: { chunk?: number; held?: number; purgeDelay?: number } = {
+  chunk: TEST?.readChunkBytes,
+  held: TEST?.heldBytes,
+  purgeDelay: TEST?.startPurgeDelayMs,
+};
 
 /** Run before the enrolled sites are read: fails while the switch is set. */
 export async function beforeLoad(store: Store): Promise<void> {

@@ -7,9 +7,9 @@ every browser; only the way the bytes are read differs.
 
 | Browser | Can an extension enforce it? | Status |
 |---|---|---|
-| Firefox desktop, 128 or later | Yes. `webRequest.filterResponseData` hands an extension each response's bytes before the page gets them | Tested: Firefox 140.7.0 ESR, headless, 44 checks (`npm run test:browser`) |
+| Firefox desktop, 128 or later | Yes. `webRequest.filterResponseData` hands an extension each response's bytes before the page gets them | Tested: Firefox 140.7.0 ESR, headless, 47 checks (`npm run test:browser`) |
 | Firefox for Android | The same API exists there | Not tested |
-| Chromium-based desktop browsers, 125 or later: Chromium, Chrome, Edge, Brave, Opera, Vivaldi | Yes, through the debugger. `chrome.debugger` with the DevTools `Fetch` domain pauses each response, and a `declarativeNetRequest` rule blocks the site wherever the debugger is not attached | Tested: Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless, 46 checks (`npm run test:browser:chromium`). Branded Chrome, Edge and the others: not tested |
+| Chromium-based desktop browsers, 125 or later: Chromium, Chrome, Edge, Brave, Opera, Vivaldi | Yes, through the debugger. `chrome.debugger` with the DevTools `Fetch` domain pauses each response, and a `declarativeNetRequest` rule blocks the site wherever the debugger is not attached | Tested: Chromium 144.0.7559.96 and Chrome for Testing 156.0.8078.4, headless, 49 checks (`npm run test:browser:chromium`). Branded Chrome, Edge and the others: not tested |
 | Safari on macOS, iOS and iPadOS | No. Safari's extension APIs cannot read or replace a response body; its `declarativeNetRequest` blocks by address, not by content | Not possible as an extension |
 | Other browsers on iOS and iPadOS | No, in practice. They use WebKit, with Safari's extension model (since iOS 17.4 the EU allows other engines, but we know of none that ships one with extensions that could do this) | Not possible today |
 | Chrome on Android | No. It has no extensions | Not possible |
@@ -53,6 +53,26 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   before v0.20 both ran. `Link: rel=prefetch` and `rel=prerender` headers, inline rules in
   a checked page, and a tab never attached were already safe. Firefox does not act on
   speculation rules (tested: the same pages are refused there).
+- **The browser's own preloading** is turned off. As its worker starts, before reading the
+  sites, the extension turns off Chromium's network prediction setting
+  (`chrome.privacy.network.networkPredictionEnabled`, for which it asks the `privacy`
+  permission) and keeps it off while it is installed. This is for all browsing in that
+  profile, not only enrolled sites. Tested in Chromium 144 and Chrome for Testing 156: the
+  setting reads as off and held by this extension, and another site's speculation rules,
+  in a tab the extension never attached, prefetch nothing (with the setting on, they
+  prefetched). Whether the setting also stops what the address bar, bookmarks and the
+  new-tab page would preload is not tested. If another extension holds the setting, this
+  one cannot turn it off, and its settings page says so.
+- **Going back or forward.** Chromium can show a page again from its back/forward cache
+  without a request, so no response is read; in the tests it did so even for a page sent
+  with `Cache-Control: no-store`. When a page of an enrolled site comes back that way and
+  the extension did not read it for that navigation, the tab is reloaded once, under
+  interception (`restored_reloaded` in the evidence). Firefox does not keep a page sent
+  with `no-store` in its back/forward cache, so it sends an enrolled site's pages on with
+  that header, and going back loads them again through the response filter. In both,
+  going back or forward on an enrolled site loads the page again rather than at once.
+  Tested in the three browsers: a verified page, then a refused one, then back: the first
+  page is asked for again, checked, and the popup says it is verified.
 - **Restart.** When its service worker starts (browser start, install or update, a crash),
   it removes the allow rule and gives it back only to tabs it is attached to with
   interception on. An attachment made before a crash outlives the worker and still pauses
@@ -60,9 +80,11 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   that moment through unread. Every tab showing an enrolled site is then reloaded. Until
   then the new worker does not know what the page was checked against, so it refuses the
   page's files, whatever their bytes; a page that loads one in that moment shows as
-  blocked until it is loaded again. If that refusal and the restart's own reload of the
-  tab overlap, the notice can be lost: the file is still refused and never runs, but the
-  reloaded page does not say so (`SECURITY_REVIEW.md`, "Review round 3"). Tested by stopping the worker while a checked page is
+  blocked until it is loaded again. The restart's own reload of the tab does not take that
+  notice away: a notice already shown is shown again by it, and one still waiting is kept
+  until a load given it is the tab's page (before v0.21 it could be lost, though the file
+  was still refused: in 3 of 24 rounds of a probe, against none of 59 now;
+  `SECURITY_REVIEW.md`, S5). Tested by stopping the worker while a checked page is
   open and having the page load a tampered script at once: the script is read and refused
   and never runs, and the attachment is kept. An update is not tested: an extension loaded
   with `--load-extension` does not come back from `chrome.runtime.reload()` in headless
@@ -130,6 +152,14 @@ as released: a 512 KiB file that stops half-way and a page that stops (given up 
 stopped), the same file trickling in (given up as not complete in time), and, as the
 control, the same file slow but within both, which still runs.
 
+**Many at once.** Each response is read within its own byte limit, and the bytes held
+for every response being read, in every tab, are limited together: 256 MiB, at least
+the largest single limit (four 64 MiB files fit at once). A response that would take the
+total past it is not read whole. A page gets a notice saying so (`too_much_at_once`, not
+tampering), a file is withheld. Tested in both browsers with a test build's limit of
+768 KiB: of two 512 KiB files loaded at once, at least one is withheld for this reason;
+then one alone runs.
+
 ## What it costs, and what is not covered
 
 - **The debugging bar.** While attached, Chromium shows "started debugging this
@@ -166,18 +196,26 @@ control, the same file slow but within both, which still runs.
   requested, and stops the request if the workers are still there; whether that stops a
   request a worker would answer is not tested. Unit-tested, not in a browser (the
   browsers' removal cannot be made to fail on demand).
-- **An enrolment Chromium cannot block.** If the block rule cannot be updated for a new
-  site, the enrolment is undone and the settings page says so: a site enrolled but not
-  blocked would load unread wherever the debugger is not attached. Unit-tested, not in a
+- **Before the workers are removed.** At each start, every enrolled site's workers count as
+  not known to be gone until removing them has worked, and a site being enrolled counts so
+  from the moment it is added. In Firefox a page or frame of such a site that is requested
+  meanwhile waits for the removal before it goes on, so a worker cannot answer it. Tested
+  in Firefox: a worker the site registered while the extension was not installed, and a
+  start whose removal a test build holds back 8 seconds; a page opened at once is read and
+  checked, and the worker answers nothing. The enrolment's moment is unit-tested.
+  (Chromium's attached tabs do not use service workers.)
+- **An enrolment Chromium cannot block.** A new site is added to the block rule before its
+  enrolment is saved, so there is no moment when it is saved and not blocked. If the rule
+  cannot be updated, nothing is saved and the settings page says so: a site enrolled but
+  not blocked would load unread wherever the debugger is not attached. If the save fails
+  after the rule was updated, the site is taken off the rule again. Unit-tested, not in a
   browser.
-- **Preloading Chromium starts on its own.** Address-bar predictions, bookmarks and the
-  new-tab page are not tested, nor is another site's page restored from the back/forward
-  cache in a tab that was let through. Such a tab is narrowed only once the extension
-  hears of the restore, not on a response.
-- **A page restored from the back/forward cache** is not checked again: no response is
-  read. The popup then has no status for it, or, in Firefox within one site, what it said
-  about the page shown before (Firefox hears of the new address, not of a new page). Not
-  tested.
+- **Preloading and the back/forward cache cost something.** The browser's own preloading
+  is off for all browsing in Chromium (above), which takes one more permission
+  (`privacy`), and going back or forward on an enrolled
+  site loads the page again, in both browsers. Another site's page restored from the
+  back/forward cache in a tab that was let through is narrowed once the navigation
+  commits, not on a response; not tested.
 - **Not tested:** the debugging bar and its cancel button; an attach that fails (the tab stays
   blocked); an update of the extension; tabs restored after a browser restart; Local
   Network Access on public sites (the tests turn the check off, because their sites are

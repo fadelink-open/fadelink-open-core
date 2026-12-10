@@ -59,7 +59,7 @@ import {
 } from '../../../packages/core/src/waict/index';
 import { afterDoctype, inlineElements } from '../../../packages/core/src/waict/html';
 import { DEFAULT_SITES } from './sites';
-import { readDeadlineOverrides } from './testHooks';
+import { readDeadlineOverrides, tuning } from './testHooks';
 import { logBundleUrl, logUrl, manifestUrl } from '../../../packages/core/src/waict/wellknown';
 
 export interface SiteProfile {
@@ -254,6 +254,7 @@ async function loadSites(): Promise<boolean> {
   for (const p of [...DEFAULT_SITES, ...stored]) {
     const prev = sites.get(p.origin);
     sites.set(p.origin, { ...p, state: (p as SiteRecord).state ?? prev?.state ?? null });
+    workersRemain.add(p.origin); // until removed (`purgeAll` at start, or the first page)
   }
   if (!health.ok) record({ event: 'healthy' });
   health = { ok: true };
@@ -291,13 +292,16 @@ export async function setAside(): Promise<{ ok: boolean; key: string; health: He
 }
 
 /**
- * Origins whose service workers could not be removed. A worker could hand a tab a page
- * without it passing through here, so their pages are refused, and removing the workers is
- * tried again on each, until it works.
+ * Enrolled origins whose service workers are not known to be gone: every one as the sites
+ * are read (a worker registered while this was not running survives a restart), an origin
+ * as it is enrolled (in the same step that adds it), and any whose removal failed. A worker
+ * could hand a tab a page without it passing through here, so until removing them has
+ * worked, a page or frame of the site waits for it (and, in Firefox, is asked for again
+ * once it has), and a page that cannot have them removed is refused.
  */
 const workersRemain = new Set<string>();
 
-/** Whether removing the origin's service workers last failed (and has not worked since). */
+/** Whether the origin's service workers are not known to be gone (not removed yet, or removing them failed). */
 export const workersRemainFor = (origin: string): boolean => workersRemain.has(origin);
 
 /** Unregister the origin's service workers and empty its caches; false (and recorded) when that fails. */
@@ -313,8 +317,29 @@ export async function purgeWorkers(origin: string): Promise<boolean> {
   }
 }
 
-/** A tab whose page loaded but sent a file that was withheld: its next load of that origin shows why. */
-const showOnReload = new Map<number, { origin: string; reason: string; detail: string }>();
+/**
+ * A tab whose page loaded but sent a file that was withheld: its next load of that origin
+ * shows why. The notice is KEPT until the load given it is the tab's page (`committed`):
+ * a load that takes it and is then replaced by another (two reloads overlapping) leaves it
+ * for the load that replaced it. `takenBy` is the navigation count of the load given it
+ * last; a notice given out and never seen to commit is dropped after NOTICE_KEEP_MS, so a
+ * missed signal cannot leave every later load of the site showing it.
+ */
+const showOnReload = new Map<number, { origin: string; reason: string; detail: string; takenBy?: number; takenAt?: number }>();
+const NOTICE_KEEP_MS = 30_000;
+/**
+ * Reloads this verifier asks for as it starts (`reloading`): the tab's navigation count when
+ * it asked. A file refused for the page such a reload replaces is still the tab's: the
+ * person did not leave the page, this verifier reloaded it.
+ */
+const ownReload = new Map<number, number>();
+/**
+ * The notice each tab showed last, and the navigation that showed it: put back if this
+ * verifier reloads that same page as it starts, so its own reload does not replace the
+ * notice with the page. Only within NOTICE_KEEP_MS of when it was first shown, as for any
+ * notice.
+ */
+const lastShown = new Map<number, { entry: { origin: string; reason: string; detail: string; takenAt?: number }; nav: number }>();
 /**
  * The origin of the page each tab is navigating to or showing (null: not http(s)), as the
  * adapters report every top-level navigation (`navigated`). Absent until the first one is
@@ -330,13 +355,53 @@ const navSeq = new Map<number, number>();
 export const navOf = (tabId: number): number => navSeq.get(tabId) ?? 0;
 /** Whether no navigation has started in the tab since `req` was seen. */
 const stillCurrent = (req: Req): boolean => req.seq === undefined || navOf(req.tabId) === req.seq;
+/** Whether the only navigation since `req` was seen is a reload this verifier asked for as it started. */
+const replacedByOwnReload = (req: Req): boolean =>
+  req.seq !== undefined && ownReload.get(req.tabId) === req.seq && navOf(req.tabId) === req.seq + 1;
+
+/**
+ * The adapter is about to reload a tab as it starts (its page was not checked by this
+ * start). A file the page asked for that is refused meanwhile still marks the tab and
+ * waits for the reload, as it would have without it.
+ */
+export function reloading(tabId: number): void {
+  if (tabId < 0) return;
+  ownReload.set(tabId, navOf(tabId));
+  // The page is a notice this verifier showed: the reload shows it again.
+  const last = lastShown.get(tabId);
+  const fresh = last?.entry.takenAt === undefined || Date.now() - last.entry.takenAt <= NOTICE_KEEP_MS;
+  if (last && fresh && last.nav === navOf(tabId) && !showOnReload.has(tabId)) showOnReload.set(tabId, { ...last.entry });
+}
+
+/**
+ * A top-level page became the tab's, as the adapter hears it (Chromium: the navigation
+ * committed; Firefox: the tab finished loading). A waiting notice the load now showing
+ * was given has been seen: it is dropped. One given to an earlier load (replaced before it
+ * committed) stays for the load that replaced it.
+ */
+export function committed(tabId: number, url: string): void {
+  const w = showOnReload.get(tabId);
+  if (!w || w.takenBy === undefined) return;
+  if (originOf(url) !== w.origin) {
+    showOnReload.delete(tabId);
+    return;
+  }
+  if (w.takenBy !== navOf(tabId)) return;
+  if (ownReload.get(tabId) === navOf(tabId)) {
+    // This verifier has asked to reload this very page (as it starts): that reload shows it again.
+    w.takenBy = undefined;
+    return;
+  }
+  showOnReload.delete(tabId);
+  lastShown.set(tabId, { entry: { origin: w.origin, reason: w.reason, detail: w.detail, takenAt: w.takenAt }, nav: navOf(tabId) });
+}
 /**
  * A file refused for `req`: the tab is told (status, badge, a reload to show why) only if
  * the page that asked for it is still the tab's; a file a page already left asked for is
  * recorded only.
  */
 function blockFile(req: Req, origin: string, reason: string, detail: string): void {
-  if (stillCurrent(req)) block(req.tabId, origin, reason, detail, req.url);
+  if (stillCurrent(req) || replacedByOwnReload(req)) block(req.tabId, origin, reason, detail, req.url);
   else record({ origin, event: 'blocked', reason, detail, url: req.url, superseded: true });
 }
 
@@ -384,13 +449,18 @@ export function block(tabId: number, origin: string, reason: string, detail: str
   tabs.set(tabId, t);
   P.setBadge(tabId, 'tampered');
   if (url && tabId >= 0 && !showOnReload.has(tabId)) {
-    showOnReload.set(tabId, { origin, reason, detail });
+    const waiting: { origin: string; reason: string; detail: string; takenBy?: number } = { origin, reason, detail };
+    showOnReload.set(tabId, waiting);
     // The refused copy may sit in the browser's cache (a plain fetch() of a script's URL is
     // passive, so it is not read, and the server can give it a long life): empty the cache
-    // first, so the site is not kept blocked by bytes its server no longer sends.
+    // first, so the site is not kept blocked by bytes its server no longer sends. Then
+    // reload, unless another load (one this verifier asked for as it started) has shown the
+    // notice meanwhile: reloading then would replace the notice with the page.
     void P.clearCache(origin)
       .catch((err) => record({ origin, event: 'cache_clear_failed', err: String(err) }))
-      .finally(() => P.reloadTab(tabId));
+      .finally(() => {
+        if (showOnReload.get(tabId) === waiting && waiting.takenBy === undefined) P.reloadTab(tabId);
+      });
   }
 }
 
@@ -418,8 +488,8 @@ export function notice(origin: string, reason: string, detail: string): Uint8Arr
         `<p>Reloading tries again. If it keeps happening, clear the site's data in the browser's settings.</p></main>`,
     );
   }
-  // Too large or too slow: not read whole, so not judged (and not run); not evidence of tampering.
-  const unread = reason === 'too_large' || reason === 'too_slow';
+  // Too large, too slow, or too much at once: not read whole, so not judged (and not run); not evidence of tampering.
+  const unread = reason === 'too_large' || reason === 'too_slow' || reason === 'too_much_at_once';
   return encoder.encode(
     `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
       `<title>Blocked by FadeLink Verify</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem}h1{color:#b91c1c}</style>` +
@@ -593,15 +663,19 @@ export async function onDocument(req: { url: string; tabId: number; seq?: number
   // notice for the load that replaced it.
   const seq = req.seq ?? navOf(tabId);
   const current = () => navOf(tabId) === seq;
-  const shown = current() ? showOnReload.get(tabId) : undefined;
-  if (shown) {
+  let shown = current() ? showOnReload.get(tabId) : undefined;
+  if (shown && (shown.origin !== origin || (shown.takenAt !== undefined && Date.now() - shown.takenAt > NOTICE_KEEP_MS))) {
     showOnReload.delete(tabId);
-    if (shown.origin === origin) {
-      topOrigin.set(tabId, origin);
-      tabs.set(tabId, { origin, status: 'tampered', reason: shown.reason, detail: shown.detail, blocked: [], checkedAt: Date.now() });
-      P.setBadge(tabId, 'tampered');
-      return notice(origin, shown.reason, shown.detail);
-    }
+    shown = undefined;
+  }
+  if (shown) {
+    // Kept until this load commits (`committed`): if it is replaced first, the next load shows it.
+    shown.takenBy = seq;
+    shown.takenAt ??= Date.now();
+    topOrigin.set(tabId, origin);
+    tabs.set(tabId, { origin, status: 'tampered', reason: shown.reason, detail: shown.detail, blocked: [], checkedAt: Date.now() });
+    P.setBadge(tabId, 'tampered');
+    return notice(origin, shown.reason, shown.detail);
   }
   if (current()) {
     topOrigin.set(tabId, origin);
@@ -752,6 +826,60 @@ export function onTooLarge(req: Req, maxBytes: number): Uint8Array | null {
 /** The byte limit a verifier reads for a response of this kind. */
 export const byteLimit = (kind: Kind): number => (kind === 'document' ? VERIFY_LIMITS.documentBytes : VERIFY_LIMITS.resourceBytes);
 
+/**
+ * The most bytes held at once for responses being read, in every tab together. Each
+ * response is read whole within its own limit (`byteLimit`); this bounds them together, so
+ * that many responses at once cannot make the browser hold more. It is at least the
+ * largest single limit, so one response on its own always fits. Only the bytes of
+ * responses being read count: this verifier's own reads of a manifest or log have their
+ * own limits (VERIFY_LIMITS).
+ */
+export const HELD_BYTES_LIMIT = 256 * 1024 * 1024;
+let heldTotal = 0;
+const heldLimit = (): number => tuning.held ?? HELD_BYTES_LIMIT;
+/** The bytes held now for responses being read. */
+export const heldNow = (): number => heldTotal;
+/**
+ * One response's share of what is held: `take` before keeping a chunk (false, and nothing
+ * taken, when the total would pass the limit); `release` once the response has been
+ * answered, on every path (judging included: the bytes are held until then). A second
+ * `release` does nothing.
+ */
+export class Held {
+  private n = 0;
+  private released = false;
+  take(bytes: number): boolean {
+    if (this.released || heldTotal + bytes > heldLimit()) return false;
+    heldTotal += bytes;
+    this.n += bytes;
+    return true;
+  }
+  release(): void {
+    if (this.released) return;
+    this.released = true;
+    heldTotal -= this.n;
+    this.n = 0;
+  }
+}
+
+/**
+ * A response not read whole because the responses being read at once already hold the most
+ * this verifier holds (`HELD_BYTES_LIMIT`): the notice for a page, null for anything else
+ * (withheld). Not evidence of tampering.
+ */
+export function onTooMuchHeld(req: Req): Uint8Array | null {
+  const origin = originOf(req.url)!;
+  const what = req.kind === 'document' ? 'the page' : new URL(req.url).pathname;
+  const detail = `${what} was not read whole: the responses being read at once already hold the most this verifier holds (${heldLimit()} bytes)`;
+  if (req.kind === 'document') {
+    if (stillCurrent(req)) block(req.tabId, origin, 'too_much_at_once', detail);
+    else record({ origin, event: 'blocked', reason: 'too_much_at_once', detail, superseded: true });
+    return notice(origin, 'too_much_at_once', detail);
+  }
+  blockFile(req, origin, 'too_much_at_once', detail);
+  return null;
+}
+
 /** How long a response may go without new bytes, and take in all, before it is given up. */
 export const readDeadlines = (): { idleMs: number; totalMs: number } => ({
   idleMs: readDeadlineOverrides.idleMs ?? VERIFY_LIMITS.responseIdleMs,
@@ -797,7 +925,8 @@ export function enrolledInitiator(from: readonly (string | undefined)[], target:
  */
 export const WORKER_POLICY = "script-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'";
 
-export async function enrol(p: SiteProfile): Promise<void> {
+/** What an enrolment is checked against before anything changes; the site's origin. */
+function checkProfile(p: SiteProfile): string {
   if (!health.ok) throw new Error(`${UNHEALTHY_MESSAGE} Nothing can be added until it can: try again from the settings page.`);
   // Roles checked here, at the edge: a witness key pasted as a log key is named now,
   // not discovered later as a confusing refusal.
@@ -820,10 +949,18 @@ export async function enrol(p: SiteProfile): Promise<void> {
   const witnesses = distinctWitnessCount(p.witnessKeys.map((k) => ({ name: k.split('+')[0]!, keyB64: k.split('+').slice(2).join('+') })));
   if (min > witnesses)
     throw new Error(`${min} cosignatures required, but these witness keys belong to ${witnesses} witness${witnesses === 1 ? '' : 'es'}: it could never be met`);
+  return origin;
+}
+
+export async function enrol(p: SiteProfile): Promise<void> {
+  const origin = checkProfile(p);
   const before = sites.get(origin);
   const acceptedBefore = accepted.get(origin);
   accepted.delete(origin); // releases accepted under keys enrolled before vouch for nothing now
+  // Enrolled and its workers not yet removed, in one step: a page asked for from here on
+  // waits for their removal (see `workersRemain`).
   sites.set(origin, { ...p, origin, state: before?.state ?? null });
+  workersRemain.add(origin);
   try {
     await saveSites();
   } catch (err) {
@@ -848,14 +985,19 @@ function undoEnrol(origin: string, before: SiteRecord | undefined, acceptedBefor
   } else {
     sites.delete(origin);
     accepted.delete(origin);
+    workersRemain.delete(origin);
   }
 }
 
 /**
- * The popup's and options page's questions. `after` runs once an enrolment or a forget is
- * saved; `from` is the address of the page that asked.
+ * The popup's and options page's questions. `after` tells the adapter of a change to the
+ * sites: 'enrolling' BEFORE an enrolment is saved (Chromium adds the site to its block rule
+ * then, so there is no moment when the site is enrolled and not blocked; if that fails,
+ * nothing is enrolled), 'enrolled' once it is saved, 'forgotten' once a forget is saved or
+ * an enrolment is undone. `from` is the address of the page that asked.
  */
-export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotten', origin: string) => Promise<void>, from?: string): Promise<unknown> {
+export type SitesEvent = 'enrolling' | 'enrolled' | 'forgotten';
+export async function onMessage(msg: any, after?: (event: SitesEvent, origin: string) => Promise<void>, from?: string): Promise<unknown> {
   switch (msg?.type) {
     case 'status': {
       // What was decided about the page the tab shows NOW: the asker gives the tab's
@@ -878,20 +1020,32 @@ export async function onMessage(msg: any, after?: (event: 'enrolled' | 'forgotte
     case 'sites':
       return [...sites.values()].map(({ state, ...p }) => ({ ...p, logSize: state?.size ?? null }));
     case 'enrol': {
-      const origin = originOf((msg.profile as SiteProfile)?.origin ?? '');
-      const before = origin ? sites.get(origin) : undefined;
-      const acceptedBefore = origin ? accepted.get(origin) : undefined;
-      await enrol(msg.profile as SiteProfile);
+      const origin = checkProfile(msg.profile as SiteProfile);
+      const before = sites.get(origin);
+      const acceptedBefore = accepted.get(origin);
       try {
-        await after?.('enrolled', origin!);
+        await after?.('enrolling', origin);
+      } catch (err) {
+        await after?.('forgotten', origin).catch(() => {}); // the rules as they were (best effort)
+        record({ origin, event: 'enrol_refused', err: String(err) });
+        throw new Error(`the browser could not be set to check ${origin} (${(err as Error).message ?? err}), so it was not added`);
+      }
+      try {
+        await enrol(msg.profile as SiteProfile);
+      } catch (err) {
+        await after?.('forgotten', origin).catch(() => {}); // not enrolled: the rules as they were (best effort)
+        throw err;
+      }
+      try {
+        await after?.('enrolled', origin);
       } catch (err) {
         // The browser could not be set up for the site (Chromium: its block rule): enrolled
         // but not blocked, its pages could load unread. So it is not enrolled after all.
-        undoEnrol(origin!, before, acceptedBefore);
+        undoEnrol(origin, before, acceptedBefore);
         // If this save fails, storage keeps the enrolment: the next start then reads it and
         // blocks the site as it checks it (enrolled and blocked, never one without the other).
         await saveSites().catch((e) => record({ origin, event: 'enrol_undo_unsaved', err: String(e) }));
-        await after?.('forgotten', origin!).catch(() => {}); // the rules again, as they were (best effort)
+        await after?.('forgotten', origin).catch(() => {}); // the rules again, as they were (best effort)
         record({ origin, event: 'enrol_undone', err: String(err) });
         throw new Error(`the browser could not be set to check ${origin} (${(err as Error).message ?? err}), so it was not added`);
       }
@@ -915,6 +1069,8 @@ export const forgetTab = (tabId: number): void => {
   tabs.delete(tabId);
   topOrigin.delete(tabId);
   showOnReload.delete(tabId);
+  ownReload.delete(tabId);
+  lastShown.delete(tabId);
 };
 
 /** A site no longer enrolled: nothing said about it stays on show, and nothing accepted for it vouches. */
@@ -925,7 +1081,9 @@ function forgetOrigin(origin: string): void {
     P.setBadge(id, null);
   }
   for (const [id, w] of showOnReload) if (w.origin === origin) showOnReload.delete(id);
+  for (const [id, l] of lastShown) if (l.entry.origin === origin) lastShown.delete(id);
   accepted.delete(origin);
+  workersRemain.delete(origin);
 }
 
 /**

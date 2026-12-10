@@ -78,5 +78,17 @@ el('export').onclick = async () => {
   el('evidence').textContent = JSON.stringify(log, null, 2);
 };
 
+/**
+ * Chromium: the browser's page preloading could not be turned off (another extension holds
+ * the setting). Firefox answers nothing here: it does not preload pages past this check.
+ */
+async function renderPreloading(): Promise<void> {
+  const p = (await browser.runtime.sendMessage({ type: 'preloading' }).catch(() => null)) as { off: boolean; control: string } | null;
+  el('preloading').hidden = !p || p.off;
+  if (p && !p.off)
+    el('preloading').textContent = `FadeLink Verify could not turn off the browser's page preloading (${p.control}): another extension may control it. A page the browser preloads is not read by this verifier. Turn preloading off in the browser's settings, or remove the other extension.`;
+}
+
 void renderHealth();
+void renderPreloading();
 void render();

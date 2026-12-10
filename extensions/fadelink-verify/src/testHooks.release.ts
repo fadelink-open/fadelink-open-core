@@ -1,11 +1,13 @@
 /**
  * What a release build has in place of `testHooks.ts` (build.mjs swaps it in): nothing to
- * switch. The real deadlines apply, the sites are read as stored, and no message is
- * answered here.
+ * switch. The real deadlines, read size and byte limits apply, the sites are read as
+ * stored, workers are removed at start without waiting, and no message is answered here.
  */
 import type { Store } from './sites';
 
 export const readDeadlineOverrides: { idleMs?: number; totalMs?: number } = {};
+
+export const tuning: { chunk?: number; held?: number; purgeDelay?: number } = {};
 
 export async function beforeLoad(_store: Store): Promise<void> {}
 

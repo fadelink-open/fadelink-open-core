@@ -136,25 +136,24 @@ and careful reading of the drafts.
   index" instead of "I verified it". Until that exists, a first visit reads the whole log.
   It should stay an option a site turns on, never the default.
 - **Chromium, the rest.** Test what `docs/BROWSERS.md` lists as untested (an update of
-  the extension, restored tabs, the debugging bar's cancel button, preloading the browser
-  starts on its own, a page restored from the back/forward cache) and branded Chrome, Edge
-  and Brave by hand. Preloading could also be turned off while the extension runs, at the
-  cost of one more permission (`privacy`); not decided. The bar stays as long as reading a
-  response's bytes in Chromium needs the debugger.
-- **Short windows after a start or an enrolment.** In Firefox, a page requested in the
-  moments after the browser starts, before a site's service workers are removed again; and
-  the moments between saving an enrolment and adding its rule (`SECURITY_REVIEW.md`,
-  "Preloading, and review round 4").
-- **A memory budget across responses.** Each response is read within its own byte limit,
-  but many at once are not limited together: a site could make the browser hold several
-  large responses at a time.
-- **The notice after a restart.** Keep a withheld file's notice until a load that was
-  given it has committed, so that two overlapping reloads after a crash of the Chromium
-  worker cannot lose it (`SECURITY_REVIEW.md`, "Review round 3").
+  the extension, restored tabs, the debugging bar's cancel button, what the address bar,
+  bookmarks and the new-tab page would preload with the setting off, another site's page
+  restored from the back/forward cache in a tab that was let through) and branded Chrome,
+  Edge and Brave by hand. The bar stays as long as reading a response's bytes in Chromium
+  needs the debugger.
 
 ## Done so far
 
 The full list is in `CHANGELOG.md`.
+
+- **v0.21**: the four items v0.20 left are closed, each with a check that fails on
+  v0.20's code where a browser can show it. Chromium turns its own preloading off (one
+  more permission, `privacy`); a page restored from the back/forward cache is read again
+  in both browsers; in Firefox a site's pages wait, after a start or during an enrolment,
+  until its service workers are removed, and Chromium blocks a site before saving its
+  enrolment; a withheld file's notice survives a crash of the Chromium worker (lost in 3
+  of 24 probe rounds before, in none of 59 after); and the bytes held for
+  responses being read are limited together (256 MiB).
 
 - **v0.20**: preloading in Chromium closed for the cases a page can start (a site's
   `Speculation-Rules` header, and another site's page prefetching an enrolled site's page

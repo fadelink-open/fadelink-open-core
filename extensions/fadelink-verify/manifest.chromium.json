@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "FadeLink Verify",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Checks that the code an enrolled site sends is a release its public transparency log vouches for, and blocks anything else.",
   "minimum_chrome_version": "125",
-  "permissions": ["debugger", "declarativeNetRequest", "webNavigation", "tabs", "storage", "browsingData"],
+  "permissions": ["debugger", "declarativeNetRequest", "webNavigation", "tabs", "storage", "browsingData", "privacy"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "FadeLink Verify", "default_popup": "popup.html" },

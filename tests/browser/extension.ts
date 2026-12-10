@@ -46,7 +46,18 @@
  *     before and Firefox holds every page; trying again once storage reads recovers;
  *   - Chromium only: the extension's service worker stopped (as a crash would) while a
  *     checked page is open; a tampered script the page loads at once is read and refused
- *     (a request to the other server would show it ran), and the tab is checked again;
+ *     (a request to the other server would show it ran), and the tab is checked again
+ *     (FL_READ_CHUNK=<bytes> makes Chromium read responses that many bytes at a time, as
+ *     the soak for the notice after a restart does);
+ *   - going back to a page of the site from the back/forward cache: it is loaded again and
+ *     checked, and the popup describes it, not the refused page before;
+ *   - the bytes held for responses being read, all together (the test build's limit):
+ *     two large files at once, one is not read (`too_much_at_once`); then one alone runs;
+ *   - Chromium only: the browser's own page preloading is off while the extension is
+ *     installed (another site's speculation rules, in a tab never attached, prefetch nothing);
+ *   - Firefox only: a service worker of the site, registered while the extension was not
+ *     running, answers nothing in the moments after it starts (the test build holds its
+ *     start-up removal back 8 s); the page is read and checked;
  *   - the built Tamper Lab, opened from disk (file://, as `npm run lab` gives it): its
  *     hash-pinned script runs under its own CSP, and every attack card shows the verdict
  *     the Lab's data expects.
@@ -114,6 +125,10 @@ const READ_TOTAL_MS = 10000;
  * 4.8 s, inside both deadlines. Every 600 ms: a read each 2.4 s, never idle, but 19 s in all.
  */
 const DRIP_FILE_BYTES = 512 * 1024;
+/** The test build's limit on the bytes held at once for responses being read: one drip file fits, two do not. */
+const HELD_BYTES = 768 * 1024;
+/** How long the slow-start test build waits before removing the sites' service workers at start. */
+const START_PURGE_DELAY_MS = 8000;
 
 // ---- 1. Two servers: the enrolled site, and a different origin for the cross-origin checks. ----
 let docOverride: string | null = null;
@@ -140,6 +155,10 @@ const bundleHits: string[] = []; // entry bundles read (a returning visitor, SPE
 const bundleOverrides: Record<string, Buffer> = {};
 let bundlesMissing = false; // a log written before v0.15: no bundles at all
 const otherHits: string[] = [];
+/** Requests that reached the OTHER server as a prefetch (the preloading-off check). */
+const otherPrefetch: string[] = [];
+/** Requests for each path that reached the site's server (the back/forward check). */
+const siteHits: Record<string, number> = {};
 let siteWorkerHits = 0; // requests for /bg-worker.js that REACHED the enrolled site's server
 let controlWorkerHeader: string | undefined; // the Service-Worker header Firefox sent on the control origin
 const listen = (s: Server) => new Promise<number>((r) => s.listen(0, () => r((s.address() as AddressInfo).port)));
@@ -154,6 +173,12 @@ const other = createServer((req, res) => {
   if (['/sw.html', '/sw-test.js', '/bg-worker.js'].includes(url) && existsSync(local)) {
     res.writeHead(200, { 'content-type': TYPES[extname(url)] ?? 'text/plain' });
     return res.end(readFileSync(local));
+  }
+  if (/prefetch/i.test(String(req.headers['sec-purpose'] ?? ''))) otherPrefetch.push(url);
+  // A page of this origin whose speculation rules prefetch another of its own pages.
+  if (url === '/self-prefetcher.html') {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    return res.end(`<!doctype html><h1>self</h1><script type="speculationrules">${JSON.stringify({ prefetch: [{ source: 'list', urls: ['/self-target.html'], eagerness: 'immediate' }] })}</script>`);
   }
   otherHits.push(url); // anything else here is third-party content an enrolled page tried to load
   // Preloading: speculation rules naming a page of the enrolled site, and a page of this
@@ -175,6 +200,7 @@ servers.push(other);
 let ORIGIN = '';
 const siteServer = createServer((req, res) => {
   const url = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+  siteHits[url] = (siteHits[url] ?? 0) + 1;
   if (/prefetch/i.test(String(req.headers['sec-purpose'] ?? ''))) prefetchHits.push(url);
   const L = pinned ?? liveLog();
   const { body, id } = manifestResponse(manifestTextOverride ?? L.manifestText, JSON.parse(L.entries) as string[], L.checkpoint, ORIGIN);
@@ -242,10 +268,12 @@ interface Session {
   /** Chromium only: stop the extension's service worker (as a crash would); wait for it to start again. */
   extension?: { stop: () => Promise<void>; ready: () => Promise<void>; evidence: () => Promise<Array<Record<string, unknown>>> };
 }
-const launch = (profile: string, ext: string): Promise<Session> => (CHROMIUM_RUN ? launchChromium(profile, ext) : launchFirefox(profile, ext));
+/** `install: false` (Firefox): no extension in this session; `settle`: how long to wait after installing it. */
+interface LaunchOptions { install?: boolean; settle?: number }
+const launch = (profile: string, ext: string, o: LaunchOptions = {}): Promise<Session> => (CHROMIUM_RUN ? launchChromium(profile, ext) : launchFirefox(profile, ext, o));
 const quit = (S: Session): Promise<void> => S.close();
 
-async function launchFirefox(profile: string, ext: string): Promise<Session> {
+async function launchFirefox(profile: string, ext: string, o: LaunchOptions = {}): Promise<Session> {
   ff = spawn(BROWSER_BIN!, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
   const wsUrl = await new Promise<string>((res, rej) => {
     let buf = '';
@@ -273,10 +301,10 @@ async function launchFirefox(profile: string, ext: string): Promise<Session> {
       ws.send(JSON.stringify({ id, method, params }));
     });
   await bidi('session.new', { capabilities: {} });
-  await bidi('webExtension.install', { extensionData: { type: 'path', path: ext } });
+  if (o.install !== false) await bidi('webExtension.install', { extensionData: { type: 'path', path: ext } });
   const tree = await bidi('browsingContext.getTree', {});
   const context = tree.contexts[0].context;
-  await sleep(1500); // let the extension load its sites before the first navigation
+  await sleep(o.install === false ? 300 : o.settle ?? 1500); // let the extension load its sites before the first navigation
   return {
     evaluate: async (expression) => (await bidi('script.evaluate', { expression, target: { context }, awaitPromise: false })).result.value,
     navigate: async (url) => { await bidi('browsingContext.navigate', { context, url, wait: 'complete' }); },
@@ -521,6 +549,17 @@ async function main() {
   writeFileSync(join(site, 'mw.js'), 'import { dep } from "/mwdep.js";\npostMessage(dep);\n');
   writeFileSync(join(site, 'mwdep.js'), 'export const dep = "ran";\n');
   writeFileSync(join(site, 'mwx.js'), `import { x } from "${OTHER}/esm.js";\npostMessage("imported:" + x);\n`);
+  // Two plain pages (the back/forward check).
+  writeFileSync(join(site, 'a.html'), '<!doctype html><html><body><h1>page-a</h1></body></html>');
+  writeFileSync(join(site, 'b.html'), '<!doctype html><html><body><h1>page-b</h1></body></html>');
+  // A service worker that answers every navigation with a page of its own, which sends a
+  // beacon if it runs; and a page that registers it (the start-window check, Firefox).
+  writeFileSync(join(site, 'reg.html'), '<!doctype html><html><body><h1>reg</h1><script src="/reg.js"></script></body></html>');
+  writeFileSync(join(site, 'reg.js'),
+    'navigator.serviceWorker.register("/nav-sw.js").then(() => navigator.serviceWorker.ready).then(() => { document.body.dataset.sw = "active"; }, (e) => { document.body.dataset.sw = "error:" + e.name; });\n');
+  writeFileSync(join(site, 'nav-sw.js'),
+    'self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));\n' +
+    `self.addEventListener("fetch", (e) => { if (e.request.mode === "navigate") e.respondWith(new Response('<!doctype html><html><body><h1>sw-page</h1><img src="${OTHER}/sw-ran"></body></html>', { headers: { "content-type": "text/html" } })); });\n`);
   const git = (...a: string[]) => spawnSync('git', ['-C', site, ...a], { encoding: 'utf8' });
   git('init', '-q');
   git('config', 'user.email', 'browser@example.test');
@@ -552,9 +591,15 @@ async function main() {
   writeFileSync(preset, JSON.stringify([{ origin: ORIGIN, logKeys: [logVkey], witnessKeys: [witnessVkey] }]));
   const ext = join(work, 'ext');
   const target = ['--target', CHROMIUM_RUN ? 'chromium' : 'firefox'];
-  const testHooks = ['--test', JSON.stringify({ readIdleMs: READ_IDLE_MS, readTotalMs: READ_TOTAL_MS, storageSwitch: true })];
-  const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', ext, '--preset', preset, ...target, ...testHooks], { cwd: ROOT, encoding: 'utf8' });
-  if (b.status !== 0) throw new Error(`extension build failed: ${b.stderr}`);
+  const hooks = { readIdleMs: READ_IDLE_MS, readTotalMs: READ_TOTAL_MS, storageSwitch: true, heldBytes: HELD_BYTES, ...(process.env.FL_READ_CHUNK ? { readChunkBytes: Number(process.env.FL_READ_CHUNK) } : {}) };
+  const buildExt = (out: string, more: object = {}) => {
+    const b = spawnSync('node', [join(ROOT, 'extensions/fadelink-verify/build.mjs'), '--out', out, '--preset', preset, ...target, '--test', JSON.stringify({ ...hooks, ...more })], { cwd: ROOT, encoding: 'utf8' });
+    if (b.status !== 0) throw new Error(`extension build failed: ${b.stderr}`);
+  };
+  buildExt(ext);
+  // The same, holding back its start-up removal of the sites' service workers (Firefox's start-window check).
+  const extSlowStart = join(work, 'ext-slow-start');
+  buildExt(extSlowStart, { startPurgeDelayMs: START_PURGE_DELAY_MS });
 
   // ---- 4. Headless Firefox on a fresh profile. The keep* prefs make the temporary add-on's
   // storage survive its removal at shutdown (Firefox 140 kept it across this restart even
@@ -765,6 +810,20 @@ async function main() {
   check('back on the enrolled site in that tab, after another site\'s page: it is checked and runs', verified(backOnSite) && backOnSite.app === 'ran', JSON.stringify(backOnSite));
   delete fileOverrides['/pf-site.html'];
   delete fileOverrides['/pf-other.html'];
+  if (CHROMIUM_RUN) {
+    // The browser's own preloading (the address bar, bookmarks, the new tab page, and any
+    // page's speculation rules) is off while the extension is installed: another site's
+    // page, in a tab the extension never attaches to, asks to prefetch one of its own pages.
+    // (A build without the `privacy` permission has no chrome.privacy: read as null, and the check fails.)
+    const setting = JSON.parse((await S.inExtensionPage('popup.html', "chrome.privacy ? chrome.privacy.network.networkPredictionEnabled.get({}).then((r) => JSON.stringify(r)) : 'null'")) ?? 'null') as { value: boolean; levelOfControl: string } | null;
+    otherPrefetch.length = 0;
+    await S.inNewTab(`${OTHER}/self-prefetcher.html`, 'document.title');
+    await sleep(2000);
+    const warned = await S.inExtensionPage('options.html', "new Promise((r) => setTimeout(r, 300)).then(() => { const el = document.getElementById('preloading'); return el ? String(!el.hidden) : 'no warning element'; })");
+    check("Chromium: the browser's own page preloading is off while the extension is installed: another site's speculation rules, in a tab never attached, prefetch nothing; the setting is this extension's, and the settings page gives no warning",
+      setting?.value === false && setting.levelOfControl === 'controlled_by_this_extension' && otherPrefetch.length === 0 && warned === 'false',
+      `setting=${JSON.stringify(setting)} prefetched=${JSON.stringify(otherPrefetch)} warned=${warned}`);
+  }
 
   // A response that stops, or trickles, is given up at a deadline (this test build's:
   // nothing more for READ_IDLE_MS, in Chromium less than one 64 KiB read; or not complete
@@ -794,6 +853,44 @@ async function main() {
     slowButWithin.drip === 'ran' && !slowButWithin.blocked && stalledFile.blocked === 'too_slow' && trickledFile.blocked === 'too_slow' && stalledPage.blocked === 'too_slow' &&
       stalledWhy.includes('stopped arriving') && trickledWhy.includes('did not arrive in full') && pageWhy.includes('stopped arriving'),
     `slowButWithin=${JSON.stringify(slowButWithin)} stalledFile=${stalledFile.blocked} trickledFile=${trickledFile.blocked} stalledPage=${stalledPage.blocked} why: stalled=${stalledWhy} trickled=${trickledWhy} page=${pageWhy}`);
+  await go('/');
+  await waitFor((x) => verified(x) && x.app === 'ran');
+
+  // The bytes held for responses being read, all together: the test build's limit holds one
+  // drip file (512 KiB) and not two. Two at once: one is not read (too_much_at_once, not
+  // called tampering). Then one alone runs: what the two held was given back.
+  await insert('/drip.js?drip=150&n=h1');
+  await insert('/drip.js?drip=150&n=h2');
+  const twoAtOnce = await waitFor((x) => !!x.blocked, READ_TOTAL_MS + 4000);
+  await sleep(1000);
+  const heldEv = ((await ask({ type: 'evidence' })).r ?? []).filter((e: any) => e.reason === 'too_much_at_once') as { url?: string }[];
+  await go('/');
+  await waitFor((x) => verified(x) && x.app === 'ran');
+  await insert('/drip.js?n=h3');
+  const aloneAfter = await waitFor((x) => x.drip === 'ran' || !!x.blocked, 10000);
+  check(`the bytes held for responses being read, all together (the test build's ${HELD_BYTES} bytes): of two large files at once one is not read (too_much_at_once, not tampering); then one alone runs`,
+    twoAtOnce.blocked === 'too_much_at_once' && heldEv.some((e) => /n=h[12]/.test(e.url ?? '')) && aloneAfter.drip === 'ran' && !aloneAfter.blocked,
+    `twoAtOnce=${twoAtOnce.blocked} evidence=${JSON.stringify(heldEv.map((e) => e.url?.replace(ORIGIN, '')))} aloneAfter=${JSON.stringify({ drip: aloneAfter.drip, blocked: aloneAfter.blocked })}`);
+
+  // Back to a page of the site from the back/forward cache: it is loaded again, so checked,
+  // and the popup describes it, not the refused page shown before it.
+  await go('/a.html');
+  await waitFor((x) => verified(x) && x.h1 === 'page-a');
+  const aBefore = siteHits['/a.html'] ?? 0;
+  fileOverrides['/b.html'] = '<!doctype html><html><body><h1>b-changed</h1></body></html>';
+  await go('/b.html');
+  const bRefused = await waitFor((x) => !!x.blocked);
+  delete fileOverrides['/b.html'];
+  await S.evaluate('(() => { history.back(); return "ok"; })()').catch(() => {});
+  let aAfter = aBefore;
+  for (let i = 0; i < 40 && aAfter === aBefore; i++) { await sleep(250); aAfter = siteHits['/a.html'] ?? 0; }
+  const backTo = await waitFor((x) => verified(x) && x.h1 === 'page-a', 8000);
+  await sleep(500);
+  const backTab = (await tabList()).find((t) => t.url.startsWith(`${ORIGIN}/a.html`));
+  const backStatus = (await ask({ type: 'status', tabId: backTab?.id ?? -1, url: `${ORIGIN}/a.html` })).r?.tab?.status ?? null;
+  check('going back to a page of the site from the back/forward cache: it is loaded again and checked, and the popup says "verified" for it, not what it said of the refused page before',
+    !!bRefused.blocked && aAfter > aBefore && verified(backTo) && backTo.h1 === 'page-a' && backStatus === 'verified',
+    `refusedBefore=${bRefused.blocked} aRequests=${aBefore}->${aAfter} back=${JSON.stringify({ h1: backTo.h1, blocked: backTo.blocked, verified: verified(backTo) })} status=${backStatus}`);
   await go('/');
   await waitFor((x) => verified(x) && x.app === 'ran');
 
@@ -1134,6 +1231,33 @@ async function main() {
       healthDamaged?.ok === false && healthDamaged?.damaged === true && offeredDamaged && /settings page/.test(fromPopup.error ?? '') &&
       setAsideDamaged.r?.ok === true && kept.includes('not a list of sites') && verified(afterSetAside) && afterSetAside.app === 'ran',
     `unreadable: offered=${offeredUnreadable} setAside=${JSON.stringify(setAsideUnreadable)} damaged: health=${JSON.stringify(healthDamaged)} offered=${offeredDamaged} popup=${JSON.stringify(fromPopup)} settings=${JSON.stringify(setAsideDamaged)} kept=${JSON.stringify(kept)} page=${JSON.stringify(afterSetAside)}`);
+
+  if (!CHROMIUM_RUN) {
+    // A service worker of the enrolled site, registered while the extension was not running
+    // (a session without it, on a profile of its own), answers every navigation with a page
+    // of its own. Then the extension starts, its start-up removal of the workers held back
+    // by the test build, and the site is asked for at once: the page must be read and
+    // checked, and the worker's page never run (it would send a beacon).
+    await quit(S);
+    const swProfile = newProfile('profile-sw-start');
+    S = await launch(swProfile, ext, { install: false });
+    await go('/reg.html');
+    const registered = await waitFor((x) => !!x.sw, 10000);
+    await go('/');
+    const withoutExt = await waitFor((x) => x.h1 === 'sw-page', 5000);
+    const workerAnswered = otherHits.includes('/sw-ran');
+    await quit(S);
+    otherHits.length = 0;
+    S = await launch(swProfile, extSlowStart, { settle: 0 });
+    await go('/');
+    const atStart = await waitFor((x) => (verified(x) && x.app === 'ran') || !!x.blocked || x.h1 === 'sw-page', 8000);
+    await sleep(500);
+    check(`Firefox: a service worker of the site, registered while the extension was not running, answers nothing in the moments after it starts (its start-up removal held back ${START_PURGE_DELAY_MS / 1000} s): the page is read and checked, and the worker's page never runs`,
+      registered.sw === 'active' && withoutExt.h1 === 'sw-page' && workerAnswered && verified(atStart) && atStart.h1 === 'verified-page' && !otherHits.includes('/sw-ran'),
+      `registered=${registered.sw} without=${withoutExt.h1} workerAnswered=${workerAnswered} atStart=${JSON.stringify({ h1: atStart.h1, blocked: atStart.blocked, verified: verified(atStart) })} swRan=${otherHits.includes('/sw-ran')}`);
+    await quit(S);
+    S = await launch(profile, ext);
+  }
 
   // service worker at a non-/sw.js path (F2)
   await go('/sw.html');
