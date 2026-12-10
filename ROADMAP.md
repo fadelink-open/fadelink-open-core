@@ -24,8 +24,9 @@ person.
 - **Follow the drafts; extend only where they are silent.** The WAICT drafts and C2SP
   formats are followed where they exist. Where they say nothing (post-quantum
   signatures), this project proposes rather than forks.
-- **Static files for sites.** A site needs only static files: its manifest and its log.
-  A witness is a small service anyone can run.
+- **Nothing to run for sites.** A site serves static files (its manifest and its log) and
+  adds one response header to its pages (`Integrity-Policy-WAICT-v1`, `SPEC.md` §9). A
+  witness is a small service anyone can run.
 
 ## 1. Safe to depend on
 
@@ -51,7 +52,7 @@ steps.
 | **Packages.** The core and the command-line tools as versioned packages (today the package is private). | A manifest can be built with one command from the registry, with no checkout. |
 | **Build-tool plugins.** A plugin for the common bundlers (Vite, Rollup, webpack, esbuild) that writes the manifest at build time. | A project not run by the maintainer uses one in its own releases. |
 | **A release step for CI.** A reusable step that builds the manifest, appends it to the log, asks witnesses to cosign and publishes the log as static files: a plain script for any CI, and a GitHub Action. | One outside project's releases are logged by it. |
-| **Hosting recipes.** How to serve the manifest and log from GitHub Pages, a CDN or object storage, with the headers each needs. | Tested on at least two hosts, and written up. |
+| **Hosting recipes.** How to serve the manifest, the log and the page header from GitHub Pages, a CDN or object storage, and what to do where a host cannot set the header. | Tested on at least two hosts, and written up. |
 | **A monitor.** A small tool that watches a log and tells a site owner of every release logged for their origin. Logging only helps if someone notices an unexpected entry. | A site owner is told of a new release of their origin by a tool they run themselves. |
 | **Listed extensions.** The extension on addons.mozilla.org under a brand-neutral name and add-on ID, and a request to the Chrome Web Store, whose review of the `debugger` permission decides whether it can be listed there. | Installable from a store, in at least Firefox. |
 
