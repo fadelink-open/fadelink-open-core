@@ -86,9 +86,11 @@ Where an extension cannot enforce, only the browser itself can: that is what WAI
   was still refused: in 3 of 24 rounds of a probe, against none of 119 now;
   `SECURITY_REVIEW.md`, S5). A notice waiting for its reload, or shown less than 30
   seconds before, is also kept in the browser's session storage (only the extension can
-  read it; the browser empties it when it closes), so a worker that starts again shows it
-  with its own reload; before v0.21.1 it went with the worker that stopped
-  (`SECURITY_REVIEW.md`, U1). Tested by stopping the worker while a checked page is
+  read it; the browser empties it when it closes), so a worker that starts again after a
+  crash, or after Chromium stopped it, shows it with its own reload; before v0.21.1 it went
+  with the worker that stopped (`SECURITY_REVIEW.md`, U1). An update, reload or disabling
+  of the extension empties that storage too, so a notice waiting then is still lost (the
+  file is still refused). Tested by stopping the worker while a checked page is
   open and having the page load a tampered script at once: the script is read and refused
   and never runs, and the attachment is kept. And by stopping it with a notice waiting
   (the test build holds its reload back) or just shown, the tampered bytes sent once: the

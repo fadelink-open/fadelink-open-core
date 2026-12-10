@@ -151,8 +151,8 @@ and careful reading of the drafts.
 The full list is in `CHANGELOG.md`.
 
 - **v0.21.1**: a withheld file's notice is kept in Chromium's session storage, so it
-  survives the worker stopping (a crash, an update) while it waits for its reload or just
-  after it was shown (`SECURITY_REVIEW.md`, U1).
+  survives the worker stopping (a crash, or Chromium stopping it) while it waits for its
+  reload or just after it was shown (`SECURITY_REVIEW.md`, U1).
 
 - **v0.21**: the four items v0.20 left are closed, each with a check that fails on
   v0.20's code where a browser can show it. Chromium turns its own preloading off (one

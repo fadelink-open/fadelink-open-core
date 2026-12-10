@@ -11,10 +11,12 @@ A withheld file's notice held when the Chromium worker stops (`SECURITY_REVIEW.m
   and the server had sent the changed bytes once only, the page came back checked afresh,
   with nothing to say a file had been withheld (the file was still refused). The notices
   are now kept in the browser's session storage before the reload is asked for, and a
-  worker that starts again shows each one, still within 30 seconds of the refusal, with
-  its own reload. In a probe, 10 rounds of each case in each Chromium build: lost in 40 of
-  40 on v0.21.0-draft's code, shown in 40 of 40 with the fix; the file ran in none. Firefox is unchanged: its background page does not
-  stop while the browser runs.
+  worker that starts again after a crash, or after Chromium stopped it, shows each one,
+  still within 30 seconds of the refusal, with its own reload. In a probe, 10 rounds of
+  each case in each Chromium build: lost in 40 of 40 on v0.21.0-draft's code, shown in 40
+  of 40 with the fix; the file ran in none. An update, reload or disabling of the
+  extension empties session storage, so a notice waiting then is still lost. Firefox is
+  unchanged: its background page does not stop while the browser runs.
 - **The Firefox manifest declares that the extension collects no data**
   (`browser_specific_settings.gecko.data_collection_permissions`, `none`), which
   addons.mozilla.org requires of a new add-on since November 2025. It sends nothing to
