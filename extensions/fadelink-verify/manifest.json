@@ -3,7 +3,7 @@
   "name": "FadeLink Verify",
   "version": "0.21.1",
   "description": "Checks that the code an enrolled site sends is a release its public transparency log vouches for, and blocks anything else.",
-  "browser_specific_settings": { "gecko": { "id": "verify@fadelink.app", "strict_min_version": "128.0", "data_collection_permissions": { "required": ["none"] } } },
+  "browser_specific_settings": { "gecko": { "id": "verify@fadelink.app", "strict_min_version": "140.0", "data_collection_permissions": { "required": ["none"] } }, "gecko_android": { "strict_min_version": "142.0" } },
   "permissions": ["webRequest", "webRequestBlocking", "storage", "browsingData", "tabs", "http://*/*", "https://*/*"],
   "background": { "scripts": ["background.js"], "persistent": true },
   "browser_action": { "default_title": "FadeLink Verify", "default_popup": "popup.html", "default_icon": "icon.svg" },

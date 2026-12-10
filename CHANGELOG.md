@@ -20,7 +20,9 @@ A withheld file's notice held when the Chromium worker stops (`SECURITY_REVIEW.m
 - **The Firefox manifest declares that the extension collects no data**
   (`browser_specific_settings.gecko.data_collection_permissions`, `none`), which
   addons.mozilla.org requires of a new add-on since November 2025. It sends nothing to
-  anyone but the enrolled site it is checking. Firefox reads the key from version 140.
+  anyone but the enrolled site it is checking. Firefox reads the key from version 140 (on
+  Android, 142), so the extension now asks for Firefox 140 or later (it asked for 128;
+  140.7 ESR is the version tested), and AMO's linter reports no errors or warnings.
 - **Wording.** `SECURITY_REVIEW.md` now marks, where review round 4's items are listed,
   the ones v0.21 closed (S1 to S6).
 - **Test builds** take `holdSwitch`: the message `test:holdReload` holds a withheld file's
