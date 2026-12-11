@@ -43,8 +43,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 - **`npm audit --omit=dev`:** 0 vulnerabilities. **`semgrep`** (`p/javascript` +
   `p/secrets`) over `packages/core/src/waict/`: 0 findings. **Secret/PII sweep:** the
   tree and all commit author/committer fields are the neutral `dev@fadelink.local`
-  identity (the personal email appears nowhere); the only pre-publish item is the
-  `Claude-Session` trailer on every commit (see Documented gaps).
+  identity (the personal email appears nowhere).
 - **Automated scans of v0.8's code:** two local language models, one bug-finding prompt
   per security file with the whole file in context: 20 and about 18 leads, none confirmed
   when checked by hand (see "Automated scans (v0.8)").
@@ -621,9 +620,7 @@ way the file is still refused.
   `bad_domain`. Still open: whether WAICT keys on that form, and the trailing dot (Q8).
 - **Supply chain — partly closed.** CI actions are **pinned to commit SHAs** with a
   read-only token (v0.11.0) — pinned but **never executed**, because there is still no
-  remote. **Every commit** carries a `Claude-Session` trailer; scrubbing it
-  rewrites history and every tag, so it waits for the maintainer's explicit decision before
-  publishing.
+  remote.
 - **Log scaling (A4) — a returning verifier is bounded since v0.15.0; first contact is not.**
   Until v0.14 every page check downloaded the whole `entries` list and re-hashed it: O(N)
   network, memory and CPU per navigation. Since v0.15 the extension remembers a **view**
@@ -674,7 +671,7 @@ way the file is still refused.
 
 - **`fromBase64` is strict/canonical.** It rejects wrong length, the URL alphabet,
   stray characters, missing padding, and non-canonical trailing bits (it re-encodes and
-  compares). The dead agent's "lenient base64" lead does not hold.
+  compares).
 - **The Verify extension enforces by blocking, not report-only.** It reads only the
   `manifest=` URL from the header and blocks regardless of the header's `mode-*` value;
   each script / stylesheet / object / subframe is filtered by SHA-256

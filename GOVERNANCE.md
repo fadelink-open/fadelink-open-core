@@ -18,7 +18,7 @@ and none was an audit. The cryptographic design choices (the no-fallback composi
 signature, FIPS 204 conformance, the no-downgrade trust rule) are the maintainer's to
 defend. This is stated here once, because anyone deciding whether to depend on the
 project deserves to know, and because an independent review has not yet happened (it is
-on the roadmap). Commits carry a `Co-Authored-By` line for the assistant.
+on the roadmap).
 
 ## Relationship to the FadeLink product — the fork rule
 This open core is part of the FadeLink platform: its verifiable-delivery core, extracted
@@ -39,8 +39,6 @@ to the other **by hand, with a note** — nothing syncs them automatically.
 The repository is not public yet. Before it is:
 - [ ] Turn on GitHub **private vulnerability reporting** (Settings → Code security →
       Private vulnerability reporting). `SECURITY.md` and `CODE_OF_CONDUCT.md` point to it.
-- [ ] Decide on the history rewrite: every commit carries a `Claude-Session` trailer,
-      and removing it rewrites every commit and tag (`SECURITY_REVIEW.md`, *Supply chain*).
 - [ ] Let CI (`.github/workflows/ci.yml`) run once on the remote and record the result.
       Until then the claim is only that its steps pass in a clean container
       (`npm run ci:local`).
