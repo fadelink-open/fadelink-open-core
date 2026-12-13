@@ -1,6 +1,6 @@
 /**
  * C2SP signed notes (https://c2sp.org/signed-note) — the envelope the log's
- * checkpoints and the witnesses' cosignatures travel in (v5.28). Byte-compatible
+ * checkpoints and the witnesses' cosignatures travel in. Byte-compatible
  * with golang.org/x/mod/sumdb/note, so standard tooling verifies our log.
  *
  *   <text, every line ending "\n">

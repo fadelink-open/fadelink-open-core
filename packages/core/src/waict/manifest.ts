@@ -1,5 +1,5 @@
 /**
- * The integrity manifest (v5.28): every file a server may send a browser, by
+ * The integrity manifest: every file a server may send a browser, by
  * path, with the SHA-256 of its bytes — the format of the WAICT integrity draft
  * (github.com/waict-wg/waict-integrity-spec, 2026-09-29): `url_hashes`,
  * `inline_js_hashes`, `emergency_opt_out`, hashes base64url without padding.

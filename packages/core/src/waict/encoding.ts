@@ -1,5 +1,5 @@
 /**
- * Encodings the transparency formats use (v5.28): standard base64 WITH padding
+ * Encodings the transparency formats use: standard base64 WITH padding
  * (C2SP signed notes and checkpoints) and base64url WITHOUT padding (WAICT
  * manifest hashes). Pure, no Buffer — the same code runs in a browser extension.
  */

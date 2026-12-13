@@ -1,5 +1,5 @@
 /**
- * The transparency log's tree (v5.28): RFC 6962 / RFC 9162 §2.1 Merkle tree
+ * The transparency log's tree: RFC 6962 / RFC 9162 §2.1 Merkle tree
  * hashing, inclusion proofs and consistency proofs — the same tree Certificate
  * Transparency and the Go checksum database use, so their tooling can read ours.
  *

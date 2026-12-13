@@ -1,6 +1,6 @@
 /**
  * C2SP checkpoints (https://c2sp.org/tlog-checkpoint): the signed statement of a
- * log's size and root (v5.28).
+ * log's size and root.
  *
  *   <origin>\n<tree size, decimal>\n<root hash, base64>\n[<extension line>\n]*
  */

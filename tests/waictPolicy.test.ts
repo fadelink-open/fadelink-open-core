@@ -1,6 +1,6 @@
 /**
  * The manifest, the inline-script rules and the decision to trust a release
- * (v5.28) — packages/core/src/waict/{manifest,inline,leaf,policy}.ts.
+ * (packages/core/src/waict/{manifest,inline,leaf,policy}.ts).
  */
 import { describe, expect, it } from 'vitest';
 import {

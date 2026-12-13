@@ -3,13 +3,13 @@
 `vectors.json` is a **subset** of Project Wycheproof's `ed25519_test.json` (EDDSA),
 used read-only by `tests/ed25519Strict.test.ts` to prove that this project's
 `verifyEd25519` (which passes `zip215:false`) is strict — in particular that it
-**rejects all 8 `SmallOrderPublicKey` forgeries** that a lax verifier would accept
-(the C1 property), plus every `result:"invalid"` case, while still accepting valid
+**rejects all 8 `SmallOrderPublicKey` forgeries** that a lax verifier would accept,
+plus every `result:"invalid"` case, while still accepting valid
 signatures.
 
 - **Source:** Project Wycheproof, `ed25519_test.json` (EDDSA test group).
 - **Upstream:** <https://github.com/C2SP/wycheproof> — **Apache-2.0**.
-- **Vendored from:** the local crypto-kat cache (`~/.cache/fadelink-crypto-kat/ed25519_test.json`).
+- **Vendored from:** a local copy of the upstream `ed25519_test.json`.
   Cross-check against the upstream repo if regenerating.
 - **Subset rule:** every `result:"invalid"` case and all 8 `SmallOrderPublicKey`
   cases (→ must reject), plus 5 `Valid` positives (→ must verify). `MixedOrderPublicKey`

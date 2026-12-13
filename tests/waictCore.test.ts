@@ -1,5 +1,5 @@
 /**
- * The transparency core (v5.28) — packages/core/src/waict/. Checked against
+ * The transparency core — packages/core/src/waict/. Checked against
  * published vectors where they exist (RFC 6962 roots as Certificate Transparency
  * uses them; the Go sumdb/note package's documented example), and against every
  * proof for every size up to 40 where they do not.

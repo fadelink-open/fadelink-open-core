@@ -1,5 +1,5 @@
 /**
- * What the release log holds (v5.28): one leaf per release — or per revocation —
+ * What the release log holds: one leaf per release — or per revocation —
  * as canonical JSON. A leaf commits to the SHA-256 of the manifest's JSON, not to
  * the manifest response (whose body also carries the proof, which is made after).
  */

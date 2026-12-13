@@ -173,7 +173,8 @@ What the tests actually prove, among other things:
 
 The ML-DSA-65 half uses the **FIPS 204 external** signing interface (context
 `fadelink/hybrid-note/v1`), so a conforming independent ML-DSA verifier accepts
-it; this is validated against NIST ACVP vectors in the upstream crypto-KAT suite.
+it; the FadeLink platform's crypto test suite checks it against NIST ACVP
+vectors (that suite is not part of this repository).
 
 ## Licence and the commercial path
 
