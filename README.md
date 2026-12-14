@@ -18,8 +18,8 @@ offline: `npm run lab`, then open the `file://` link it prints.
 
 > **Status: early, pre-1.0.** It works end to end and is tested by 591 tests and in real
 > browsers (Firefox, 47 checks; Chromium and Chrome for Testing, 51 each), but it has not
-> had an independent security review, no site depends on it yet, and no witness is run by
-> anyone but the maintainer yet. It is built with
+> had an independent security review, no site depends on it yet, and no public log or
+> witness is running yet. It is built with
 > AI-assisted development ([`GOVERNANCE.md`](./GOVERNANCE.md#how-this-is-built)). In
 > Chromium it works through the browser's debugger, which shows a bar while it runs;
 > Safari and the browsers on iOS cannot run it. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser.

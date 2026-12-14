@@ -43,7 +43,7 @@
     },
     {
       "path": "extensions/fadelink-verify/src/sites.ts",
-      "sha256": "531a1a68120e0989a87ff0a01a3a9c0458ec30868b8d385247416554b454e9fa"
+      "sha256": "04b3dc3393b6cac17e95f6e332c99e8697e2373f43e26f1bd725b7d97f527068"
     },
     {
       "path": "extensions/fadelink-verify/style.css",
@@ -111,7 +111,7 @@
     },
     {
       "path": "packages/core/src/waict/trusted.ts",
-      "sha256": "1e44987079f978de738eb7efff7396d6312931e2058ad8e89a29015e9424d809"
+      "sha256": "e143a7fe64ca01fa1ebfad1a8df0dccac9006d5ac7351fc7d57a52bf8d72419b"
     },
     {
       "path": "packages/core/src/waict/waictCosignature.ts",

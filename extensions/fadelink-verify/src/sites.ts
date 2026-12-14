@@ -1,7 +1,7 @@
 /**
  * Sites FadeLink Verify knows from the start. Empty in a release build:
- * a person enrols a site on the options page, with the built-in log and witness
- * keys (packages/core/src/waict/trusted.ts) or keys their company gave them. A
+ * a person enrols a site on the options page, with the log and witness keys the
+ * site's operator publishes (none are built in: packages/core/src/waict/trusted.ts). A
  * test build presets its own (build.mjs --preset), so the end-to-end suite needs
  * no clicking.
  */

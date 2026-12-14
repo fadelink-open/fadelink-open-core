@@ -4,8 +4,8 @@
  *
  * An operator enrols the keys of the log that vouches for a site's releases and
  * of the witnesses who cosign it — in the extension's options page, or by passing
- * them explicitly (as the tests do). Those keys are generated offline with a
- * transparency-log key tool (not part of this core). Until keys are provided,
+ * them explicitly (as the tests do). Those keys are generated offline
+ * (`scripts/waict-log.ts new-key`, `scripts/waict-witness.ts new-key`). Until keys are provided,
  * nothing verifies against this built-in list.
  */
 export const TRUSTED_LOG_KEYS: readonly string[] = [];
