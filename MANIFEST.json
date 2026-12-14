@@ -395,7 +395,7 @@
     },
     {
       "path": "site/lab/template.html",
-      "sha256": "ebbd271f1af297ea77e20aecaa81c97b76cb6b7d10e94dc7cd045823e25e51f2"
+      "sha256": "29b5d28954d0a64128c4b32841dd493bb5d1b5ed37cc2d3fc47865e110c4288d"
     },
     {
       "path": "scripts/build-lab.ts",

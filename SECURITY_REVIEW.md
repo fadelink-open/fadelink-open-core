@@ -200,7 +200,7 @@ per-origin map); CI on GitHub; an independent review; external interoperability 
 | Item | Now |
 |---|---|
 | Two paths not shown in a browser | the far-behind fallback and the v0.14 anchor upgrade are Firefox checks (26 at v0.16), each failing with its guard removed |
-| A demo for people who will not install an extension | the Tamper Lab (`site/lab`): 16 attacks since v0.17 (13 at v0.16) through the real `evaluate()` and the extension's document/file checks, on a log built at page-build time with fresh hybrid keys; `tests/tamperLab.test.ts` pins every card's verdict. Its page CSP forbids every network request |
+| A demo for people who will not install an extension | the Tamper Lab (`site/lab`): 16 cards since v0.17, 14 of them attacks (13 cards, 12 attacks, at v0.16) through the real `evaluate()` and the extension's document/file checks, on a log built at page-build time with fresh hybrid keys; `tests/tamperLab.test.ts` pins every card's verdict. Its page CSP forbids every network request |
 | Showing which signature half failed | `hybridSignatureHalves()`, diagnostic only, tested to agree with `verifyHybrid()` on valid, Ed25519-corrupted, ML-DSA-corrupted and truncated signatures |
 | Ways for others to take part | `BREAK_IT.md` (scope, private reporting, credit, a good-faith promise the maintainer should confirm), `docs/RUN_A_WITNESS.md`, `docs/PORTING.md`, issue templates, `ROADMAP.md` |
 | Publishing hygiene | `npm run preflight`: home paths, non-placeholder addresses, stray private keys, secret-looking files, unfilled markers, session trailers in history, MANIFEST integrity. Today it blocks on exactly one thing: the session trailers, which wait for the maintainer's history rewrite |

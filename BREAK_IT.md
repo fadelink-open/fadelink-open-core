@@ -6,8 +6,8 @@ post-quantum-signed, witnessed log.** If you can make that false, we want to kno
 we will put your name on the fix.
 
 Start in the browser: the **Tamper Lab** (https://fadelink-open.github.io/fadelink-open-core/, or offline: `npm run lab`
-and open the `file://` link it prints) runs 16 attacks through the real verifier and has a
-free-play editor for the bytes the server sends.
+and open the `file://` link it prints) runs 14 attacks through the real verifier (with an honest server and a real withdrawal to
+compare) and has a free-play editor for the bytes the server sends.
 Everything that passes there and should not is a lead.
 
 ## What counts as a break

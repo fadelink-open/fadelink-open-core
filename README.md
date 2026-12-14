@@ -11,8 +11,9 @@ ML-DSA-44, C2SP's post-quantum witness cosignature). To backdoor one visitor, an
 attacker first has to publish the backdoor where anyone can see it.
 
 **Try to break it in your browser, with nothing to install: the [Tamper Lab](https://fadelink-open.github.io/fadelink-open-core/).**
-Sixteen attacks, from two extra lines in a script to a forged signature or a replayed
-withdrawal, each run through the real verifier, plus an editor for your own. It is one
+Fourteen attacks, from two extra lines in a script to a forged signature or a replayed
+withdrawal, each run through the real verifier, with an honest server and a real withdrawal
+to compare, plus an editor for your own. It is one
 self-contained page that makes no network requests. To run it from this checkout,
 offline: `npm run lab`, then open the `file://` link it prints.
 
@@ -105,7 +106,7 @@ to be public — and it is what lets the claim be independently checked.
 ```bash
 npm ci                 # reproducible install from the pinned lockfile
 
-npm test               # 1. all suites, incl. the end-to-end chain and the Tamper Lab's 16 attacks — 591/591
+npm test               # 1. all suites, incl. the end-to-end chain and the Tamper Lab's 16 cards — 591/591
 npm run typecheck      # 2. the core type-checks on its own
 npm run build:verify   # 3. build the verifier extension for Firefox (load via about:debugging);
                        #    build:verify:chromium for Chromium (chrome://extensions, developer mode)

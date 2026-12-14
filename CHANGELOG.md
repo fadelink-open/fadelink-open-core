@@ -266,7 +266,7 @@ twice.
   manifest hashes. **Reference changes:** a malformed entry is now reported before the
   manifest is judged (still `log_mismatch`); key names are limited to 256 *bytes*, as SPEC
   always said.
-- **Tamper Lab:** 16 attacks (a *Withdrawal* group: a forged, a replayed and a real one).
+- **Tamper Lab:** 16 cards, 14 of them attacks (a *Withdrawal* group: a forged, a replayed and a real one).
   The README links the hosted page; `npm run lab` builds it and prints a `file://` link.
   Fixed a build break: the bundled script was inserted with `String.replace` as a
   replacement *string*, where `$&` means "the matched text", and this version's minified
@@ -284,7 +284,7 @@ twice.
 ## v0.16.0-draft
 Ready to launch: a demo anyone can run, and ways for others to take part.
 - **Tamper Lab** (`site/lab`, `npm run build:lab`, published by `.github/workflows/pages.yml`):
-  one self-contained page that runs 13 attacks through the real verifier, on a demo log
+  one self-contained page that runs 12 attacks and an honest server through the real verifier, on a demo log
   built with fresh hybrid keys, plus a free-play editor. Its own CSP forbids network
   requests. `tests/tamperLab.test.ts` pins every card's verdict.
 - **Core:** `hybridSignatureHalves()`, a diagnostic that reports each half of a `0xc0`
