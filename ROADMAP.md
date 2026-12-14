@@ -34,7 +34,6 @@ The things people check before they rely on a project. They come before features
 
 | Item | Done when |
 |---|---|
-| **CI that has run.** `.github/workflows/ci.yml` runs the tests, the type-check, the builds and the integrity check; so far only its steps have run, in a clean local container (`npm run ci:local`). | It has run on the public repository and the README links the result. |
 | **A versioned spec with a compatibility promise.** `SPEC.md` 1.0: which wire formats and vectors are frozen, how a change is proposed, and how long a deprecated format is still accepted. | `SPEC.md` carries a version and a written compatibility policy, and the vectors are versioned with it. |
 | **This project's own releases, logged.** Each release's files in a manifest, appended to a log for the project, cosigned by witnesses run by others. | Someone who has never talked to the maintainer verifies a release with `scripts/verify-release.ts`. |
 | **A security process that is not one person.** Private vulnerability reporting on; published advisories; a second person who can receive and act on a report. | Two people can handle a report end to end. |
@@ -149,6 +148,10 @@ and careful reading of the drafts.
 ## Done so far
 
 The full list is in `CHANGELOG.md`.
+
+- **CI that has run**: `.github/workflows/ci.yml` (the tests, the type-check, the builds
+  and the integrity check) has run on GitHub for every push since publication, on 14
+  December 2026, and the README links the results.
 
 - **v0.21.1**: a withheld file's notice is kept in Chromium's session storage, so it
   survives the worker stopping (a crash, or Chromium stopping it) while it waits for its

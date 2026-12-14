@@ -117,6 +117,10 @@ npm run ci:local       # 6. opt-in: CI's steps in a clean, digest-pinned contain
 npm run lab            # 7. the Tamper Lab: one self-contained page; prints a file:// link to open
 ```
 
+Steps 1 to 4, and the Lab's build, also run on GitHub for every push and pull request; the
+results are at
+https://github.com/fadelink-open/fadelink-open-core/actions/workflows/ci.yml.
+
 **Or run the whole chain by hand, for any directory of static files:**
 
 ```bash
