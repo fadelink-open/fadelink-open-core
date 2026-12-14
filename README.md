@@ -18,7 +18,8 @@ offline: `npm run lab`, then open the `file://` link it prints.
 
 > **Status: early, pre-1.0.** It works end to end and is tested by 591 tests and in real
 > browsers (Firefox, 47 checks; Chromium and Chrome for Testing, 51 each), but it has not
-> had an independent security review, and no site depends on it yet. It is built with
+> had an independent security review, no site depends on it yet, and no witness is run by
+> anyone but the maintainer yet. It is built with
 > AI-assisted development ([`GOVERNANCE.md`](./GOVERNANCE.md#how-this-is-built)). In
 > Chromium it works through the browser's debugger, which shows a bar while it runs;
 > Safari and the browsers on iOS cannot run it. [`docs/BROWSERS.md`](./docs/BROWSERS.md) has each browser.
@@ -47,7 +48,9 @@ when it is done): [`ROADMAP.md`](./ROADMAP.md).
 > and manifest closely (the `waict-wg` drafts, targeting W3C WebAppSec), and adds a
 > **post-quantum** signature the WAICT drafts do not have anywhere. It also implements
 > WAICT's transparency **Merkle Patricia tree primitive** — and passes WAICT's own
-> test vectors — plus a post-quantum profile of WAICT's witness cosignature. For a term-by-term map
+> test vectors — plus a post-quantum profile of WAICT's witness cosignature. Its own release
+> log is not interoperable with WAICT's end to end yet: it uses an RFC 6962 tree where WAICT's
+> transparency draft uses a domain-keyed prefix tree ([`PROTOCOL.md`](./PROTOCOL.md)). For a term-by-term map
 > (same / differs / extends) against the real `waict-wg` specs — and the ready-to-file
 > PQ profile proposal — see [`WAICT_ALIGNMENT.md`](./WAICT_ALIGNMENT.md).
 

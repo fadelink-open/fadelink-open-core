@@ -14,7 +14,8 @@ abstract: >-
   checkpoints carry a hybrid Ed25519 + ML-DSA-65 signature and witness cosignatures
   (ML-DSA-44, as C2SP specifies), for Firefox and desktop Chromium. Includes a normative
   specification, language-neutral conformance vectors, a second implementation of the
-  verify decision and interoperability with the WAICT drafts.
+  verify decision, and the WAICT drafts' prefix-tree check and cosignature format (its own
+  log uses a different tree, so it is not interoperable with WAICT end to end yet).
 keywords:
   - transparency log
   - post-quantum
