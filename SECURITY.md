@@ -17,11 +17,9 @@ separate, proprietary FadeLink product.
 ## Reporting a vulnerability
 Report it privately through GitHub's **private vulnerability reporting** for this
 repository: the **Security** tab → **Report a vulnerability**. Only you and the
-maintainers can see the report and the discussion that follows. (The repository is not
-public yet; that channel is switched on when it is published — `GOVERNANCE.md`,
-*Before publishing*.) Please do not open a public issue for a suspected
-vulnerability. Include steps to reproduce and, where possible, a failing conformance
-vector (`vectors/vectors.json`).
+maintainers can see the report and the discussion that follows. Please do not open a
+public issue for a suspected vulnerability. Include steps to reproduce and, where
+possible, a failing conformance vector (`vectors/vectors.json`).
 
 A **specification or implementation disagreement is in scope**: if
 `scripts/independent-verifier.mjs` (or your own independent implementation built from

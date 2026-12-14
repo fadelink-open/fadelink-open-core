@@ -68,8 +68,8 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 - **Clean-container CI run** (`npm run ci:local`, v0.15.0): the workflow's five `run:`
   steps, read from the `ci.yml` of the commit under test, pass in `node:22-bookworm`
   (pinned by digest) as a non-root user on a fresh clone — 407/407 at v0.15.0, 527/527 at v0.17.0, 0 skipped. Shown to
-  fail too: a throwaway commit whose `ci.yml` adds `run: "false"` stops there, exit 1. That is not "CI green": the workflow itself
-  has never run on GitHub.
+  fail too: a throwaway commit whose `ci.yml` adds `run: "false"` stops there, exit 1. That is not a GitHub run; the workflow itself
+  has run on GitHub since publication (14 December 2026).
 - **Full clone-verify** from a clean clone (`npm ci`, typecheck, check-sync, tests,
   extension build).
 
@@ -619,8 +619,8 @@ way the file is still refused.
   WHATWG host (lower-case, punycode, normalised IPv4, no userinfo/port/path), else
   `bad_domain`. Still open: whether WAICT keys on that form, and the trailing dot (Q8).
 - **Supply chain — partly closed.** CI actions are **pinned to commit SHAs** with a
-  read-only token (v0.11.0) — pinned but **never executed**, because there is still no
-  remote.
+  read-only token (v0.11.0), and they have run on GitHub since publication (14 December
+  2026).
 - **Log scaling (A4) — a returning verifier is bounded since v0.15.0; first contact is not.**
   Until v0.14 every page check downloaded the whole `entries` list and re-hashed it: O(N)
   network, memory and CPU per navigation. Since v0.15 the extension remembers a **view**

@@ -1,8 +1,8 @@
 # Changelog
 
 All notable changes to FadeLink Open Core. Pre-1.0: every version is a draft. Format
-loosely follows Keep a Changelog. There is no public remote yet, so dates are omitted;
-entries track the local tag trail.
+loosely follows Keep a Changelog. Entries carry no dates; they follow the tag trail,
+published on GitHub since 14 December 2026.
 
 ## v0.21.1-draft
 A withheld file's notice held when the Chromium worker stops (`SECURITY_REVIEW.md`, U1).

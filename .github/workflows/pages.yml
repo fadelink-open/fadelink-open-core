@@ -3,11 +3,11 @@
 # keys whose private halves are discarded. The page carries its own CSP and makes no
 # network requests.
 #
-# PRESENT, NOT YET RUN, so MANUAL for now (workflow_dispatch): the Lab is first
-# published as a prebuilt page on the `gh-pages` branch (GOVERNANCE.md, Before
-# publishing), which needs no Actions run. To switch to this workflow once CI has run
-# on GitHub: Settings → Pages → Source: "GitHub Actions", run it once by hand, check the
-# page, then add the `push: branches: [main]` trigger back. Actions are PINNED to commit SHAs, resolved 2026-12-09 with
+# MANUAL for now (workflow_dispatch), and not run yet: the Lab is published as a
+# prebuilt page on the `gh-pages` branch (GOVERNANCE.md, Before publishing), which needs
+# no Actions run. CI has run on GitHub, so this workflow can take over: Settings → Pages →
+# Source: "GitHub Actions", run it once by hand, check the page, then add the
+# `push: branches: [main]` trigger back. Actions are PINNED to commit SHAs, resolved 2026-12-09 with
 # `gh api repos/<action>/commits/<tag>`; to update, resolve the new tag's commit and
 # replace the SHA and the comment.
 name: pages

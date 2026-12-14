@@ -379,7 +379,7 @@
     },
     {
       "path": "scripts/ci-local.mjs",
-      "sha256": "277ece0c748e1cbc3d18da3cc765ffd4fd39a66a3d202048880a1bb1cf22c324"
+      "sha256": "d4f6496aac05885a434ad1edaf9d49f57f52ea567fc9412796afbb9dadcd90e5"
     },
     {
       "path": "site/lab/scenarios.ts",

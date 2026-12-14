@@ -10,9 +10,8 @@
  * user, on a fresh `git clone` of the committed HEAD — not this working tree, so
  * uncommitted changes and local node_modules/dist are NOT tested.
  *
- * What this shows: the workflow's steps pass in a clean container. It is NOT a CI run:
- * the workflow has never run on GitHub (there is no remote yet), and the runner image
- * there (ubuntu-latest + actions/setup-node) differs from this one.
+ * What this shows: the workflow's steps pass in a clean container. It is NOT a GitHub CI
+ * run: the runner image there (ubuntu-latest + actions/setup-node) differs from this one.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -56,5 +55,5 @@ try {
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
-console.log(status === 0 ? `\n✓ ci:local passed (${head.slice(0, 12)}) — the workflow's steps pass in a clean container; CI itself has not run.` : `\n✗ ci:local failed (exit ${status})`);
+console.log(status === 0 ? `\n✓ ci:local passed (${head.slice(0, 12)}) — the workflow's steps pass in a clean container; this is not a GitHub CI run.` : `\n✗ ci:local failed (exit ${status})`);
 process.exit(status);

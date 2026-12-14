@@ -7,7 +7,7 @@ script, that the code they were given is the code that was logged.
 
 **Where it stands (December 2026).** It works end to end and is tested (`README.md`), but
 it has **one maintainer**, **no site depends on it**, it has had **no independent security
-review**, and its CI is set up but **has not yet run** on a hosted service. It is pre-1.0:
+review**, and its CI has run on GitHub since 14 December 2026. It is pre-1.0:
 nothing is promised to stay compatible yet. Dates are not promised either.
 
 Every item below says when it is done. Most of the ones that matter most cannot be done by

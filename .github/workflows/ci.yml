@@ -1,7 +1,7 @@
 # CI for FadeLink Open Core — exactly the checks `clone-verify` runs locally.
 #
-# PRESENT, NOT YET RUN: this repository has no public remote, so this workflow has
-# never executed. Do not describe the project as "CI green" until it has.
+# Runs on GitHub for every push and pull request (since 14 December 2026); the results
+# are on the repository's Actions tab.
 #
 # The actions are PINNED to commit SHAs (supply-chain hygiene; resolved 2026-12-09
 # with `git ls-remote --tags`; both v4.4.0 tags are lightweight, so the tag IS the
