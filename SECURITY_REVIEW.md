@@ -77,7 +77,7 @@ encryption** — only hashes and signatures — so confidentiality/E2EE is out o
 
 | # | Severity | Finding | Fix |
 |---|---|---|---|
-| 1 | **Critical** | **Tombstone kill switch.** `verifyChainHeadWithProof` returned `tombstone` *before* inclusion/cosignature checks, so a forged all-zero-resource CHWP with junk proof + junk signature disabled WAICT for a target. | Tombstone is now honoured **only after** inclusion + cosignatures + freshness all pass. Regression test added; prepared for **private** disclosure to Mozilla, not the public clarifications file. |
+| 1 | **Critical** | **Tombstone kill switch.** `verifyChainHeadWithProof` returned `tombstone` *before* inclusion/cosignature checks, so a forged all-zero-resource CHWP with junk proof + junk signature disabled WAICT for a target. | Tombstone is now honoured **only after** inclusion + cosignatures + freshness all pass. Regression test added. Reported as [waict-wg/waict-integrity-spec#80](https://github.com/waict-wg/waict-integrity-spec/issues/80). |
 | 2 | High | **No freshness / rollback protection.** Cosignature timestamps were ignored; `treeSize` could go backwards → old manifest + old proof replays. | `ChwpPolicy` now takes `now`, `maxCosignatureAgeSeconds`, a 600 s future slack, and optional `lastAccepted.treeSize`. |
 | 3 | Medium | **Note-text malleability.** `N` as `"07"`/`"0x7"`/`""` (`Number("")===0`) and a first line like `a/junk/prefix-tree` all parsed. | Strict parse: exactly 3 lines, `line0 === tdomain+"/prefix-tree"`, `N` matches `^(0|[1-9]\d*)$`. |
 | 4 | Medium | **Witness threshold counted distinct *names*, not keys.** One key under two names satisfied `min=2`. | Count distinct public-key bytes. |
