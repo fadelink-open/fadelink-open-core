@@ -7,8 +7,8 @@ published repo.
 These arose while building our own verifier of `ChainHeadWithProof` (CHWP)
 from the drafts (see `WAICT_ALIGNMENT.md` and `packages/core/src/waict/chainProof.ts`).
 These are **clarification questions, not bug reports.** (A separate potential security
-issue found while implementing has been reported as
-[waict-wg/waict-integrity-spec#80](https://github.com/waict-wg/waict-integrity-spec/issues/80).) The drafts are works in progress,
+issue found while implementing is being handled via **private disclosure** to Mozilla /
+the draft authors rather than in this public file.) The drafts are works in progress,
 and several
 points read as cross-file staleness between `merkle-patricia-tree.md` (updated
 2026-11-28) and `waict-proofs.md` (2026-05-07). References are to upstream commit
